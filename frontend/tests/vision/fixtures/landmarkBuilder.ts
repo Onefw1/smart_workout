@@ -1,0 +1,385 @@
+// Analytical 33-landmark synthetic pose sequence generator for offline pure-Node Vitest suites.
+
+import {
+  POSE_LANDMARK_COUNT,
+  POSE_LANDMARK_INDEX,
+  type NormalizedLandmark,
+} from '../../../src/vision/types'
+
+export const DEFAULT_FPS = 30
+export const FRAME_INTERVAL_MS = 1000 / DEFAULT_FPS
+
+export interface SyntheticFrame {
+  timestampMs: number
+  landmarks: NormalizedLandmark[]
+}
+
+function degToRad(deg: number): number {
+  return (deg * Math.PI) / 180
+}
+
+function createEmptyLandmarks(visibility = 0.95): NormalizedLandmark[] {
+  return Array.from({ length: POSE_LANDMARK_COUNT }, () => ({
+    x: 0.5,
+    y: 0.5,
+    z: 0,
+    visibility,
+  }))
+}
+
+export interface SquatPoseSpec {
+  kneeAngleDeg: number
+  trunkLeanDeg?: number
+  kneeAnkleRatio?: number | null
+  sideView?: boolean
+  visibility?: number
+  leftVisibility?: number
+  rightVisibility?: number
+}
+
+/**
+ * Analytically synthesizes 33 NormalizedLandmarks with exact 2D knee angle,
+ * trunk lean angle, and (in frontal mode) knee-to-ankle horizontal width ratio.
+ */
+export function buildSquatLandmarks(spec: SquatPoseSpec): NormalizedLandmark[] {
+  const {
+    kneeAngleDeg,
+    trunkLeanDeg = 25,
+    kneeAnkleRatio = 0.95,
+    sideView = false,
+    visibility = 0.95,
+    leftVisibility = visibility,
+    rightVisibility = visibility,
+  } = spec
+
+  const landmarks = createEmptyLandmarks(visibility)
+
+  const centerX = 0.5
+  const ankleY = 0.9
+  const kneeY = 0.6
+  const thighLen = 0.18
+  const trunkLen = 0.24
+
+  const ankleWidth = sideView ? 0.02 : 0.22
+  const kneeWidth = sideView ? 0.02 : (kneeAnkleRatio ?? 0.95) * ankleWidth
+
+  const leftAnkle = { x: centerX - ankleWidth / 2, y: ankleY }
+  const rightAnkle = { x: centerX + ankleWidth / 2, y: ankleY }
+  const leftKnee = { x: centerX - kneeWidth / 2, y: kneeY }
+  const rightKnee = { x: centerX + kneeWidth / 2, y: kneeY }
+
+  const thetaKneeRad = degToRad(kneeAngleDeg)
+
+  const leftShinAngle = Math.atan2(leftAnkle.y - leftKnee.y, leftAnkle.x - leftKnee.x)
+  const leftHip = {
+    x: leftKnee.x + thighLen * Math.cos(leftShinAngle - thetaKneeRad),
+    y: leftKnee.y + thighLen * Math.sin(leftShinAngle - thetaKneeRad),
+  }
+
+  const rightShinAngle = Math.atan2(rightAnkle.y - rightKnee.y, rightAnkle.x - rightKnee.x)
+  const rightHip = {
+    x: rightKnee.x + thighLen * Math.cos(rightShinAngle - thetaKneeRad),
+    y: rightKnee.y + thighLen * Math.sin(rightShinAngle - thetaKneeRad),
+  }
+
+  const hipMid = {
+    x: (leftHip.x + rightHip.x) / 2,
+    y: (leftHip.y + rightHip.y) / 2,
+  }
+
+  const thetaTrunkRad = degToRad(trunkLeanDeg)
+  const shoulderMid = {
+    x: hipMid.x + trunkLen * Math.sin(thetaTrunkRad),
+    y: hipMid.y - trunkLen * Math.cos(thetaTrunkRad),
+  }
+  const shoulderHalfWidth = sideView ? 0.01 : 0.1
+
+  const leftShoulder = { x: shoulderMid.x - shoulderHalfWidth, y: shoulderMid.y }
+  const rightShoulder = { x: shoulderMid.x + shoulderHalfWidth, y: shoulderMid.y }
+
+  landmarks[POSE_LANDMARK_INDEX.LEFT_SHOULDER] = { ...leftShoulder, z: 0, visibility: leftVisibility }
+  landmarks[POSE_LANDMARK_INDEX.RIGHT_SHOULDER] = {
+    ...rightShoulder,
+    z: 0,
+    visibility: rightVisibility,
+  }
+  landmarks[POSE_LANDMARK_INDEX.LEFT_ELBOW] = {
+    x: leftShoulder.x - 0.04,
+    y: leftShoulder.y + 0.12,
+    z: 0,
+    visibility: leftVisibility,
+  }
+  landmarks[POSE_LANDMARK_INDEX.RIGHT_ELBOW] = {
+    x: rightShoulder.x + 0.04,
+    y: rightShoulder.y + 0.12,
+    z: 0,
+    visibility: rightVisibility,
+  }
+  landmarks[POSE_LANDMARK_INDEX.LEFT_WRIST] = {
+    x: leftShoulder.x - 0.06,
+    y: leftShoulder.y + 0.22,
+    z: 0,
+    visibility: leftVisibility,
+  }
+  landmarks[POSE_LANDMARK_INDEX.RIGHT_WRIST] = {
+    x: rightShoulder.x + 0.06,
+    y: rightShoulder.y + 0.22,
+    z: 0,
+    visibility: rightVisibility,
+  }
+
+  landmarks[POSE_LANDMARK_INDEX.LEFT_HIP] = { ...leftHip, z: 0, visibility: leftVisibility }
+  landmarks[POSE_LANDMARK_INDEX.RIGHT_HIP] = { ...rightHip, z: 0, visibility: rightVisibility }
+  landmarks[POSE_LANDMARK_INDEX.LEFT_KNEE] = { ...leftKnee, z: 0, visibility: leftVisibility }
+  landmarks[POSE_LANDMARK_INDEX.RIGHT_KNEE] = { ...rightKnee, z: 0, visibility: rightVisibility }
+  landmarks[POSE_LANDMARK_INDEX.LEFT_ANKLE] = { ...leftAnkle, z: 0, visibility: leftVisibility }
+  landmarks[POSE_LANDMARK_INDEX.RIGHT_ANKLE] = { ...rightAnkle, z: 0, visibility: rightVisibility }
+
+  return landmarks
+}
+
+export interface PushupPoseSpec {
+  elbowAngleDeg: number
+  bodyLineAngleDeg?: number
+  visibility?: number
+  leftVisibility?: number
+  rightVisibility?: number
+}
+
+/**
+ * Analytically synthesizes 33 NormalizedLandmarks with exact 2D elbow angle
+ * and shoulder-hip-ankle body straight-line angle.
+ */
+export function buildPushupLandmarks(spec: PushupPoseSpec): NormalizedLandmark[] {
+  const {
+    elbowAngleDeg,
+    bodyLineAngleDeg = 176,
+    visibility = 0.95,
+    leftVisibility = visibility,
+    rightVisibility = visibility,
+  } = spec
+
+  const landmarks = createEmptyLandmarks(visibility)
+
+  const hip = { x: 0.5, y: 0.55 }
+  const ankle = { x: 0.85, y: 0.55 }
+  const knee = { x: 0.675, y: 0.55 }
+
+  const torsoLen = 0.3
+  const thetaBodyRad = degToRad(bodyLineAngleDeg)
+  const shoulder = {
+    x: hip.x + torsoLen * Math.cos(thetaBodyRad),
+    y: hip.y - torsoLen * Math.sin(thetaBodyRad),
+  }
+
+  const elbow = {
+    x: shoulder.x + 0.05,
+    y: shoulder.y + 0.14,
+  }
+
+  const upperArmAngle = Math.atan2(shoulder.y - elbow.y, shoulder.x - elbow.x)
+  const thetaElbowRad = degToRad(elbowAngleDeg)
+  const forearmLen = 0.14
+  const wrist = {
+    x: elbow.x + forearmLen * Math.cos(upperArmAngle - thetaElbowRad),
+    y: elbow.y + forearmLen * Math.sin(upperArmAngle - thetaElbowRad),
+  }
+
+  landmarks[POSE_LANDMARK_INDEX.LEFT_SHOULDER] = { ...shoulder, z: 0, visibility: leftVisibility }
+  landmarks[POSE_LANDMARK_INDEX.RIGHT_SHOULDER] = { ...shoulder, z: 0, visibility: rightVisibility }
+  landmarks[POSE_LANDMARK_INDEX.LEFT_ELBOW] = { ...elbow, z: 0, visibility: leftVisibility }
+  landmarks[POSE_LANDMARK_INDEX.RIGHT_ELBOW] = { ...elbow, z: 0, visibility: rightVisibility }
+  landmarks[POSE_LANDMARK_INDEX.LEFT_WRIST] = { ...wrist, z: 0, visibility: leftVisibility }
+  landmarks[POSE_LANDMARK_INDEX.RIGHT_WRIST] = { ...wrist, z: 0, visibility: rightVisibility }
+  landmarks[POSE_LANDMARK_INDEX.LEFT_HIP] = { ...hip, z: 0, visibility: leftVisibility }
+  landmarks[POSE_LANDMARK_INDEX.RIGHT_HIP] = { ...hip, z: 0, visibility: rightVisibility }
+  landmarks[POSE_LANDMARK_INDEX.LEFT_KNEE] = { ...knee, z: 0, visibility: leftVisibility }
+  landmarks[POSE_LANDMARK_INDEX.RIGHT_KNEE] = { ...knee, z: 0, visibility: rightVisibility }
+  landmarks[POSE_LANDMARK_INDEX.LEFT_ANKLE] = { ...ankle, z: 0, visibility: leftVisibility }
+  landmarks[POSE_LANDMARK_INDEX.RIGHT_ANKLE] = { ...ankle, z: 0, visibility: rightVisibility }
+
+  return landmarks
+}
+
+export interface SquatRepCycleConfig {
+  topKneeDeg?: number
+  minKneeDeg: number
+  descendFrames?: number
+  holdBottomFrames?: number
+  ascendFrames?: number
+  settleTopFrames?: number
+  trunkLeanDeg?: number
+  valleyTrunkLeanDeg?: number
+  valleyTrunkLeanFrames?: number
+  kneeAnkleRatio?: number
+  valleyKneeAnkleRatio?: number
+  valleyKneeAnkleFrames?: number
+  sideView?: boolean
+}
+
+export function appendSquatRepCycle(
+  frames: SyntheticFrame[],
+  startTimeMs: number,
+  config: SquatRepCycleConfig,
+  frameStepMs = FRAME_INTERVAL_MS,
+): number {
+  const {
+    topKneeDeg = 175,
+    minKneeDeg,
+    descendFrames = 24,
+    holdBottomFrames = 4,
+    ascendFrames = 24,
+    settleTopFrames = 10,
+    trunkLeanDeg = 25,
+    valleyTrunkLeanDeg,
+    valleyTrunkLeanFrames = 6,
+    kneeAnkleRatio = 0.95,
+    valleyKneeAnkleRatio,
+    valleyKneeAnkleFrames = 6,
+    sideView = false,
+  } = config
+
+  const kneeTrajectory: number[] = []
+  for (let i = 1; i <= descendFrames; i += 1) {
+    const t = i / descendFrames
+    const eased = 0.5 * (1 - Math.cos(Math.PI * t))
+    kneeTrajectory.push(topKneeDeg - (topKneeDeg - minKneeDeg) * eased)
+  }
+  for (let i = 0; i < holdBottomFrames; i += 1) {
+    kneeTrajectory.push(minKneeDeg)
+  }
+  for (let i = 1; i <= ascendFrames; i += 1) {
+    const t = i / ascendFrames
+    const eased = 0.5 * (1 - Math.cos(Math.PI * t))
+    kneeTrajectory.push(minKneeDeg + (topKneeDeg - minKneeDeg) * eased)
+  }
+  for (let i = 0; i < settleTopFrames; i += 1) {
+    kneeTrajectory.push(topKneeDeg)
+  }
+
+  const valleyCenter = descendFrames + Math.floor(holdBottomFrames / 2)
+  const leanHalf = Math.floor(valleyTrunkLeanFrames / 2)
+  const valgusHalf = Math.floor(valleyKneeAnkleFrames / 2)
+
+  let ts = startTimeMs
+  for (let idx = 0; idx < kneeTrajectory.length; idx += 1) {
+    const kneeAngleDeg = kneeTrajectory[idx] ?? topKneeDeg
+    const inLeanBand =
+      valleyTrunkLeanDeg !== undefined &&
+      idx >= valleyCenter - leanHalf &&
+      idx < valleyCenter - leanHalf + valleyTrunkLeanFrames
+    const inValgusBand =
+      valleyKneeAnkleRatio !== undefined &&
+      idx >= valleyCenter - valgusHalf &&
+      idx < valleyCenter - valgusHalf + valleyKneeAnkleFrames
+
+    frames.push({
+      timestampMs: Math.round(ts),
+      landmarks: buildSquatLandmarks({
+        kneeAngleDeg,
+        trunkLeanDeg: inLeanBand ? valleyTrunkLeanDeg : trunkLeanDeg,
+        kneeAnkleRatio: inValgusBand ? valleyKneeAnkleRatio : kneeAnkleRatio,
+        sideView,
+      }),
+    })
+    ts += frameStepMs
+  }
+
+  return ts
+}
+
+export function appendSquatStandingJitter(
+  frames: SyntheticFrame[],
+  startTimeMs: number,
+  durationMs = 2000,
+  frameStepMs = FRAME_INTERVAL_MS,
+): number {
+  const count = Math.ceil(durationMs / frameStepMs)
+  let ts = startTimeMs
+  for (let i = 0; i < count; i += 1) {
+    // Deterministic oscillation strictly inside [168, 178] deg
+    const kneeAngleDeg = 173 + 5 * Math.sin(i * 0.85)
+    frames.push({
+      timestampMs: Math.round(ts),
+      landmarks: buildSquatLandmarks({
+        kneeAngleDeg,
+        trunkLeanDeg: 18,
+        kneeAnkleRatio: 0.96,
+      }),
+    })
+    ts += frameStepMs
+  }
+  return ts
+}
+
+export interface PushupRepCycleConfig {
+  topElbowDeg?: number
+  minElbowDeg: number
+  descendFrames?: number
+  holdBottomFrames?: number
+  ascendFrames?: number
+  settleTopFrames?: number
+  bodyLineAngleDeg?: number
+  valleyBodyLineDeg?: number
+  valleyBodyLineFrames?: number
+}
+
+export function appendPushupRepCycle(
+  frames: SyntheticFrame[],
+  startTimeMs: number,
+  config: PushupRepCycleConfig,
+  frameStepMs = FRAME_INTERVAL_MS,
+): number {
+  const {
+    topElbowDeg = 172,
+    minElbowDeg,
+    descendFrames = 27, // ~900 ms at 30 FPS
+    holdBottomFrames = 4,
+    ascendFrames = 22,
+    settleTopFrames = 10,
+    bodyLineAngleDeg = 176,
+    valleyBodyLineDeg,
+    valleyBodyLineFrames = 6,
+  } = config
+
+  const elbowTrajectory: number[] = []
+  for (let i = 1; i <= descendFrames; i += 1) {
+    const t = i / descendFrames
+    const eased = 0.5 * (1 - Math.cos(Math.PI * t))
+    elbowTrajectory.push(topElbowDeg - (topElbowDeg - minElbowDeg) * eased)
+  }
+  for (let i = 0; i < holdBottomFrames; i += 1) {
+    elbowTrajectory.push(minElbowDeg)
+  }
+  for (let i = 1; i <= ascendFrames; i += 1) {
+    const t = i / ascendFrames
+    const eased = 0.5 * (1 - Math.cos(Math.PI * t))
+    elbowTrajectory.push(minElbowDeg + (topElbowDeg - minElbowDeg) * eased)
+  }
+  for (let i = 0; i < settleTopFrames; i += 1) {
+    elbowTrajectory.push(topElbowDeg)
+  }
+
+  const valleyCenter = descendFrames + Math.floor(holdBottomFrames / 2)
+  const sagHalf = Math.floor(valleyBodyLineFrames / 2)
+
+  let ts = startTimeMs
+  for (let idx = 0; idx < elbowTrajectory.length; idx += 1) {
+    const elbowAngleDeg = elbowTrajectory[idx] ?? topElbowDeg
+    const inSagBand =
+      valleyBodyLineDeg !== undefined &&
+      idx >= valleyCenter - sagHalf &&
+      idx < valleyCenter - sagHalf + valleyBodyLineFrames
+
+    frames.push({
+      timestampMs: Math.round(ts),
+      landmarks: buildPushupLandmarks({
+        elbowAngleDeg,
+        bodyLineAngleDeg: inSagBand ? valleyBodyLineDeg : bodyLineAngleDeg,
+      }),
+    })
+    ts += frameStepMs
+  }
+
+  return ts
+}
