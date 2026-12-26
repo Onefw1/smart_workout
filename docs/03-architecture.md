@@ -1,0 +1,456 @@
+# 03 — 软件体系结构设计 (`smart-fitness-coach`)
+
+- **文档版本**：v1.0（架构冻结版）
+- **上游事实来源**：
+  - [AGENTS.md](../AGENTS.md)
+  - [01-requirements.md](./01-requirements.md)
+  - [02-acceptance-criteria.md](./02-acceptance-criteria.md)
+- **强绑定契约文件**：[api-schema.yaml](./contracts/api-schema.yaml)（OpenAPI 3.1）
+
+---
+
+## 1. 架构设计原则与硬性边界
+
+本系统严格遵循 `AGENTS.md` 定义的工程总纲，围绕**端侧视觉零云端 GPU**、**前后端核心算法强解耦**、**单向分层依赖**与**AI 编排 3 秒硬超时零中断降级**四大核心原则构建：
+
+1. **计算下沉与隐私边界（`NFR-01`, `NFR-04`）**：MediaPipe Pose Landmarker（33 关键点）模型与 WASM 运行时静态托管于前端 `public/mediapipe/`，视频解码、姿态推理、Canvas 骨骼渲染与语音合成 100% 在浏览器端完成；原始视频流永不离开客户端，仅在用户确认归档时传输限量压缩异常抓拍图（单组 `≤ 5` 张，单张解码后 `≤ 150 KB`）。
+2. **前端纯算法零 DOM 解耦（`AGENTS.md §3.1`）**：`frontend/src/vision/` 拆分为**纯 TypeScript 生物力学算法层**（几何角度、深蹲/俯卧撑状态机、错误判定、评分与语音冷却控制器）与**浏览器适配层**（MediaPipe 加载、媒体流切换、Canvas 绘制、离屏抓拍与 `speechSynthesis` 发声）。纯算法层严禁引用任何 DOM/BOM、Vue/Pinia 或 MediaPipe 运行时对象，确保在纯 Node Vitest 环境中离线可测。
+3. **后端单向 DAG 四层架构（`AGENTS.md §3.2–§3.3`）**：
+   - `api/`（路由层） $\rightarrow$ `services/`（应用服务编排层） $\rightarrow$ `engines/`（纯 Python 确定性计算引擎） & `repositories/`（数据仓储层） $\rightarrow$ `models/`（SQLAlchemy 2.0 ORM 实体）。
+   - `schemas/`（Pydantic v2 值对象与 DTO）作为跨层契约供 `api`、`services`、`engines` 共享；`models/` 不依赖任何上层。
+   - `engines/` 零 FastAPI、零 SQLAlchemy、零网络、零隐式时钟/随机源依赖；`api/` 严禁编写业务逻辑、直调 `engines/` 或直连数据库。
+4. **混合 AI 编排可靠性（`NFR-02`, `AGENTS.md §4`）**：`services/` 调用外部 OpenAI 兼容接口强制设定 `≤ 3.0s` 硬超时；所有返回内容经 Pydantic v2 严格校验及 `engines/` 确定性安全护栏复核；任何异常或不可修复违例均在 `≤ 150 ms` 内无缝降级至确定性规则引擎，始终返回合法 HTTP 200 结构。
+5. **数据库可移植性（`NFR-05`）**：默认 SQLite 零配置运行，ORM 实体与 Alembic 迁移脚本严守 ANSI SQL / PostgreSQL 兼容规范，通过切换 `DATABASE_URL` 即可平滑迁移至 PostgreSQL。
+
+---
+
+## 2. 系统总体架构图
+
+```mermaid
+flowchart TB
+    subgraph Browser["浏览器客户端 (Vue 3 + TypeScript + Vite + Tailwind CSS)"]
+        subgraph UILayer["前端 UI 与全局状态层"]
+            Pages["4 个核心页面视图 (src/pages)\nDashboard / AI Trainer / Session Review / Analytics & Plan"]
+            Components["可复用展示与交互组件 (src/components)\n10肌群前后SVG热力图 / Diff卡片 / ECharts 5 图表 / 审计日志"]
+            Stores["Pinia 全局状态 (src/stores)\n当前沙盒角色 persona_key / 活跃会话状态"]
+            HttpClient["统一 API 客户端与 DTO (src/services)\n严格映射 api-schema.yaml"]
+        end
+
+        subgraph VisionLayer["端侧视觉推理与生物力学层 (src/vision)"]
+            VisionAdapter["浏览器视觉适配层\nMediaPipe Pose Landmarker (WASM)\n摄像头/预录沙盒视频源切换\nCanvas 变色骨骼与角度扇形 / 离屏抓拍 / Web Speech API"]
+            PureVision["纯 TS 生物力学算法核心 (零 DOM/BOM 依赖)\n33关键点向量夹角 / 深蹲&俯卧撑状态机\n6条实时错误规则 / 单次评分 / 语音防抖冷却控制器"]
+            SandboxAssets["静态本地资产 (public/)\nmediapipe WASM与模型 / sandbox 预录测试视频流"]
+        end
+    end
+
+    subgraph Backend["FastAPI 后端服务 (Python 3.11+ / 零服务端 GPU)"]
+        ApiLayer["API 路由层 (app/api)\n路由声明 / Pydantic v2 鉴参 / 统一错误信封"]
+        ServiceLayer["应用服务编排层 (app/services)\n用例编排 / 事务控制 / OpenAI 兼容调用 (<=3.0s) / 降级切换"]
+        EngineLayer["纯 Python 计算引擎层 (app/engines - 零框架/零DB/零网络)\n72h肌群指数衰减与准备度 / 伤病护栏与规则重排\n力竭拐点诊断 / 4周聚合与2周外推及风险预警"]
+        RepoLayer["数据仓储层 (app/repositories)\n唯一允许执行 SQLAlchemy 2.0 读写操作"]
+        ModelLayer["ORM 实体层 (app/models) + Alembic 迁移\n兼容 SQLite 与 PostgreSQL"]
+        SeedModule["演示沙盒种子模块 (app/seeds)\nnormal_trainee 与 overtrained_alert 隔离快照及重置"]
+        SchemaLayer["Pydantic v2 契约模型 (app/schemas)\n跨 api / services / engines 共享"]
+    end
+
+    subgraph DataAndExternal["持久层与外部 AI 适配"]
+        Database[("关系型数据库\nSQLite (默认) / PostgreSQL (兼容)")]
+        ExternalLLM["OpenAI 兼容 LLM 接口\nDeepSeek / Qwen 等 (可选配置, 无Key自动降级)"]
+    end
+
+    Pages --> Components
+    Pages --> Stores
+    Pages --> HttpClient
+    Pages --> VisionAdapter
+    SandboxAssets --> VisionAdapter
+    VisionAdapter -- "单向注入 (landmarks, timestampMs)" --> PureVision
+    PureVision -- "状态机事件 / 错误码 / 评分 / 渲染指令" --> VisionAdapter
+
+    HttpClient -- "HTTPS / REST JSON (/api/v1/*, /health)" --> ApiLayer
+    ApiLayer --> ServiceLayer
+    ServiceLayer --> EngineLayer
+    ServiceLayer --> RepoLayer
+    ServiceLayer --> SeedModule
+    RepoLayer --> ModelLayer
+    SeedModule --> RepoLayer
+    ModelLayer --> Database
+    ServiceLayer -- "HTTP POST (硬超时 <= 3.0s, JSON Schema)" --> ExternalLLM
+    ApiLayer -. "引用 DTO" .-> SchemaLayer
+    ServiceLayer -. "引用 DTO" .-> SchemaLayer
+    EngineLayer -. "引用值对象" .-> SchemaLayer
+```
+
+### 2.1 核心跨端数据流
+
+1. **沙盒状态总览与热力图流（`FR-01`, `FR-02`）**：前端顶栏切换 `persona_key` $\rightarrow$ Pinia Store 更新并触发页面刷新 $\rightarrow$ `GET /api/v1/dashboard/overview` 与 `GET /api/v1/dashboard/fatigue-heatmap` $\rightarrow$ `services` 通过 `repositories` 拉取近 72h `muscle_fatigue_logs` $\rightarrow$ 传入 `engines/fatigue.py`（显式注入 `now`）计算 10 肌群残余疲劳、三色等级、恢复时长与综合准备度 $\rightarrow$ 前端渲染 KPI 与前后视图 SVG 热力图。
+2. **混合自适应课表重排流（`FR-03`, `FR-04`）**：用户勾选快捷状态胶囊 $\rightarrow$ `POST /api/v1/plans/adapt` $\rightarrow$ `engines/plan_rules.py` 前置过滤红区肌群与伤病禁忌 $\rightarrow$ `services/llm_client.py` 限时 `≤ 3.0s` 请求 LLM $\rightarrow$ Pydantic v2 校验 + `engines/plan_rules.py` 安全护栏复核（异常/超时无缝切回确定性规则引擎） $\rightarrow$ 写入 `plan_revisions(status='proposed')` 返回 Diff 卡片 $\rightarrow$ 用户点击采纳 $\rightarrow$ `POST /api/v1/plans/revisions/{revision_id}/adopt` 原子更新 `workout_plans` 并将 `plan_revisions.status` 置为 `adopted`。
+3. **端侧视觉训练与复盘归档流（`FR-05` ~ `FR-10`）**：浏览器本地视频流（摄像头或 `public/sandbox/` 预录视频） $\rightarrow$ MediaPipe Pose 提取 33 关键点 $\rightarrow$ 纯 TS 状态机实时判定计数/错误/得分 $\rightarrow$ Overlay Canvas 实时渲染变色骨骼与角度扇形 + Web Speech 冷却播报 + 离屏 Canvas 自动截取最多 5 张压缩异常帧 $\rightarrow$ 用户结束本组 $\rightarrow$ `POST /api/v1/sessions` $\rightarrow$ `engines/session_diagnosis.py` 计算综合分、力竭拐点与短板诊断 $\rightarrow$ 原子写入 `training_sessions`、`rep_metrics` 与增量 `muscle_fatigue_logs` $\rightarrow$ 前端跳转 Session Review 渲染双指标时间轴与抓拍联动。
+4. **周期双轨趋势与审计追溯流（`FR-11`, `FR-12`）**：进入 Analytics & Plan $\rightarrow$ 并行请求 `GET /api/v1/analytics/trends`、`GET /api/v1/plans/weekly` 与 `GET /api/v1/analytics/audit-logs` $\rightarrow$ `engines/analytics.py` 聚合近 4 周实测并确定性外推未来 2 周趋势、评估平台期与过劳风险预警 $\rightarrow$ 渲染实虚双轨 ECharts 与可展开审计日志。
+
+---
+
+## 3. 前端模块化架构与页面映射
+
+| 模块目录 | 职责与核心文件 | 约束说明 |
+| :--- | :--- | :--- |
+| `frontend/src/pages/` | 4 个一级页面：`DashboardPage.vue`、`TrainerPage.vue`、`SessionReviewPage.vue`、`AnalyticsPlanPage.vue` | 仅负责视图装配、状态订阅与事件分发；禁止直接写裸 `fetch` 或生物力学公式 |
+| `frontend/src/components/` | `TopSandboxBar.vue`、`MuscleHeatmapSvg.vue`、`PlanDiffModal.vue`、`RepTimelineChart.vue`、`DualTrackTrendChart.vue`、`AuditLogAccordion.vue` | 纯展示/受控交互组件；统一样式遵循暗黑运动科技主题（WCAG AA `≥ 4.5:1`） |
+| `frontend/src/vision/` | **纯算法**：`types.ts`、`geometry.ts`、`squatStateMachine.ts`、`pushupStateMachine.ts`、`scoring.ts`、`speechCooldown.ts`<br>**浏览器适配**：`poseRunner.ts`、`skeletonRenderer.ts`、`snapshotCapture.ts`、`speechSpeaker.ts` | 纯算法文件严禁导入 DOM/BOM/Vue/Pinia/MediaPipe 实例；所有时间戳显式传参 |
+| `frontend/src/services/` | `httpClient.ts`、`types.ts`、`sandboxApi.ts`、`dashboardApi.ts`、`plansApi.ts`、`sessionsApi.ts`、`analyticsApi.ts` | 字段名与枚举 100% 对齐 `docs/contracts/api-schema.yaml` |
+| `frontend/src/stores/` | `sandboxStore.ts`（当前角色、角色列表、重置状态）、`trainerStore.ts`（预选动作、最近归档会话 ID） | 管理跨页面共享状态与沙盒角色联动刷新 |
+
+---
+
+## 4. 数据库设计与 ER 图
+
+### 4.1 实体关系图（ER Diagram）
+
+```mermaid
+erDiagram
+    USERS ||--o{ WORKOUT_PLANS : "owns daily plans"
+    USERS ||--o{ PLAN_REVISIONS : "has audit revisions"
+    USERS ||--o{ TRAINING_SESSIONS : "completes sessions"
+    USERS ||--o{ MUSCLE_FATIGUE_LOGS : "accumulates load"
+    WORKOUT_PLANS ||--o{ PLAN_REVISIONS : "revised by"
+    WORKOUT_PLANS ||--o{ TRAINING_SESSIONS : "optionally links"
+    TRAINING_SESSIONS ||--|{ REP_METRICS : "contains reps"
+    TRAINING_SESSIONS ||--o{ MUSCLE_FATIGUE_LOGS : "generates fatigue"
+
+    USERS {
+        integer id PK
+        varchar persona_key UK "normal_trainee | overtrained_alert"
+        varchar display_name
+        text description
+        varchar fitness_level
+        boolean is_active
+        double baseline_weekly_load
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    WORKOUT_PLANS {
+        integer id PK
+        integer user_id FK
+        date plan_date
+        smallint day_of_week "1..7"
+        varchar title
+        varchar status "completed|scheduled_today|adjusted|upcoming|rest"
+        integer estimated_duration_min
+        double total_volume_score
+        json target_muscles
+        json exercises
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    PLAN_REVISIONS {
+        integer id PK
+        integer user_id FK
+        integer workout_plan_id FK
+        date plan_date
+        varchar status "proposed|adopted|discarded"
+        json constraints
+        varchar custom_note
+        varchar orchestration_source "llm|rule_fallback"
+        varchar fallback_reason
+        boolean guardrail_triggered
+        json guardrail_notes
+        json reasoning_tags
+        text explanation
+        json physiological_snapshot
+        json before_plan
+        json after_plan
+        json diff_items
+        integer duration_delta_min
+        double volume_delta_pct
+        integer latency_ms
+        timestamptz created_at
+        timestamptz adopted_at
+    }
+
+    TRAINING_SESSIONS {
+        integer id PK
+        integer user_id FK
+        integer workout_plan_id FK
+        varchar exercise_code "squat|pushup"
+        varchar exercise_name
+        varchar input_source "camera|sandbox_video"
+        timestamptz started_at
+        timestamptz ended_at
+        integer total_duration_ms
+        integer valid_reps
+        double overall_score
+        double baseline_score
+        double baseline_duration_ms
+        integer inflection_rep_index
+        varchar inflection_reason
+        double session_load_score
+        json error_summary
+        text weakness_summary
+        text next_set_advice
+        timestamptz created_at
+    }
+
+    REP_METRICS {
+        integer id PK
+        integer session_id FK
+        integer rep_index "1..N"
+        double quality_score
+        integer duration_ms
+        integer eccentric_ms
+        double min_primary_angle_deg
+        double max_trunk_lean_deg
+        double min_body_line_angle_deg
+        double min_knee_ankle_ratio
+        json error_codes
+        json angle_deviations
+        boolean is_anomalous
+        boolean is_inflection_point
+        varchar snapshot_path
+        text snapshot_data_url
+        varchar snapshot_mime_type
+        integer snapshot_size_bytes
+    }
+
+    MUSCLE_FATIGUE_LOGS {
+        integer id PK
+        integer user_id FK
+        integer session_id FK
+        varchar muscle_key "10 standard muscles"
+        varchar exercise_code
+        varchar stimulus_source
+        varchar role "primary|secondary"
+        double raw_volume
+        double muscle_weight
+        double initial_fatigue_delta
+        timestamptz recorded_at
+    }
+```
+
+### 4.2 核心数据表字段与约束定义（PostgreSQL / SQLite 双兼容）
+
+> **方言兼容性约束**：所有 ORM 模型使用 SQLAlchemy 2.0 标准类型（`Integer`、`SmallInteger`、`String(n)`、`Text`、`Float`/`Double`、`Boolean`、`Date`、`DateTime(timezone=True)`、`JSON`），主键使用默认整数自增映射（不写 SQLite 专有 `AUTOINCREMENT` 关键字），布尔值显式使用 `True/False`，所有时间统一以 UTC 存储。
+
+#### 表 1：`users`（演示沙盒角色表）
+
+| 字段名 | 数据类型 | 空值 | 键与约束 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `id` | `INTEGER` | NOT NULL | `PRIMARY KEY` | 自增主键 |
+| `persona_key` | `VARCHAR(32)` | NOT NULL | `UNIQUE`, `CHECK (persona_key IN ('normal_trainee','overtrained_alert'))` | 沙盒角色唯一标识 |
+| `display_name` | `VARCHAR(64)` | NOT NULL | — | 角色展示名（正常训练者 / 连续过劳预警者） |
+| `description` | `TEXT` | NOT NULL | — | 角色画像说明 |
+| `fitness_level` | `VARCHAR(32)` | NOT NULL | — | 训练水平标签（如 `intermediate`） |
+| `is_active` | `BOOLEAN` | NOT NULL | DEFAULT `false` | 当前全局默认激活沙盒角色标记 |
+| `baseline_weekly_load` | `DOUBLE PRECISION` | NOT NULL | `CHECK (baseline_weekly_load >= 0)` | 角色基准周负荷参考值 |
+| `created_at` | `TIMESTAMP WITH TIME ZONE` | NOT NULL | — | 创建时间（UTC） |
+| `updated_at` | `TIMESTAMP WITH TIME ZONE` | NOT NULL | — | 更新时间（UTC） |
+
+#### 表 2：`workout_plans`（每日/周训练课表）
+
+| 字段名 | 数据类型 | 空值 | 键与约束 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `id` | `INTEGER` | NOT NULL | `PRIMARY KEY` | 课表记录主键 |
+| `user_id` | `INTEGER` | NOT NULL | `FK -> users(id) ON DELETE CASCADE` | 所属沙盒角色 |
+| `plan_date` | `DATE` | NOT NULL | `UNIQUE(user_id, plan_date)` | 计划日期（周一至周日） |
+| `day_of_week` | `SMALLINT` | NOT NULL | `CHECK (day_of_week BETWEEN 1 AND 7)` | 星期几（1=周一 … 7=周日） |
+| `title` | `VARCHAR(128)` | NOT NULL | — | 当日训练主题（如“下肢与核心力量”） |
+| `status` | `VARCHAR(32)` | NOT NULL | `CHECK (status IN ('completed','scheduled_today','adjusted','upcoming','rest'))` | 课表状态 |
+| `estimated_duration_min` | `INTEGER` | NOT NULL | `CHECK (estimated_duration_min >= 0)` | 预计总时长（分钟） |
+| `total_volume_score` | `DOUBLE PRECISION` | NOT NULL | `CHECK (total_volume_score >= 0)` | 计划总有效容量分 |
+| `target_muscles` | `JSON` | NOT NULL | — | 目标肌群标识数组（`MuscleGroupKey[]`） |
+| `exercises` | `JSON` | NOT NULL | — | 有序训练动作清单（`PlanExerciseItem[]`） |
+| `created_at` | `TIMESTAMP WITH TIME ZONE` | NOT NULL | — | 创建时间 |
+| `updated_at` | `TIMESTAMP WITH TIME ZONE` | NOT NULL | — | 最后更新时间 |
+
+- **索引**：`idx_workout_plans_user_date (user_id, plan_date)`。
+
+#### 表 3：`plan_revisions`（课表调优草案与不可篡改审计日志表）
+
+| 字段名 | 数据类型 | 空值 | 键与约束 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `id` | `INTEGER` | NOT NULL | `PRIMARY KEY` | 调优版本/审计记录主键（`revision_id`） |
+| `user_id` | `INTEGER` | NOT NULL | `FK -> users(id) ON DELETE CASCADE` | 所属沙盒角色 |
+| `workout_plan_id` | `INTEGER` | NOT NULL | `FK -> workout_plans(id) ON DELETE CASCADE` | 关联目标日课表 |
+| `plan_date` | `DATE` | NOT NULL | — | 调整对应的计划日期 |
+| `status` | `VARCHAR(24)` | NOT NULL | `CHECK (status IN ('proposed','adopted','discarded'))` | `proposed`=待确认草案；`adopted`=已采纳（进入审计日志）；`discarded`=已放弃 |
+| `constraints` | `JSON` | NOT NULL | — | 触发的状态约束胶囊数组（`StateConstraintKey[]`） |
+| `custom_note` | `VARCHAR(200)` | NULL | — | 可选自定义补充约束文本 |
+| `orchestration_source` | `VARCHAR(24)` | NOT NULL | `CHECK (orchestration_source IN ('llm','rule_fallback'))` | 编排决策来源（API DTO 同步派生只读布尔字段 `is_fallback`） |
+| `fallback_reason` | `VARCHAR(64)` | NULL | — | 触发降级的原因枚举（LLM 成功时为 `NULL`） |
+| `guardrail_triggered` | `BOOLEAN` | NOT NULL | DEFAULT `false` | 是否触发确定性安全护栏修正/拦截 |
+| `guardrail_notes` | `JSON` | NOT NULL | — | 安全护栏拦截明细说明数组 |
+| `reasoning_tags` | `JSON` | NOT NULL | — | 结构化推理依据标签数组（如 `["[膝盖微痛保护]","[规则引擎兜底]"]`） |
+| `explanation` | `TEXT` | NOT NULL | — | 可解释中文调整综述 |
+| `physiological_snapshot` | `JSON` | NOT NULL | — | 调整时刻生理快照（综合准备度、等级、红区/琥珀区肌群列表） |
+| `before_plan` | `JSON` | NOT NULL | — | 调整前完整课表快照（`PlanSnapshot`） |
+| `after_plan` | `JSON` | NOT NULL | — | 调整后完整课表快照（`PlanSnapshot`） |
+| `diff_items` | `JSON` | NOT NULL | — | 逐动作结构化 Diff 明细数组（`PlanDiffItem[]`） |
+| `duration_delta_min` | `INTEGER` | NOT NULL | — | 总预计时长变化量（分钟，负数为压缩） |
+| `volume_delta_pct` | `DOUBLE PRECISION` | NOT NULL | — | 总容量变化百分比（如 `-30.0` 表示下调 30%） |
+| `latency_ms` | `INTEGER` | NOT NULL | `CHECK (latency_ms >= 0)` | 编排端到端处理耗时（毫秒） |
+| `created_at` | `TIMESTAMP WITH TIME ZONE` | NOT NULL | — | 草案生成时间 |
+| `adopted_at` | `TIMESTAMP WITH TIME ZONE` | NULL | — | 采纳生效时间（仅 `adopted` 非空，审计日志按此倒序） |
+
+- **索引**：`idx_plan_revisions_audit (user_id, status, adopted_at DESC)`、`idx_plan_revisions_plan (workout_plan_id)`。
+- **不可篡改约束**：服务层禁止对 `status = 'adopted'` 的记录执行任何 `UPDATE`（仅在沙盒重置接口中按角色清理重置）。
+
+#### 表 4：`training_sessions`（单组训练会话归档表）
+
+| 字段名 | 数据类型 | 空值 | 键与约束 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `id` | `INTEGER` | NOT NULL | `PRIMARY KEY` | 训练会话主键（`session_id`） |
+| `user_id` | `INTEGER` | NOT NULL | `FK -> users(id) ON DELETE CASCADE` | 所属沙盒角色 |
+| `workout_plan_id` | `INTEGER` | NULL | `FK -> workout_plans(id) ON DELETE SET NULL` | 可选关联的当日课表 ID |
+| `exercise_code` | `VARCHAR(32)` | NOT NULL | `CHECK (exercise_code IN ('squat','pushup'))` | 实时视觉动作编码 |
+| `exercise_name` | `VARCHAR(64)` | NOT NULL | — | 动作中文名称 |
+| `input_source` | `VARCHAR(24)` | NOT NULL | `CHECK (input_source IN ('camera','sandbox_video'))` | 端侧视频输入源 |
+| `started_at` | `TIMESTAMP WITH TIME ZONE` | NOT NULL | — | 本组开始时间 |
+| `ended_at` | `TIMESTAMP WITH TIME ZONE` | NOT NULL | — | 本组结束时间 |
+| `total_duration_ms` | `INTEGER` | NOT NULL | `CHECK (total_duration_ms > 0)` | 本组总耗时（毫秒） |
+| `valid_reps` | `INTEGER` | NOT NULL | `CHECK (valid_reps >= 1)` | 有效完成次数 |
+| `overall_score` | `DOUBLE PRECISION` | NOT NULL | `CHECK (overall_score >= 0 AND overall_score <= 100)` | 单组综合动作质量评分 |
+| `baseline_score` | `DOUBLE PRECISION` | NOT NULL | — | 前 `min(3, N)` 次基准质量分 |
+| `baseline_duration_ms` | `DOUBLE PRECISION` | NOT NULL | — | 前 `min(3, N)` 次基准耗时（毫秒） |
+| `inflection_rep_index` | `INTEGER` | NULL | `CHECK (inflection_rep_index IS NULL OR inflection_rep_index >= 2)` | 力竭拐点序号（无拐点时为 `NULL`） |
+| `inflection_reason` | `VARCHAR(64)` | NULL | `CHECK (inflection_reason IS NULL OR inflection_reason IN ('consecutive_score_drop','duration_spike_low_score'))` | 触发拐点的判定分支 |
+| `session_load_score` | `DOUBLE PRECISION` | NOT NULL | `CHECK (session_load_score >= 0)` | 本组换算后的有效负荷值 |
+| `error_summary` | `JSON` | NOT NULL | — | 错误类型频次统计对象（`{FormErrorCode: count}`） |
+| `weakness_summary` | `TEXT` | NOT NULL | — | 结构化短板诊断摘要 |
+| `next_set_advice` | `TEXT` | NOT NULL | — | 下一组可执行改进建议 |
+| `created_at` | `TIMESTAMP WITH TIME ZONE` | NOT NULL | — | 归档时间 |
+
+- **索引**：`idx_training_sessions_user_ended (user_id, ended_at DESC)`。
+
+#### 表 5：`rep_metrics`（逐次动作明细与离屏抓拍表）
+
+| 字段名 | 数据类型 | 空值 | 键与约束 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `id` | `INTEGER` | NOT NULL | `PRIMARY KEY` | 逐次动作主键 |
+| `session_id` | `INTEGER` | NOT NULL | `FK -> training_sessions(id) ON DELETE CASCADE` | 所属训练会话 |
+| `rep_index` | `INTEGER` | NOT NULL | `UNIQUE(session_id, rep_index)`, `CHECK (rep_index >= 1)` | 组内 1-based 序号 |
+| `quality_score` | `DOUBLE PRECISION` | NOT NULL | `CHECK (quality_score >= 0 AND quality_score <= 100)` | 单次动作得分 |
+| `duration_ms` | `INTEGER` | NOT NULL | `CHECK (duration_ms > 0)` | 单次动作总耗时（毫秒） |
+| `eccentric_ms` | `INTEGER` | NOT NULL | `CHECK (eccentric_ms >= 0)` | 单次离心下降阶段耗时（毫秒） |
+| `min_primary_angle_deg` | `DOUBLE PRECISION` | NOT NULL | — | 关键主关节最小角度（深蹲膝角 / 俯卧撑肘角） |
+| `max_trunk_lean_deg` | `DOUBLE PRECISION` | NULL | — | 深蹲最大躯干前倾角（俯卧撑为 `NULL`） |
+| `min_body_line_angle_deg` | `DOUBLE PRECISION` | NULL | — | 俯卧撑最小身体直线角（深蹲为 `NULL`） |
+| `min_knee_ankle_ratio` | `DOUBLE PRECISION` | NULL | — | 深蹲最小膝踝水平间距比（侧视/俯卧撑为 `NULL`） |
+| `error_codes` | `JSON` | NOT NULL | — | 本次触发的 `FormErrorCode[]` 数组 |
+| `angle_deviations` | `JSON` | NOT NULL | — | 角度偏差对照数组（`AngleDeviation[]`） |
+| `is_anomalous` | `BOOLEAN` | NOT NULL | DEFAULT `false` | 是否触发任意错误码（时间轴标红点依据） |
+| `is_inflection_point` | `BOOLEAN` | NOT NULL | DEFAULT `false` | 是否为本组力竭拐点 |
+| `snapshot_path` | `VARCHAR(255)` | NULL | — | 可选静态抓拍图路径（如种子预设示例图路径） |
+| `snapshot_data_url` | `TEXT` | NULL | — | 离屏 Canvas 压缩抓拍图 Base64 Data URL（`data:image/jpeg;base64,...` 或 `webp`，与 API 字段 `snapshot_data_url` 一致） |
+| `snapshot_mime_type` | `VARCHAR(32)` | NULL | `CHECK (snapshot_mime_type IS NULL OR snapshot_mime_type IN ('image/jpeg','image/webp','image/png','image/svg+xml'))` | 抓拍图 MIME 类型 |
+| `snapshot_size_bytes` | `INTEGER` | NULL | `CHECK (snapshot_size_bytes IS NULL OR (snapshot_size_bytes > 0 AND snapshot_size_bytes <= 153600))` | 抓拍图解码后字节数（硬上限 `150 KB = 153600 B`） |
+
+- **索引**：`idx_rep_metrics_session_rep (session_id, rep_index)`。
+
+#### 表 6：`muscle_fatigue_logs`（肌群刺激负荷流水表）
+
+| 字段名 | 数据类型 | 空值 | 键与约束 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `id` | `INTEGER` | NOT NULL | `PRIMARY KEY` | 疲劳流水主键 |
+| `user_id` | `INTEGER` | NOT NULL | `FK -> users(id) ON DELETE CASCADE` | 所属沙盒角色 |
+| `session_id` | `INTEGER` | NULL | `FK -> training_sessions(id) ON DELETE SET NULL` | 关联 AI Trainer 会话（计划外/种子历史负荷可为 `NULL`） |
+| `muscle_key` | `VARCHAR(32)` | NOT NULL | `CHECK (muscle_key IN ('chest','shoulders','abs','quads','upper_back','triceps','lower_back','glutes','hamstrings','calves'))` | 标准 10 肌群标识 |
+| `exercise_code` | `VARCHAR(32)` | NOT NULL | — | 触发负荷的动作编码 |
+| `stimulus_source` | `VARCHAR(128)` | NOT NULL | — | 刺激来源可读文案（如“自重深蹲 (10次)”） |
+| `role` | `VARCHAR(16)` | NOT NULL | `CHECK (role IN ('primary','secondary'))` | 该肌群在此动作中的主/次角色 |
+| `raw_volume` | `DOUBLE PRECISION` | NOT NULL | `CHECK (raw_volume >= 0)` | 动作原始有效容量 |
+| `muscle_weight` | `DOUBLE PRECISION` | NOT NULL | `CHECK (muscle_weight > 0 AND muscle_weight <= 1)` | 肌群映射权重 |
+| `initial_fatigue_delta` | `DOUBLE PRECISION` | NOT NULL | `CHECK (initial_fatigue_delta >= 0)` | 刺激时刻初始疲劳增量 $\Delta F_0$ |
+| `recorded_at` | `TIMESTAMP WITH TIME ZONE` | NOT NULL | — | 训练完成时间戳（72h 衰减与 28 天 ACWR 计算基准） |
+
+- **索引**：`idx_fatigue_logs_user_time (user_id, recorded_at DESC)`、`idx_fatigue_logs_user_muscle_time (user_id, muscle_key, recorded_at DESC)`。
+
+---
+
+## 5. REST API 契约总览与统一错误码规范
+
+本节为 [docs/contracts/api-schema.yaml](./contracts/api-schema.yaml) 的人类可读总览，所有路径、HTTP 方法、请求/响应字段名及枚举值均与 OpenAPI 3.1 契约**完全冻结一致**。
+
+### 5.1 接口清单总览
+
+| 分组 | Method & Path | 对应 FR / AC | 核心职责与返回特征 |
+| :--- | :--- | :--- | :--- |
+| **系统健康** | `GET /health` | `NFR-06` | 返回服务状态、数据库连通性及 AI 编排运行模式（`hybrid_llm` / `rule_only`） |
+| **沙盒管理** | `GET /api/v1/sandbox/personas` | `FR-01`, `AC-01-1` | 获取双预设角色清单、当前激活标记及准备度摘要 |
+| **沙盒管理** | `POST /api/v1/sandbox/switch` | `FR-01`, `AC-01-1` | 切换当前全局激活沙盒角色并返回目标角色概览 |
+| **沙盒管理** | `POST /api/v1/sandbox/reset` | `FR-01`, `AC-01-2` | 将指定角色数据原子还原至初始种子快照（`≤ 1000 ms`） |
+| **Dashboard** | `GET /api/v1/dashboard/overview` | `FR-02`, `AC-01-1`, `AC-NFR-02` | 获取综合准备度 KPI、状态等级、72h 负荷摘要、今日课表与激活风险提示 |
+| **Dashboard** | `GET /api/v1/dashboard/fatigue-heatmap` | `FR-02`, `AC-02-1`, `AC-02-2`, `AC-NFR-02` | 获取标准 10 肌群 72h 实时残余疲劳值、绿/琥珀/红分级、预计恢复小时数与最近刺激来源 |
+| **课表编排** | `POST /api/v1/plans/adapt` | `FR-03`, `FR-04`, `AC-03-1`~`AC-03-3` | 根据快捷状态胶囊触发混合自适应重排（含 3s 超时规则降级与安全护栏），生成草案 `revision_id` 与结构化 Diff |
+| **课表编排** | `POST /api/v1/plans/revisions/{revision_id}/adopt` | `FR-04`, `AC-04-1`, `AC-12-1` | 原子采纳调优方案覆盖当日课表，并固化不可篡改审计日志 |
+| **课表编排** | `POST /api/v1/plans/revisions/{revision_id}/discard` | `FR-04`, `AC-04-2` | 标记调优草案为已放弃，不改动课表且不写入审计日志 |
+| **周课表** | `GET /api/v1/plans/weekly` | `FR-12`, `AC-12-1`, `AC-12-2` | 获取当前角色完整 7 天（周一至周日）课表及今日快捷开练入口参数 |
+| **训练复盘** | `POST /api/v1/sessions` | `FR-08`, `AC-08-1` | 归档端侧单组训练明细与限量离屏抓拍图（HTTP `201`），计算力竭拐点并自动追加肌群疲劳增量 |
+| **训练复盘** | `GET /api/v1/sessions` | `FR-10`, `AC-10-1` | 按时间倒序获取当前角色的历史训练会话列表 |
+| **训练复盘** | `GET /api/v1/sessions/{session_id}` | `FR-09`, `FR-10`, `AC-08-1`, `AC-10-2`, `AC-NFR-02` | 获取单组诊断摘要、力竭拐点、逐次明细、角度偏差对照与异常抓拍图 |
+| **周期趋势** | `GET /api/v1/analytics/trends` | `FR-11`, `AC-11-1`, `AC-11-2`, `AC-NFR-02` | 获取近 4 周实测 + 未来 2 周确定性虚线预测数据、ACWR 与平台期/过劳风险预警 |
+| **审计日志** | `GET /api/v1/analytics/audit-logs` | `FR-12`, `AC-04-1`, `AC-12-1`, `AC-NFR-02` | 按 `adopted_at DESC` 获取已采纳的智能调优审计日志列表（含前后计划与生理快照） |
+
+### 5.2 核心公共枚举冻结表
+
+| 枚举名 | 允许值 |
+| :--- | :--- |
+| `PersonaKey` | `normal_trainee`, `overtrained_alert` |
+| `MuscleGroupKey` | `chest`, `shoulders`, `abs`, `quads`, `upper_back`, `triceps`, `lower_back`, `glutes`, `hamstrings`, `calves` |
+| `MuscleViewSide` | `front`, `back` |
+| `FatigueLevel` | `green`, `amber`, `red` |
+| `ReadinessLevel` | `optimal`, `moderate`, `overtrained` |
+| `StateConstraintKey` | `time_15min`, `knee_discomfort`, `poor_sleep` |
+| `VisionExerciseCode` | `squat`, `pushup` |
+| `PlanExerciseCode` | `squat`, `pushup`, `lunge`, `glute_bridge`, `plank`, `band_row`, `bird_dog`, `wall_pushup`, `calf_raise`, `dynamic_stretch` |
+| `KneeLoadLevel` | `low`, `moderate`, `high` |
+| `FormErrorCode` | `SQUAT_INSUFFICIENT_DEPTH`, `SQUAT_EXCESSIVE_LEAN`, `SQUAT_KNEE_VALGUS`, `PUSHUP_INSUFFICIENT_DEPTH`, `PUSHUP_HIP_SAG_OR_PIKE`, `PUSHUP_FAST_ECCENTRIC` |
+| `OrchestrationSource` | `llm`, `rule_fallback` |
+| `FallbackReason` | `api_key_missing`, `timeout`, `http_error`, `network_error`, `invalid_json`, `schema_validation_failed`, `guardrail_violation_fallback` |
+| `DiffChangeType` | `kept`, `removed`, `replaced`, `modified`, `added` |
+| `PlanDayStatus` | `completed`, `scheduled_today`, `adjusted`, `upcoming`, `rest` |
+| `RevisionStatus` | `proposed`, `adopted`, `discarded` |
+| `InputSource` | `camera`, `sandbox_video` |
+| `InflectionReason` | `consecutive_score_drop`, `duration_spike_low_score` |
+| `RiskAlertType` | `plateau`, `overtraining` |
+| `RiskAlertSeverity` | `warning`, `critical` |
+
+### 5.3 统一错误响应信封与错误码规范
+
+所有非 2xx 接口错误必须由 FastAPI 全局异常处理器转换为统一 JSON 结构 `ErrorResponse`：
+
+```json
+{
+  "error": {
+    "code": "INVALID_PERSONA",
+    "message": "未找到指定的演示沙盒角色",
+    "details": {
+      "persona_key": "unknown_user"
+    },
+    "request_id": "req_20261226_9f4b2c"
+  }
+}
+```
+
+| 错误码 (`error.code`) | HTTP 状态码 | 触发场景与处理约定 |
+| :--- | :--- | :--- |
+| `VALIDATION_ERROR` | `422` | Pydantic v2 路径/查询/请求体参数缺失、类型不符或范围越界 |
+| `INVALID_PERSONA` | `404` | `persona_key` 不属于预置双角色 |
+| `RESOURCE_NOT_FOUND` | `404` | 指定的 `session_id`、`workout_plan_id` 或 `revision_id` 不存在或不属于该角色 |
+| `REVISION_STATE_CONFLICT` | `409` | 对已采纳（`adopted`）或已放弃（`discarded`）的课表草案重复采纳或修改 |
+| `SNAPSHOT_LIMIT_EXCEEDED` | `422` | 单组归档异常抓拍图超过 `5` 张，或单张解码后体积超过 `150 KB`（`153600` 字节） |
+| `UNSUPPORTED_EXERCISE_FOR_VISION` | `422` | 训练会话归档接口收到非 `squat`/`pushup` 的动作编码 |
+| `SANDBOX_RESET_FAILED` | `500` | 沙盒数据重置事务异常（自动回滚，不留脏数据） |
+| `INTERNAL_SERVER_ERROR` | `500` | 未预期系统异常（隐藏内部堆栈，仅返回 `request_id` 供日志定位） |
+
+> **关键降级约束**：上游 LLM 未配置 Key、超时（`> 3.0s`）、返回 5xx/非 2xx、非法 JSON、Schema 校验失败或触发安全护栏回退**绝不返回 4xx/5xx 错误码**；`POST /api/v1/plans/adapt` 必须无缝切换确定性规则引擎并返回 **HTTP 200**，通过 `orchestration_source = "rule_fallback"` 与 `fallback_reason` 显式告知前端。
+
+---
+
+## 6. 关键架构决策记录（ADR）
+
+| 决策编号 | 决策主题 | 最终选型与理由 |
+| :--- | :--- | :--- |
+| `ADR-01` | 异常抓拍图存储方式 | `rep_metrics` 同时定义 `snapshot_data_url`（压缩 Base64 Data URL，上限 150 KB）与可选 `snapshot_path`。端侧新建会话直接写入校验后的压缩 Data URL，保证沙盒重置原子清理、SQLite/PostgreSQL 无状态迁移及离线单元测试零文件系统残留。 |
+| `ADR-02` | 课表调优两阶段（草案 $\rightarrow$ 采纳） | `POST /api/v1/plans/adapt` 仅持久化 `status='proposed'` 草案；用户点击“采纳”才经 `adopt` 端点原子更新课表并变为 `adopted`。既防止客户端篡改 Diff 载荷，又确保“放弃”操作零污染审计日志（满足 `AC-04-1`, `AC-04-2`）。 |
+| `ADR-03` | 历史每日准备度计算方式 | 不另建冗余 `daily_readiness_snapshots` 表，而由 `engines/analytics.py` 复用 `engines/fatigue.py`（传入目标历史日期 `day_end`）对 `muscle_fatigue_logs` 确定性回放计算，彻底消除日志与历史准备度不一致的漂移风险。 |
+| `ADR-04` | MediaPipe 静态模型本地托管 | 将 `@mediapipe/tasks-vision` WASM 文件与 `pose_landmarker_lite.task` 打包至 `frontend/public/mediapipe/`，避免答辩现场无外网或 CDN 抖动导致端侧推理加载失败。 |

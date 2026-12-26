@@ -1,0 +1,211 @@
+# 05 — 软件测试与质量保障 (`smart-fitness-coach`)
+
+- **文档版本**：v1.0（QA 基线版）
+- **上游事实来源**：
+  - [AGENTS.md](../AGENTS.md)
+  - [01-requirements.md](./01-requirements.md)
+  - [02-acceptance-criteria.md](./02-acceptance-criteria.md)
+  - [03-architecture.md](./03-architecture.md)
+  - [api-schema.yaml](./contracts/api-schema.yaml)
+  - [04-core-implementation.md](./04-core-implementation.md)
+
+---
+
+## 1. 全链路需求—验收—测试追溯矩阵
+
+下表完整打通全部 12 项功能需求（`FR-01` ~ `FR-12`）与 7 项非功能需求（`NFR-01` ~ `NFR-07`）到每一条量化验收标准（`AC-01-1` ~ `AC-12-2`、`AC-NFR-01` ~ `AC-NFR-05`）、具体测试文件与用例函数名及自动化层级。
+
+| 需求编号 | 验收编号 | 对应测试文件与测试用例名称 | 自动化层级 |
+| :--- | :--- | :--- | :--- |
+| `FR-01` | `AC-01-1` | `backend/tests/integration/test_sandbox_api.py::test_persona_switch_and_isolation` | `Pytest Integration` |
+| `FR-01` | `AC-01-2` | `backend/tests/integration/test_sandbox_api.py::test_sandbox_reset_restores_seed_snapshot` | `Pytest Integration` |
+| `FR-02` | `AC-02-1` | `backend/tests/unit/test_fatigue_engine.py::test_72h_exponential_decay_and_color_boundaries` | `Pytest Unit (无DB/无网)` |
+| `FR-02` | `AC-02-2` | `backend/tests/integration/test_dashboard_api.py::test_heatmap_returns_10_muscles_consistent_levels` + 浏览器沙盒核验清单 `M-01` | `Pytest Integration` + `Manual/Sandbox` |
+| `FR-03` | `AC-03-1` | `backend/tests/unit/test_plan_rules_engine.py::test_capsule_constraints_single_and_combined` | `Pytest Unit (无DB/无网)` |
+| `FR-03`, `NFR-02` | `AC-03-2` | `backend/tests/integration/test_plan_adaptation_api.py::test_llm_fault_injection_4_scenarios_fallback_under_3_2s` | `Pytest Integration (Mock LLM)` |
+| `FR-03` | `AC-03-3` | `backend/tests/integration/test_plan_adaptation_api.py::test_guardrail_blocks_red_zone_llm_hallucination` | `Pytest Integration (Mock LLM)` |
+| `FR-04` | `AC-04-1` | `backend/tests/integration/test_plan_adaptation_api.py::test_adopt_revision_updates_plan_and_writes_audit_log` | `Pytest Integration` |
+| `FR-04` | `AC-04-2` | `backend/tests/integration/test_plan_adaptation_api.py::test_discard_revision_has_zero_side_effect` + 浏览器沙盒核验清单 `M-02` | `Pytest Integration` + `Manual/Sandbox` |
+| `FR-05` | `AC-05-1` | `frontend/tests/vision/geometry.spec.ts::computes_joint_angles_and_trunk_lean_within_0_1_deg` + 浏览器沙盒核验清单 `M-03` | `Vitest Unit (Node)` + `Manual/Sandbox` |
+| `FR-05` | `AC-05-2` | 浏览器沙盒核验清单 `M-04`（摄像头与预录视频流 `≥ 3` 次来回切换、轨道释放与拒绝权限回退） | `Manual/Sandbox` |
+| `FR-06` | `AC-06-1` | `frontend/tests/vision/squatStateMachine.spec.ts::counts_8_reps_detects_3_errors_zero_false_positive_with_jitter` | `Vitest Unit (纯 Node)` |
+| `FR-06` | `AC-06-2` | `frontend/tests/vision/pushupStateMachine.spec.ts::counts_8_reps_detects_3_errors_zero_false_positive` | `Vitest Unit (纯 Node)` |
+| `FR-07` | `AC-07-1` | `frontend/tests/vision/speechCooldown.spec.ts::enforces_4000ms_cooldown_and_graceful_muted_fallback` | `Vitest Unit (纯 Node)` |
+| `FR-07` | `AC-07-2` | 浏览器沙盒核验清单 `M-05`（Web Speech 中文语音播报延迟、4s 防抖及一键静音） | `Manual/Sandbox` |
+| `FR-08` | `AC-08-1` | `backend/tests/integration/test_sessions_api.py::test_create_session_persists_snapshots_and_increases_fatigue` | `Pytest Integration` |
+| `FR-08` | `AC-08-2` | `backend/tests/integration/test_sessions_api.py::test_reject_over_5_snapshots_or_over_150kb` + 浏览器沙盒核验清单 `M-06` | `Pytest Integration` + `Manual/Sandbox` |
+| `FR-09` | `AC-09-1` | `backend/tests/unit/test_session_diagnosis_engine.py::test_inflection_point_sequences_a_b_c` | `Pytest Unit (无DB/无网)` |
+| `FR-09` | `AC-09-2` | 浏览器沙盒核验清单 `M-07`（ECharts 双纵轴时间轴与力竭拐点珊瑚红标注） | `Manual/Sandbox` |
+| `FR-10` | `AC-10-1` | 浏览器沙盒核验清单 `M-08`（点击时间轴异常红点联动骨骼抓拍与历史会话切换） | `Manual/Sandbox` |
+| `FR-10` | `AC-10-2` | `backend/tests/integration/test_sessions_api.py::test_session_review_with_and_without_snapshot_reps` | `Pytest Integration` |
+| `FR-11` | `AC-11-1` | `backend/tests/unit/test_analytics_engine.py::test_deterministic_forecast_and_plateau_overtraining_alerts` | `Pytest Unit (无DB/无网)` |
+| `FR-11` | `AC-11-2` | `backend/tests/integration/test_analytics_audit_api.py::test_trends_alerts_differ_across_personas` + 浏览器沙盒核验清单 `M-09` | `Pytest Integration` + `Manual/Sandbox` |
+| `FR-12` | `AC-12-1` | `backend/tests/integration/test_analytics_audit_api.py::test_weekly_plan_sync_and_audit_log_descending_order` | `Pytest Integration` |
+| `FR-12` | `AC-12-2` | 浏览器沙盒核验清单 `M-10`（审计日志折叠展开与今日待练快捷跳转 AI Trainer） | `Manual/Sandbox` |
+| `NFR-01` | `AC-NFR-01` | 浏览器沙盒核验清单 `M-11`（60 秒持续运行平均帧率 `≥ 24 FPS`、无内存泄漏） | `Manual/Sandbox` |
+| `NFR-03` | `AC-NFR-02` | `backend/tests/integration/test_performance_sla.py::test_5_read_endpoints_p95_under_200ms` | `Pytest Integration` |
+| `NFR-04` | `AC-NFR-03` | `frontend/tests/vision/decouplingGuard.spec.ts::pure_vision_modules_have_zero_dom_imports` + `backend/tests/unit/test_architecture_boundaries.py::test_layer_dependencies_and_zero_gpu_packages` | `Vitest Unit` + `Pytest Unit` |
+| `NFR-05` | `AC-NFR-04` | `backend/tests/integration/test_migrations_and_seeds.py::test_alembic_upgrade_head_on_empty_sqlite_and_pg_compat` | `Pytest Integration` |
+| `NFR-06`, `NFR-07` | `AC-NFR-05` | CI `docker-build-verify` 冒烟 + 浏览器沙盒核验清单 `M-12`（`1280×720` 与 `1920×1080` 暗黑视口与 WCAG AA 巡检） | `CI Smoke` + `Manual/Sandbox` |
+
+---
+
+## 2. 分层测试策略
+
+### 2.1 前端 Vitest 单元测试策略（纯 Node 环境，零摄像头、零 DOM）
+
+`frontend/vitest.config.ts` 默认配置 `environment: 'node'`，强制所有 `frontend/tests/vision/**/*.spec.ts` 在无浏览器、无 `jsdom`/`happy-dom` 环境下直接执行，从运行环境层面固化 `AGENTS.md §3.1` 零 DOM 解耦规范。
+
+1. **合成 33 关键点帧序列生成器（`frontend/tests/vision/fixtures/landmarkBuilder.ts`）**：
+   - 基于解析几何函数反算 33 个 `NormalizedLandmark` 坐标，无需真实视频或 MediaPipe 模型即可生成精确可控角度轨迹（默认 30 FPS，帧间隔 `33.33 ms`）：
+     - **深蹲序列（`AC-06-1`）**：
+       - `5` 组标准深蹲周期：膝角按余弦曲线从 `175° -> 88° -> 175°`（波谷保持 4 帧，总周期 `2100 ms`），躯干倾角 `25°`，双髋宽 `0.20`，双膝/双踝水平比 `0.95`；
+       - `1` 组深度不足周期：膝角 `175° -> 120° -> 175°`（触发 `SQUAT_INSUFFICIENT_DEPTH`）；
+       - `1` 组躯干过度前倾周期：膝角正常 `90°`，波谷前后连续 6 帧躯干倾角 `55°`（触发 `SQUAT_EXCESSIVE_LEAN`）；
+       - `1` 组膝盖内扣周期：正面视角双髋宽 `0.20`、双踝宽 `0.22`，波谷连续 6 帧双膝宽 `0.143`（比值 `0.65 < 0.78`，触发 `SQUAT_KNEE_VALGUS`）；
+       - `1` 段持续 `2000 ms`（60 帧）站立微抖动噪声：膝角在 `168°–178°` 确定性周期波动（验证 0 误计数）。
+     - **俯卧撑序列（`AC-06-2`）**：
+       - `5` 组标准俯卧撑：肘角 `172° -> 82° -> 172°`，离心耗时 `900 ms`，身体直线角 `176°`；
+       - `1` 组下放不足：肘角 `172° -> 118° -> 172°`（触发 `PUSHUP_INSUFFICIENT_DEPTH`）；
+       - `1` 组塌腰/翘臀：连续 6 帧肩-髋-踝夹角 `145°`（触发 `PUSHUP_HIP_SAG_OR_PIKE`）；
+       - `1` 组离心过快：从 `< 150°` 到波谷仅 `250 ms`（8 帧），回升 `600 ms`（触发 `PUSHUP_FAST_ECCENTRIC`）。
+2. **语音防抖冷却控制器测试（`AC-07-1`）**：
+   - 使用显式注入时间戳序列 `0, 500, 1200, 2500, 3900, 4100`（不依赖真实 `setTimeout` 或 `Date.now()`），验证 4000 ms 窗口内精确放行 2 次；同时覆盖 `isMuted = true` 与 `hasSpeechApi = false`，断言 0 异常、语音回调 0 次、Toast 回调 100% 触发。
+3. **纯模块解耦静态守卫测试（`decouplingGuard.spec.ts`）**：
+   - 扫描 `frontend/src/vision/` 下的全部纯算法文件，静态正则/AST 断言其源码不含 `window`、`document`、`HTMLElement`、`navigator.mediaDevices`、`speechSynthesis`、`requestAnimationFrame`、`performance.now`、`from 'vue'`、`from 'pinia'` 或 `@mediapipe/tasks-vision` 运行时导入。
+4. **契约 DTO 类型对齐测试（`apiContract.spec.ts`）**：
+   - 校验前端 `services/types.ts` 导出的所有枚举常量（`MUSCLE_GROUP_KEYS`、`FORM_ERROR_CODES`、`STATE_CONSTRAINT_KEYS`、`PERSONA_KEYS`）与 `docs/contracts/api-schema.yaml` 完全一致。
+
+### 2.2 后端 Pytest 分层测试策略
+
+#### 层级 A：纯领域引擎单元测试（`backend/tests/unit/`，零 DB、零 FastAPI、零网络）
+
+- **`test_fatigue_engine.py`（`AC-02-1`）**：显式注入固定 `now = datetime(2026, 12, 26, 12, 0, tzinfo=timezone.utc)`，测试 `0h / 24h / 48h / 72h / 80h` 衰减单调性与理论值误差 `≤ 0.01`，测试边界向量 `[0, 39, 39.99, 40, 69, 69.99, 70, 100, 130]` 的钳位与三色分级 100% 准确。
+- **`test_plan_rules_engine.py`（`AC-03-1`）**：构造基准 35 分钟课表（含深蹲、箭步蹲、俯卧撑、平板支撑），参数化验证 `["time_15min"]`、`["knee_discomfort"]`、`["poor_sleep"]` 及 `["time_15min", "knee_discomfort"]` 组合，严格断言时长上限、高膝压清零、容量降幅 `[20%, 40%]` 与推理标签非空。
+- **`test_session_diagnosis_engine.py`（`AC-09-1`）**：按 `AC-09-1` 精确构造序列 A（稳定 -> `None`）、序列 B（连续掉分 -> `6`, `consecutive_score_drop`）、序列 C（耗时 +40% 且得分 70 -> `5`, `duration_spike_low_score`），断言误差 = 0。
+- **`test_analytics_engine.py`（`AC-11-1`）**：构造数据集 1（健康渐进 -> 0 预警）、数据集 2（连续 2 周 `±2.5%` -> 触发 `plateau`）、数据集 3（`ACWR = 1.48` 以及连续 3 天 `< 50` 且下滑 10 分双分支 -> 触发 `overtraining`），并重复调用数据集 1 两次断言输出 JSON 字节级一致。
+- **`test_architecture_boundaries.py`（`AC-NFR-03`）**：利用 Python `ast` 模块解析 `app/engines/`、`app/api/`、`app/models/` 全部源码：
+  - 断言 `app/engines/` 零导入 `fastapi`、`sqlalchemy`、`httpx`、`requests`、`openai`；
+  - 断言 `app/api/` 零导入 `app.engines`、`app.repositories`、`sqlalchemy`；
+  - 断言 `app/models/` 零导入 `app.schemas`、`app.services`、`app.api`；
+  - 断言后端依赖文件中零 GPU/深度学习包（`torch`、`tensorflow`、`mediapipe`、`cuda`）。
+
+#### 层级 B：API 契约与故障注入集成测试（`backend/tests/integration/`）
+
+所有集成测试通过 Pytest Fixture 创建独立临时 SQLite 文件数据库，执行 `alembic upgrade head` + 双角色种子初始化，挂载 FastAPI `TestClient`（或 `httpx.AsyncClient` + `ASGITransport`）运行，测试结束后自动销毁临时库。
+
+- **LLM 故障注入测试（`AC-03-2`, `AC-03-3`）**：
+  - 使用 `respx`（或注入自定义 `httpx.MockTransport`）拦截 `POST {LLM_BASE_URL}/chat/completions`，在单条参数化用例中依次注入 4 类故障：
+    1. HTTP `500 Internal Server Error` $\rightarrow$ 断言返回 HTTP `200`，`orchestration_source == "rule_fallback"`，`fallback_reason == "http_error"`；
+    2. `asyncio.sleep(5.0)` 模拟上游阻塞（超过 `3.0s` 硬超时） $\rightarrow$ 计时断言端到端耗时 `≤ 3.2s`，返回 HTTP `200`，`fallback_reason == "timeout"`；
+    3. 截断非法 JSON `{"plan": [invalid` $\rightarrow$ 返回 HTTP `200`，`fallback_reason == "invalid_json"`；
+    4. 缺必填字段 JSON `{"title": "test"}` $\rightarrow$ 返回 HTTP `200`，`fallback_reason == "schema_validation_failed"`。
+  - **护栏拦截测试（`AC-03-3`）**：在 `overtrained_alert` 角色下，Mock LLM 在 `500 ms` 内返回含高负荷 `squat` 的合法 JSON $\rightarrow$ 断言响应中 `quads` 高负荷动作数 = `0`，`guardrail_triggered is True`，且 `reasoning_tags` 包含红区保护与护栏修正标签。
+- **P95 延迟 SLA 测试（`AC-NFR-02`）**：对 `/dashboard/overview`、`/dashboard/fatigue-heatmap`、`/sessions/{id}`、`/analytics/trends`、`/analytics/audit-logs` 各连续请求 20 次，计算第 95 百分位耗时断言 `≤ 200 ms` 且状态码全部 `200`。
+- **Alembic 迁移与方言兼容性测试（`AC-NFR-04`）**：在空白 SQLite 路径执行 `alembic upgrade head` 与种子脚本，同时静态检查迁移脚本不含 SQLite 专有 `AUTOINCREMENT` 或非标准列类型。
+
+### 2.3 人工/沙盒端到端验收清单（`M-01` ~ `M-12`）
+
+针对浏览器视觉渲染、摄像头轨道释放、Web Speech 发声、ECharts 交互与桌面响应式排版等强感官指标，每次里程碑交付前在 Chrome/Edge 稳定版按 `M-01` ~ `M-12` 顺序逐项勾选（对应 `docs/02-acceptance-criteria.md` 中全部 `[Manual/Sandbox]` 项）。
+
+### 2.4 反作弊与质量门禁铁律（`AGENTS.md §6.2`）
+
+- 严禁通过删除断言、添加 `skip`、硬编码测试分支或放宽阈值绕过失败；
+- 任何测试失败必须定位根因修复；若发现与文档规格冲突，立即暂停并执行“停步提议协议”。
+
+---
+
+## 3. 代码质量规范与 CI 流水线规划（`.github/workflows/ci.yml`）
+
+### 3.1 静态分析与格式化基线
+
+| 端侧 | 工具 | 配置文件 | 强制门禁命令 |
+| :--- | :--- | :--- | :--- |
+| 前端 TypeScript | `vue-tsc` (strict mode) | `frontend/tsconfig.json` | `npx vue-tsc --noEmit` |
+| 前端代码规范 | ESLint 9 (Flat Config + Vue3/TS) | `frontend/eslint.config.js` | `npm run lint`（0 error） |
+| 前端单元测试 | Vitest (纯 Node 默认环境) | `frontend/vitest.config.ts` | `npx vitest run` |
+| 前端生产构建 | Vite | `frontend/vite.config.ts` | `npm run build` |
+| 后端代码规范 | Ruff (`E, F, I, B, UP`) | `backend/pyproject.toml` | `ruff check app tests`（0 error） |
+| 后端自动化测试 | Pytest + pytest-asyncio + coverage | `backend/pyproject.toml` | `pytest -v`（100% 通过） |
+| 契约与迁移 | OpenAPI YAML 语法校验 + Alembic | `docs/contracts/api-schema.yaml` | 解析校验 + 空白库 `alembic upgrade head` |
+
+### 3.2 `.github/workflows/ci.yml` 流水线设计
+
+触发条件：`push`（`main` / `develop` 分支）与 `pull_request`（面向 `main`）。流水线规划为 4 个并行/串行阶段：
+
+```yaml
+# .github/workflows/ci.yml 规划蓝图（开发阶段落地）
+name: CI Quality Gate
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+jobs:
+  frontend-gate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx vue-tsc --noEmit
+      - run: npm run lint
+      - run: npx vitest run
+      - run: npm run build
+
+  backend-gate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - run: ruff check app tests
+      - name: Verify clean SQLite migration & seed
+        env:
+          DATABASE_URL: sqlite:///./ci_verify.db
+        run: |
+          alembic upgrade head
+          python -m app.seeds.init_db
+          rm -f ci_verify.db
+      - name: Run unit & integration test suite
+        run: pytest -v --tb=short
+
+  openapi-contract-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install pyyaml openapi-spec-validator
+      - name: Validate OpenAPI 3.1 schema syntax & spec compliance
+        run: |
+          python -c "import yaml; from openapi_spec_validator import validate; spec=yaml.safe_load(open('docs/contracts/api-schema.yaml', encoding='utf-8')); validate(spec); print('OpenAPI 3.1 valid:', spec['info']['version'])"
+
+  docker-build-verify:
+    runs-on: ubuntu-latest
+    needs: [frontend-gate, backend-gate, openapi-contract-gate]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and smoke-test Docker Compose stack
+        run: |
+          docker compose up -d --build
+          timeout 90 bash -c 'until curl -sf http://localhost:8000/health; do sleep 2; done'
+          curl -sf http://localhost:8000/api/v1/sandbox/personas | grep -q "normal_trainee"
+          curl -sfI http://localhost:5173 | head -n 1
+          docker compose down -v
+```

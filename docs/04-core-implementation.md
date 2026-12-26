@@ -1,0 +1,448 @@
+# 04 — 核心功能实现规范 (`smart-fitness-coach`)
+
+- **文档版本**：v1.0（算法冻结版）
+- **上游事实来源**：
+  - [AGENTS.md](../AGENTS.md)
+  - [01-requirements.md](./01-requirements.md)
+  - [02-acceptance-criteria.md](./02-acceptance-criteria.md)
+  - [03-architecture.md](./03-architecture.md)
+  - [api-schema.yaml](./contracts/api-schema.yaml)
+- **定位说明**：本文档把系统中全部“智能感”背后的确定性数学公式、状态机转移表、安全护栏、降级映射、抓拍时机与预测模型白纸黑字写透。后续编码阶段必须逐项严格实现，禁止自由发挥或私自修改阈值。
+
+---
+
+## 1. 端侧视觉推理与生物力学状态机（`frontend/src/vision/`）
+
+> **零 DOM 耦合红线（`AGENTS.md §3.1`）**：本节 1.1–1.5 所述全部逻辑必须实现为纯 TypeScript 模块（`geometry.ts`、`squatStateMachine.ts`、`pushupStateMachine.ts`、`scoring.ts`、`speechCooldown.ts`），仅依赖纯坐标接口 `NormalizedLandmark { x: number; y: number; z: number; visibility: number }` 与调用方显式传入的 `timestampMs: number`，严禁引用任何浏览器 DOM/BOM、Vue/Pinia 或 MediaPipe 运行时实例。
+
+### 1.1 MediaPipe Pose 33 关键点精确索引与关节夹角公式
+
+MediaPipe Pose Landmarker 输出 33 个归一化关键点，坐标系约定为图像平面左上角为原点 $(0, 0)$，$+x$ 向右，$+y$ 向下，$x, y \in [0, 1]$，可见度置信度 $v \in [0, 1]$。
+
+#### 精确关键点索引表
+
+| MediaPipe 索引号 | 标准关键点名称 | 深蹲（`squat`）用途 | 俯卧撑（`pushup`）用途 |
+| :---: | :--- | :--- | :--- |
+| `11` | `LEFT_SHOULDER` | 躯干前倾角（肩中点）、左髋角 | 左肘角、左身体直线角 |
+| `12` | `RIGHT_SHOULDER` | 躯干前倾角（肩中点）、右髋角 | 右肘角、右身体直线角 |
+| `13` | `LEFT_ELBOW` | 骨骼渲染 | 左肘角顶点 |
+| `14` | `RIGHT_ELBOW` | 骨骼渲染 | 右肘角顶点 |
+| `15` | `LEFT_WRIST` | 骨骼渲染 | 左肘角远端点 |
+| `16` | `RIGHT_WRIST` | 骨骼渲染 | 右肘角远端点 |
+| `23` | `LEFT_HIP` | 左膝角起点、躯干前倾角（髋中点）、正面视角宽幅门控 | 左身体直线角顶点 |
+| `24` | `RIGHT_HIP` | 右膝角起点、躯干前倾角（髋中点）、正面视角宽幅门控 | 右身体直线角顶点 |
+| `25` | `LEFT_KNEE` | 左膝角顶点、膝盖内扣水平间距 | 骨骼渲染 |
+| `26` | `RIGHT_KNEE` | 右膝角顶点、膝盖内扣水平间距 | 骨骼渲染 |
+| `27` | `LEFT_ANKLE` | 左膝角远端点、膝盖内扣水平间距 | 左身体直线角远端点 |
+| `28` | `RIGHT_ANKLE` | 右膝角远端点、膝盖内扣水平间距 | 右身体直线角远端点 |
+
+#### 向量点积法关节夹角计算公式（2D 图像平面）
+
+为避免单目摄像头估算深度 `z` 抖动引入伪角度偏差，所有主关节夹角均在归一化 2D 平面 $(x, y)$ 上基于向量点积计算。给定三点 $A(x_A, y_A)$、顶点 $B(x_B, y_B)$、$C(x_C, y_C)$：
+
+$$\vec{u} = (x_A - x_B,\; y_A - y_B), \qquad \vec{v} = (x_C - x_B,\; y_C - y_B)$$
+
+$$\theta(A, B, C) = \arccos\!\left(\operatorname{clamp}\!\left(\frac{\vec{u} \cdot \vec{v}}{\|\vec{u}\|\,\|\vec{v}\|},\; -1.0,\; 1.0\right)\right) \times \frac{180}{\pi} \quad (\text{单位：}^\circ)$$
+
+- 若 $\|\vec{u}\| < 10^{-6}$ 或 $\|\vec{v}\| < 10^{-6}$，返回 `null`（本帧无效，不推进状态机）。
+
+#### 关键几何指标与左右侧选择策略
+
+- **可见度门控与活跃侧选取**：
+  - 最低可见度阈值 `VISIBILITY_MIN = 0.50`；双侧平均启用阈值 `VISIBILITY_BOTH = 0.65`。
+  - 对于成对三点关节角（如左膝 `(23,25,27)` 与右膝 `(24,26,28)`）：
+    1. 若左侧 3 点最小可见度 `≥ 0.65` 且右侧 3 点最小可见度 `≥ 0.65`，取双侧算术平均：$\theta = \frac{\theta_L + \theta_R}{2}$；
+    2. 否则，比较左右侧 3 点平均可见度，选取较高一侧（要求该侧 3 点最小可见度 `≥ 0.50`）；
+    3. 若双侧均未达到 `0.50`，判定为 `tracking_lost`，本帧暂停状态机转移（不清空当前进行中的计数，超过 `1500 ms` 持续丢失则安全复位至 `IDLE`）。
+- **抗单帧毛刺滤波**：对主驱动关节角（深蹲 $\theta_{\text{knee}}$、俯卧撑 $\theta_{\text{elbow}}$）采用 **3 帧滑动中值滤波**（`median3`）。该滤波器可 100% 滤除单帧关键点跳变毛刺，同时对连续 $\ge 2$ 帧的波谷角度保持 **0° 衰减误差**。
+- **6 项核心生物力学指标精确公式**：
+  1. **膝关节角（$\theta_{\text{knee}}$）**：$\theta(\text{HIP}, \text{KNEE}, \text{ANKLE})$，索引 `(23,25,27)` / `(24,26,28)`。直立约 $170^\circ\text{–}180^\circ$，深蹲波谷 $\le 105^\circ$ 为深度达标。
+  2. **髋关节角（$\theta_{\text{hip}}$，用于扇形角度渲染）**：$\theta(\text{SHOULDER}, \text{HIP}, \text{KNEE})$，索引 `(11,23,25)` / `(12,24,26)`。
+  3. **躯干前倾角（$\theta_{\text{trunk}}$）**：
+     取肩中点 $S_m = \left(\frac{x_{11}+x_{12}}{2}, \frac{y_{11}+y_{12}}{2}\right)$ 与髋中点 $H_m = \left(\frac{x_{23}+x_{24}}{2}, \frac{y_{23}+y_{24}}{2}\right)$（单侧不可见时降级为可见侧单肩与单髋），躯干向量 $\vec{t} = S_m - H_m = (\Delta x, \Delta y)$，图像坐标系垂直向上单位向量 $\vec{e}_{\text{up}} = (0, -1)$：
+     $$\theta_{\text{trunk}} = \arccos\!\left(\operatorname{clamp}\!\left(\frac{-\Delta y}{\sqrt{\Delta x^2 + \Delta y^2}},\; -1.0,\; 1.0\right)\right) \times \frac{180}{\pi}$$
+  4. **膝踝水平间距比（$R_{\text{ka}}$，正面/斜正面视角检测内扣）**：
+     激活门控：索引 `23, 24, 25, 26, 27, 28` 最小可见度 `≥ 0.50` 且双髋水平宽 $|x_{23} - x_{24}| \ge 0.08$ 且双踝水平宽 $|x_{27} - x_{28}| \ge 0.06$：
+     $$R_{\text{ka}} = \frac{|x_{25} - x_{26}|}{|x_{27} - x_{28}|}$$
+  5. **肘关节角（$\theta_{\text{elbow}}$）**：$\theta(\text{SHOULDER}, \text{ELBOW}, \text{WRIST})$，索引 `(11,13,15)` / `(12,14,16)`。撑起约 $165^\circ\text{–}180^\circ$，下放波谷 $\le 100^\circ$ 为深度达标。
+  6. **身体直线角（$\theta_{\text{body}}$）**：$\theta(\text{SHOULDER}, \text{HIP}, \text{ANKLE})$，索引 `(11,23,27)` / `(12,24,28)`。核心稳定呈直线约 $170^\circ\text{–}180^\circ$，塌腰或翘臀均导致该角 $< 160^\circ$。
+
+---
+
+### 1.2 深蹲（`squat`）完整状态转移表与错误规则
+
+状态枚举：`IDLE`（直立待机）、`DESCENDING`（离心下蹲）、`BOTTOM`（波谷区间）、`ASCENDING`（向心回升）、`REP_COMPLETE`（瞬态结算并立即复位至 `IDLE`）。
+
+#### 深蹲状态转移表
+
+| 当前状态 | 目标状态 | 进入/退出角度与时长阈值 | 防抖连续帧数 | 副作用与计数触发点 |
+| :--- | :--- | :--- | :---: | :--- |
+| `IDLE` | `DESCENDING` | $\theta_{\text{knee}} < 155^\circ$（过滤 `168°–178°` 站立抖动噪声） | `3` 帧 | 记录**首帧**低于 `155°` 的时刻为 `repStartTs`；初始化 `minKnee = 180°`, `maxTrunkLean = 0°`, `minKneeAnkleRatio = null`, `activeErrors = Set()`；自 `DESCENDING` 起每帧持续刷新 `minKnee` 与对应 `bottomTs` |
+| `DESCENDING` | `IDLE`（中止） | 未进入 `BOTTOM` 前回弹至 $\theta_{\text{knee}} \ge 162^\circ$ | `3` 帧 | 判定为无效微蹲/晃动，放弃本次周期，**不计数** |
+| `DESCENDING` | `BOTTOM` | $\theta_{\text{knee}} \le 135^\circ$（涵盖标准深蹲与 `120°` 浅蹲尝试） | `2` 帧 | 进入波谷追踪阶段；继续每帧刷新 `minKnee` 及对应时刻 `bottomTs` |
+| `BOTTOM` | `ASCENDING` | $\theta_{\text{knee}} \ge \text{minKnee} + 12^\circ$ | `2` 帧 | 锁定 `eccentricMs = bottomTs - repStartTs`；立即检查深度不足规则（`minKnee > 105°`） |
+| `ASCENDING` | `REP_COMPLETE` | $\theta_{\text{knee}} \ge 160^\circ$ 且 `(timestampMs - repStartTs) >= 500 ms` | `3` 帧 | **计数触发点**：`repCount += 1`，冻结本 rep 全部错误码、角度偏差与评分，输出 `RepCompletedEvent` |
+| `REP_COMPLETE` | `IDLE` | 无条件瞬态迁移 | `0` 帧（即时） | 重置单次极值缓存，等待下一次下蹲 |
+
+#### 深蹲 3 条可计算错误判定规则（与 `FR-06` / `AC-06-1` 100% 对齐）
+
+| 错误码 (`FormErrorCode`) | 生效阶段 | 精确数学触发条件 | 防抖要求 | 涉事变红骨骼段 | 语音纠偏文案 |
+| :--- | :--- | :--- | :---: | :--- | :--- |
+| `SQUAT_INSUFFICIENT_DEPTH` | `BOTTOM -> ASCENDING` 结算 | $\theta_{\text{knee,min}} > 105^\circ$ | 极值锁定即判定 | 髋-膝-踝（双下肢） | 下蹲再深一点，大腿尽量平行地面 |
+| `SQUAT_EXCESSIVE_LEAN` | `DESCENDING` / `BOTTOM` / `ASCENDING` | $\theta_{\text{trunk}} > 45^\circ$ | 连续 `3` 帧 | 肩-髋（躯干中轴） | 保持背部挺直，减少身体过度前倾 |
+| `SQUAT_KNEE_VALGUS` | `DESCENDING` / `BOTTOM` | 正面门控通过且 $R_{\text{ka}} < 0.78$ | 连续 `3` 帧 | 左/右膝-踝段及双膝节点 | 膝盖不要内扣，顺着脚尖方向外展 |
+
+---
+
+### 1.3 俯卧撑（`pushup`）完整状态转移表与错误规则
+
+#### 俯卧撑状态转移表
+
+| 当前状态 | 目标状态 | 进入/退出角度与时长阈值 | 防抖连续帧数 | 副作用与计数触发点 |
+| :--- | :--- | :--- | :---: | :--- |
+| `IDLE` | `DESCENDING` | $\theta_{\text{elbow}} < 150^\circ$ | `3` 帧 | 记录**首帧**低于 `150°` 的时刻为 `repStartTs`（保证快速离心精确计测）；初始化 `minElbow = 180°`, `minBodyLine = 180°`, `activeErrors = Set()`；自 `DESCENDING` 起每帧持续刷新 `minElbow` 与 `bottomTs`（避免超快离心在切入 `BOTTOM` 前错过波谷） |
+| `DESCENDING` | `IDLE`（中止） | 未进入 `BOTTOM` 前回弹至 $\theta_{\text{elbow}} \ge 158^\circ$ | `3` 帧 | 判定为无效微屈，放弃本次周期，**不计数** |
+| `DESCENDING` | `BOTTOM` | $\theta_{\text{elbow}} \le 130^\circ$（涵盖标准 `75°–88°` 与浅放 `118°`） | `2` 帧 | 进入波谷追踪阶段；继续每帧刷新 `minElbow` 及对应时刻 `bottomTs` |
+| `BOTTOM` | `ASCENDING` | $\theta_{\text{elbow}} \ge \text{minElbow} + 12^\circ$ | `2` 帧 | 锁定 `eccentricMs = bottomTs - repStartTs`；立即检查下放不足（`minElbow > 100°`）与离心过快（`eccentricMs < 400 ms`） |
+| `ASCENDING` | `REP_COMPLETE` | $\theta_{\text{elbow}} \ge 155^\circ$ 且 `(timestampMs - repStartTs) >= 400 ms` | `3` 帧 | **计数触发点**：`repCount += 1`，冻结本 rep 全部错误码、角度偏差与评分，输出 `RepCompletedEvent` |
+| `REP_COMPLETE` | `IDLE` | 无条件瞬态迁移 | `0` 帧（即时） | 重置单次极值缓存，等待下一次下放 |
+
+#### 俯卧撑 3 条可计算错误判定规则（与 `FR-06` / `AC-06-2` 100% 对齐）
+
+| 错误码 (`FormErrorCode`) | 生效阶段 | 精确数学触发条件 | 防抖要求 | 涉事变红骨骼段 | 语音纠偏文案 |
+| :--- | :--- | :--- | :---: | :--- | :--- |
+| `PUSHUP_INSUFFICIENT_DEPTH` | `BOTTOM -> ASCENDING` 结算 | $\theta_{\text{elbow,min}} > 100^\circ$ | 极值锁定即判定 | 肩-肘-腕（双上肢） | 胸部再下放低一些，充分屈肘 |
+| `PUSHUP_HIP_SAG_OR_PIKE` | `DESCENDING` / `BOTTOM` / `ASCENDING` | $\theta_{\text{body}} < 160^\circ$ | 连续 `3` 帧 | 肩-髋-踝（核心躯干链） | 收紧核心和臀部，保持身体呈一条直线 |
+| `PUSHUP_FAST_ECCENTRIC` | `BOTTOM -> ASCENDING` 结算 | $\text{eccentricMs} < 400\text{ ms}$ | 阶段锁定即判定 | 肩-肘-腕（双上肢） | 下放速度太快了，请控制离心节奏 |
+
+---
+
+### 1.4 单次动作评分公式（`0–100`）与角度偏差对象生成
+
+每次进入 `REP_COMPLETE` 时，以满分 `100.0` 为起点执行确定性扣分并钳位至 `[0.0, 100.0]`（保留 1 位小数）：
+
+- **深蹲扣分公式**：
+  - 深度扣分：$P_{\text{depth}} = \begin{cases} \min(35,\; 15 + 0.8 \cdot (\theta_{\text{knee,min}} - 105)), & \theta_{\text{knee,min}} > 105^\circ \\ 0.3 \cdot (\theta_{\text{knee,min}} - 95), & 95^\circ < \theta_{\text{knee,min}} \le 105^\circ \\ 0, & \theta_{\text{knee,min}} \le 95^\circ \end{cases}$
+  - 前倾扣分：$P_{\text{lean}} = \begin{cases} \min(30,\; 12 + 0.9 \cdot (\theta_{\text{trunk,max}} - 45)), & \theta_{\text{trunk,max}} > 45^\circ \\ 0.2 \cdot (\theta_{\text{trunk,max}} - 35), & 35^\circ < \theta_{\text{trunk,max}} \le 45^\circ \\ 0, & \theta_{\text{trunk,max}} \le 35^\circ \end{cases}$
+  - 内扣扣分（仅触发 `SQUAT_KNEE_VALGUS` 时）：$P_{\text{valgus}} = \min(25,\; 12 + 80 \cdot (0.78 - R_{\text{ka,min}}))$
+  - $\text{Score}_{\text{squat}} = \operatorname{round}(\operatorname{clamp}(100 - P_{\text{depth}} - P_{\text{lean}} - P_{\text{valgus}},\; 0,\; 100),\; 1)$
+- **俯卧撑扣分公式**：
+  - 深度扣分：$P_{\text{depth}} = \begin{cases} \min(35,\; 15 + 0.8 \cdot (\theta_{\text{elbow,min}} - 100)), & \theta_{\text{elbow,min}} > 100^\circ \\ 0.3 \cdot (\theta_{\text{elbow,min}} - 90), & 90^\circ < \theta_{\text{elbow,min}} \le 100^\circ \\ 0, & \theta_{\text{elbow,min}} \le 90^\circ \end{cases}$
+  - 核心失稳扣分：$P_{\text{core}} = \begin{cases} \min(30,\; 14 + 0.8 \cdot (160 - \theta_{\text{body,min}})), & \theta_{\text{body,min}} < 160^\circ \\ 0.25 \cdot (168 - \theta_{\text{body,min}}), & 160^\circ \le \theta_{\text{body,min}} < 168^\circ \\ 0, & \theta_{\text{body,min}} \ge 168^\circ \end{cases}$
+  - 离心过快扣分（$\text{eccentricMs} < 400$）：$P_{\text{ecc}} = \min(20,\; 10 + 0.04 \cdot (400 - \text{eccentricMs}))$
+  - $\text{Score}_{\text{pushup}} = \operatorname{round}(\operatorname{clamp}(100 - P_{\text{depth}} - P_{\text{core}} - P_{\text{ecc}},\; 0,\; 100),\; 1)$
+- **标准动作验算**：深蹲标准动作（膝角 `85°–92°`、前倾 `20°–30°`、比值 `≥ 0.92`）得分 `100.0 ≥ 85`；浅蹲 `120°` 得分 `100 - (15 + 12) = 73.0`；俯卧撑标准动作（肘角 `75°–88°`、直线角 `172°–179°`、离心 `900 ms`）得分 `100.0 ≥ 85`。完全满足 `AC-06-1`、`AC-06-2`。
+
+### 1.5 语音播报冷却控制器（`speechCooldown.ts`）
+
+- 纯函数/状态类 `SpeechCooldownController(cooldownMs = 4000)`：
+  - 维护 `lastSpokenAt: Map<string, number>`，按 `eventKey`（错误码或里程碑键）记录上次放行时间戳。
+  - 判定方法 `shouldSpeak(eventKey: string, nowMs: number, isMuted: boolean, hasSpeechApi: boolean): { speak: boolean; showToast: boolean }`：
+    1. `showToast` 始终在冷却窗口外（或每次新错误事件）返回 `true`，确保静音或无 `speechSynthesis` API 时屏幕 Toast 100% 展示（满足 `AC-07-1`）。
+    2. 若 `lastSpokenAt.has(eventKey)` 且 `nowMs - lastSpokenAt.get(eventKey)! < cooldownMs`：返回 `{ speak: false, showToast: false }`（防抖抑制）。
+    3. 更新 `lastSpokenAt.set(eventKey, nowMs)`；若 `isMuted === true` 或 `hasSpeechApi === false`，返回 `{ speak: false, showToast: true }`，否则返回 `{ speak: true, showToast: true }`。
+  - 适配层 `speechSpeaker.ts` 在 `speak === true` 时先调用 `window.speechSynthesis.cancel()` 清除积压队列，再 `speak(new SpeechSynthesisUtterance(text))`（`lang = 'zh-CN'`, `rate = 1.1`），并在点击静音时立即 `cancel()`。
+
+---
+
+## 2. 近 72 小时肌群疲劳衰减与准备度引擎（`backend/app/engines/fatigue.py`）
+
+> **纯 Python 红线（`AGENTS.md §3.2`）**：本模块零 FastAPI、零 SQLAlchemy、零网络、零隐式 `datetime.now()`；参考时间 `now: datetime` 必须显式传参。
+
+### 2.1 动作容量到主要/次要肌群权重映射表
+
+单次训练会话归档（或历史计划完成）产生 `muscle_fatigue_logs` 时的精确映射系数如下：
+
+| 动作编码 (`exercise_code`) | 基准容量系数 (`base_load`) | 膝关节负荷 (`knee_load`) | 主要肌群 (`primary`, 权重) | 次要肌群 (`secondary`, 权重) |
+| :--- | :--- | :---: | :--- | :--- |
+| `squat`（自重深蹲） | `2.5 / 次` | `high` | `quads: 0.75`, `glutes: 0.55` | `hamstrings: 0.25`, `abs: 0.20`, `lower_back: 0.20` |
+| `pushup`（标准俯卧撑） | `2.4 / 次` | `low` | `chest: 0.75`, `triceps: 0.55` | `shoulders: 0.35`, `abs: 0.25` |
+| `lunge`（交替箭步蹲） | `2.6 / 次` | `high` | `quads: 0.70`, `glutes: 0.65` | `hamstrings: 0.30`, `calves: 0.20` |
+| `glute_bridge`（仰卧臀桥） | `1.6 / 次` | `low` | `glutes: 0.65` | `hamstrings: 0.30`, `abs: 0.15` |
+| `plank`（平板支撑） | `2.5 / 10秒` | `low` | `abs: 0.70` | `shoulders: 0.25`, `lower_back: 0.25` |
+| `band_row`（弹力带划船） | `2.0 / 次` | `low` | `upper_back: 0.75` | `shoulders: 0.30`, `triceps: 0.15` |
+| `bird_dog`（鸟狗式核心） | `1.2 / 次` | `low` | `abs: 0.45`, `lower_back: 0.40` | `glutes: 0.20` |
+| `wall_pushup`（扶墙俯卧撑） | `1.2 / 次` | `low` | `chest: 0.50`, `triceps: 0.35` | `shoulders: 0.20` |
+| `calf_raise`（站姿提踵） | `1.5 / 次` | `low` | `calves: 0.75` | `glutes: 0.10` |
+| `dynamic_stretch`（动态拉伸） | `0.5 / 分钟` | `low` | `hamstrings: 0.10`, `lower_back: 0.10` | `shoulders: 0.10`, `calves: 0.10` |
+
+- **单组训练会话原始容量与代偿放大系数**：
+  $$\text{raw\_volume} = \text{valid\_reps} \times \text{base\_load}$$
+  $$\text{strain\_factor} = 1.0 + \max\!\left(0.0,\; \frac{80.0 - \text{overall\_score}}{200.0}\right) \in [1.0,\; 1.4]$$
+  $$\Delta F_{0, m} = \operatorname{round}(\text{raw\_volume} \times w_m \times \text{strain\_factor},\; 4)$$
+  其中 $w_m$ 为上表对应肌群权重。例如提交 10 次标准深蹲（`overall_score = 90`）：`raw_volume = 25.0`，`strain_factor = 1.0`，`quads` 立即获得 $\Delta F_0 = 18.75$，`glutes` 获得 $\Delta F_0 = 13.75$。
+
+### 2.2 72 小时指数时间衰减公式与三色分级
+
+对 10 个标准肌群 $m$ 分别定义生理恢复半衰期 $H_m$（大肌群恢复更慢，小肌群与核心恢复更快）：
+
+- **大肌群（$H_m = 36.0\text{ h}$）**：`quads`、`glutes`、`hamstrings`、`lower_back`、`upper_back`、`chest`
+- **小肌群/核心（$H_m = 28.0\text{ h}$）**：`shoulders`、`triceps`、`abs`、`calves`
+
+给定显式参考时刻 $t_{\text{now}}$ 与该肌群的历史负荷集合 $\mathcal{L}_m = \{(\Delta F_{0,i},\; t_i)\}$，令经过小时数 $\Delta t_i = \frac{t_{\text{now}} - t_i}{3600\text{ s}}$：
+
+1. **72 小时严格窗口裁剪**：仅纳入 $0 \le \Delta t_i \le 72.0$ 的记录；凡 $\Delta t_i > 72.0$ 或 $\Delta t_i < 0$ 的记录贡献严格为 `0.0`（满足 `AC-02-1`）。
+2. **指数衰减叠加**：
+   $$F_{\text{raw}}(m, t_{\text{now}}) = \sum_{\substack{i \in \mathcal{L}_m \\ 0 \le \Delta t_i \le 72.0}} \Delta F_{0,i} \cdot e^{-\lambda_m \Delta t_i} = \sum_{\substack{i \in \mathcal{L}_m \\ 0 \le \Delta t_i \le 72.0}} \Delta F_{0,i} \cdot 2^{-\Delta t_i / H_m}, \qquad \lambda_m = \frac{\ln 2}{H_m}$$
+3. **钳位与精度**：
+   $$F(m, t_{\text{now}}) = \operatorname{round}\!\left(\operatorname{clamp}\!\left(F_{\text{raw}}(m, t_{\text{now}}),\; 0.0,\; 100.0\right),\; 2\right)$$
+4. **绿/琥珀/深红三色精确数值区间（连续实数无间隙覆盖）**：
+
+| 色档 (`FatigueLevel`) | 精确实数区间（算法判定） | 整数展示区间（UI 标注） | 中文语义 (`level_label`) | 推荐色值（暗黑科技风） |
+| :--- | :---: | :---: | :--- | :---: |
+| `green` | $0.00 \le F < 40.00$ | `0–39` | 低疲劳/已恢复 | `#22C55E`（荧光绿） |
+| `amber` | $40.00 \le F < 70.00$ | `40–69` | 中疲劳/谨慎加载 | `#F59E0B`（琥珀黄） |
+| `red` | $70.00 \le F \le 100.00$ | `70–100` | 高疲劳/禁止超载 | `#F43F5E`（珊瑚深红） |
+
+5. **预计恢复至绿区所需小时数（`hours_to_green`）**：
+   - 若 $F(m, t_{\text{now}}) < 40.0$，返回 `0.0`。
+   - 否则，因为部分记录会随时间滑出 72h 窗口，在 $h \in [0.0, 72.0]$ 上以步长 `0.5 h`（或二分查找精确至 `0.1 h`）求解最小 $h$ 使得 $F(m, t_{\text{now}} + h) < 40.0$，保留 1 位小数。
+
+### 2.3 综合准备度评分公式（`0–100`）
+
+为同时刻画全身平均疲劳与局部红区高危过载，取 10 肌群疲劳均值 $\bar{F}$、最高疲劳前 3 个肌群均值 $\bar{F}_{\text{top3}}$ 及红区肌群数量 $N_{\text{red}} = |\{m : F_m \ge 70.0\}|$：
+
+$$\text{Readiness} = \operatorname{round}\!\left(\operatorname{clamp}\!\left(100.0 - \left(0.45\,\bar{F} + 0.55\,\bar{F}_{\text{top3}} + 4.0\,N_{\text{red}}\right),\; 0.0,\; 100.0\right),\; 1\right)$$
+
+- **状态等级映射 (`ReadinessLevel`)**：
+  - `optimal`（状态极佳）：$\text{Readiness} \ge 75.0$
+  - `moderate`（适度疲劳）：$50.0 \le \text{Readiness} < 75.0$
+  - `overtrained`（过劳预警）：$\text{Readiness} < 50.0$
+
+---
+
+## 3. 混合自适应课表编排与确定性降级（`services/plan_orchestrator.py` + `engines/plan_rules.py`）
+
+### 3.1 全链路编排与降级流程图
+
+```mermaid
+flowchart TD
+    Start["接收 POST /api/v1/plans/adapt\n(persona_key, constraints, custom_note)"] --> LoadCtx["服务层加载基准课表 + 计算实时 10 肌群 72h 疲劳与准备度"]
+    LoadCtx --> PreFilter["Stage 1: engines/plan_rules.py 确定性前置过滤\n计算 forbidden_exercises (高膝压 / 红区主肌群)\n与 max_duration_min / target_volume_ratio"]
+    PreFilter --> CheckKey{"LLM_ENABLED=true\n且 LLM_API_KEY 非空?"}
+    CheckKey -- "否 (api_key_missing)" --> RuleFallback["Stage 4: engines/plan_rules.py 确定性规则重排\n生成安全课表 + Diff + 推理标签\norchestration_source = rule_fallback"]
+    CheckKey -- "是" --> CallLLM["Stage 2: services/llm_client.py\n组装结构化 Prompt 调用 OpenAI 兼容接口\n硬超时 <= 3.0s, response_format=json_object"]
+    CallLLM --> CatchErr{"超时 / 网络异常 /\nHTTP 非 2xx / 非法 JSON?"}
+    CatchErr -- "是 (记录 fallback_reason)" --> RuleFallback
+    CatchErr -- "否" --> PydanticVal{"Stage 3a: Pydantic v2\nLLMPlanProposal 严格校验"}
+    PydanticVal -- "失败 (schema_validation_failed)" --> RuleFallback
+    PydanticVal -- "通过" --> Guardrail{"Stage 3b: engines/plan_rules.py\n确定性安全护栏复核\n(红区禁载 / 膝盖保护 / 时长与容量边界)"}
+    Guardrail -- "全部合规" --> BuildDiffLLM["计算结构化 Diff 与生理快照\norchestration_source = llm\nguardrail_triggered = false"]
+    Guardrail -- "检出违例" --> Repair["护栏确定性修正:\n按 SAFE_REPLACEMENT_MAP 替换违规动作\n强制裁剪时长/容量, 附加护栏推理标签"]
+    Repair --> CheckRepaired{"修正后满足全部安全不变量\n且剩余动作数 >= 1?"}
+    CheckRepaired -- "是" --> BuildDiffRepaired["输出护栏修正方案\norchestration_source = llm\nguardrail_triggered = true"]
+    CheckRepaired -- "否 (guardrail_violation_fallback)" --> RuleFallback
+    BuildDiffLLM --> PersistDraft["写入 plan_revisions (status = proposed)\n返回 HTTP 200 PlanAdaptResponse"]
+    BuildDiffRepaired --> PersistDraft
+    RuleFallback --> PersistDraft
+```
+
+### 3.2 确定性编排伪代码（前置过滤 + 安全护栏 + 规则映射降级）
+
+```python
+SAFE_REPLACEMENT_MAP: dict[str, list[str]] = {
+    "squat": ["glute_bridge", "plank", "band_row", "dynamic_stretch"],
+    "lunge": ["glute_bridge", "calf_raise", "plank", "dynamic_stretch"],
+    "pushup": ["band_row", "plank", "wall_pushup", "dynamic_stretch"],
+    "glute_bridge": ["plank", "band_row", "dynamic_stretch"],
+    "plank": ["bird_dog", "dynamic_stretch"],
+    "band_row": ["plank", "dynamic_stretch"],
+    "calf_raise": ["plank", "dynamic_stretch"],
+}
+
+def build_safety_context(base_plan, fatigue_map, readiness_score, constraints):
+    forbidden: set[str] = set()
+    red_muscles = {m for m, item in fatigue_map.items() if item.fatigue_score >= 70.0}
+
+    # 1. 伤病禁忌过滤
+    if "knee_discomfort" in constraints:
+        for code, meta in EXERCISE_CATALOG.items():
+            if meta.knee_load == "high":  # squat, lunge
+                forbidden.add(code)
+
+    # 2. 红区肌群禁载护栏（防止对 >=70 红区肌群继续安排高/中负荷动作）
+    for code, meta in EXERCISE_CATALOG.items():
+        if meta.intensity_tier != "recovery" and any(m in red_muscles for m in meta.primary_muscles):
+            forbidden.add(code)
+
+    max_duration_min = 15 if "time_15min" in constraints else base_plan.estimated_duration_min
+    volume_ratio = 0.70 if "poor_sleep" in constraints else (0.65 if readiness_score < 50.0 else 1.0)
+    return SafetyContext(forbidden, red_muscles, max_duration_min, volume_ratio)
+
+
+def deterministic_fallback_adapt(base_plan, safety_ctx, constraints, fallback_reason):
+    adapted_items = []
+    used_codes = set()
+    tags = build_base_reasoning_tags(constraints, safety_ctx.red_muscles)
+    tags.append("[规则引擎兜底]")
+
+    # Step 1: 替换或移除所有禁忌动作
+    for item in base_plan.exercises:
+        if item.exercise_code in safety_ctx.forbidden:
+            replacement_code = pick_first_safe(
+                SAFE_REPLACEMENT_MAP.get(item.exercise_code, ["dynamic_stretch"]),
+                forbidden=safety_ctx.forbidden,
+                used=used_codes,
+            )
+            if replacement_code:
+                adapted_items.append(build_safe_replacement_item(item, replacement_code))
+                used_codes.add(replacement_code)
+        else:
+            adapted_items.append(copy_item(item))
+            used_codes.add(item.exercise_code)
+
+    if not adapted_items:
+        adapted_items.append(build_recovery_stretch_item(duration_min=min(10, safety_ctx.max_duration_min)))
+
+    # Step 2: poor_sleep / 过劳降载（保证总容量下降严格落在 [20%, 40%]）
+    if "poor_sleep" in constraints or safety_ctx.volume_ratio < 1.0:
+        adapted_items = scale_volume_within_band(
+            adapted_items,
+            base_volume=base_plan.total_volume_score,
+            target_reduction_min=0.20,
+            target_reduction_max=0.40,
+            target_reduction=0.30,
+        )
+
+    # Step 3: time_15min 硬压缩（保证 sum(estimated_min) <= 15）
+    if "time_15min" in constraints:
+        adapted_items = compress_duration_to_cap(adapted_items, cap_min=15)
+
+    # Step 4: 生成逐项结构化 Diff
+    diff_items = compute_plan_diff(base_plan.exercises, adapted_items, constraints, safety_ctx)
+    return build_adapt_result(
+        after_items=adapted_items,
+        diff_items=diff_items,
+        reasoning_tags=dedupe_min_two(tags),
+        orchestration_source="rule_fallback",
+        fallback_reason=fallback_reason,
+    )
+```
+
+- **安全护栏后置校验不变量（`validate_and_guard_llm_proposal`）**：
+  1. 提案内所有 `exercise_code` 必须属于 `PlanExerciseCode` 白名单；
+  2. 提案内任意动作均不得出现在 `safety_ctx.forbidden` 中（红区肌群高负荷动作数严格为 `0`，`knee_discomfort` 时高膝压动作数严格为 `0`）；
+  3. 若含 `time_15min`，`sum(estimated_min) <= 15`；
+  4. 若含 `poor_sleep`，总容量降幅必须处于 `[20%, 40%]`（允许因组合 `time_15min` 时降幅更大，但不得小于 `20%`）。
+  5. 若 LLM 输出触发第 1/2 条违例（例如 `AC-03-3` 模拟 LLM 幻觉输出高负荷深蹲），护栏自动拦截违规条目并依据 `SAFE_REPLACEMENT_MAP` 替换为安全动作、标记 `guardrail_triggered = True`，并在 `reasoning_tags` 中追加 `"[安全护栏修正]"` 与红区肌群标签（如 `"[股四头肌红区保护]"`）；若替换后无法满足时长/有效动作不变量，则整体切换至 `deterministic_fallback_adapt(..., fallback_reason="guardrail_violation_fallback")`。
+
+### 3.3 LLM 输出 JSON Schema 与结构化 Prompt 模板
+
+#### LLM 响应 JSON Schema（由 Pydantic v2 `LLMPlanProposal` 严格校验）
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["title", "explanation", "reasoning_tags", "exercises"],
+  "properties": {
+    "title": { "type": "string", "minLength": 2, "maxLength": 64 },
+    "explanation": { "type": "string", "minLength": 10, "maxLength": 300 },
+    "reasoning_tags": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 6,
+      "items": { "type": "string", "minLength": 2, "maxLength": 24 }
+    },
+    "exercises": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["exercise_code", "sets", "reps", "duration_sec", "estimated_min", "reason_tag", "reason_detail"],
+        "properties": {
+          "exercise_code": {
+            "type": "string",
+            "enum": ["squat", "pushup", "lunge", "glute_bridge", "plank", "band_row", "bird_dog", "wall_pushup", "calf_raise", "dynamic_stretch"]
+          },
+          "sets": { "type": "integer", "minimum": 1, "maximum": 6 },
+          "reps": { "type": "integer", "minimum": 0, "maximum": 40 },
+          "duration_sec": { "type": "integer", "minimum": 0, "maximum": 180 },
+          "estimated_min": { "type": "integer", "minimum": 1, "maximum": 20 },
+          "reason_tag": { "type": "string", "minLength": 2, "maxLength": 24 },
+          "reason_detail": { "type": "string", "minLength": 4, "maxLength": 100 }
+        }
+      }
+    }
+  }
+}
+```
+
+#### 结构化 Prompt 模板
+
+- **System Prompt**：
+  ```text
+  你是 smart-fitness-coach 的智能训练编排引擎。请严格根据用户的生理疲劳状态、红区禁载列表、伤病约束与基准课表输出当日调整方案。
+  硬性安全约束：
+  1. 只能从 allowed_exercises 列表中选择 exercise_code，严禁输出 forbidden_exercises 中的任何动作。
+  2. 若包含 time_15min，所有动作 estimated_min 之和必须 <= 15。
+  3. 若包含 poor_sleep，总训练容量须较基准课表下调 20% 至 40%。
+  4. 严禁给出医疗诊断或处方，仅输出运动强度与动作安全编排建议。
+  5. 仅输出合法 JSON 对象，禁止 Markdown 代码块包裹或任何额外解释文本。
+  ```
+- **User Prompt（JSON 负载注入）**：包含 `readiness_score`、`red_muscles`、`constraints`、`custom_note`、`forbidden_exercises`、`allowed_exercises`、`before_plan` 及上述 JSON Schema 字段要求。
+- **调用超时控制**：HTTP 客户端 `connect_timeout = 1.5s`，总请求预算经 `asyncio.wait_for(..., timeout=3.0)` 硬截断，确保含降级计算在内端到端响应 `≤ 3.2s`（满足 `NFR-02`、`AC-03-2`）。
+
+---
+
+## 4. 离屏抓拍、力竭拐点与 2 周趋势预测算法
+
+### 4.1 离屏 Canvas 异常最差帧抓拍规范（`frontend/src/vision/snapshotCapture.ts`）
+
+1. **单次动作最差帧捕获时机**：
+   - **过程型实时错误**（`SQUAT_EXCESSIVE_LEAN`、`SQUAT_KNEE_VALGUS`、`PUSHUP_HIP_SAG_OR_PIKE`）：在单次动作进行期间，首次触发错误帧立即抓拍至当前 rep 暂存槽 `pendingRepSnapshot`；若同一 rep 后续帧出现更严重的偏离极值（更大躯干前倾角、更小膝踝比或更小身体直线角），覆盖更新该 rep 暂存槽，确保归档的是该次动作的**最差代偿帧**。
+   - **波谷结算型错误**（`SQUAT_INSUFFICIENT_DEPTH`、`PUSHUP_INSUFFICIENT_DEPTH`、`PUSHUP_FAST_ECCENTRIC`）：在 `BOTTOM` 阶段每当主关节角刷新最小值（`minKnee` / `minElbow`）时，刷新一个轻量级 `lastBottomFrameCanvas` 缓存；在 `BOTTOM -> ASCENDING` 检出深度不足或离心过快且当前 rep 尚无实时错误抓拍时，将 `lastBottomFrameCanvas` 提升为本 rep 异常抓拍图。
+   - **归档配额控制**：每次进入 `REP_COMPLETE` 且 `error_codes.length > 0` 时，若已保留抓拍总数 `< 5`（`MAX_SNAPSHOTS_PER_SESSION = 5`），将本 rep 最差帧编码保存至 `snapshot_data_url` 并与 `rep_index` 绑定；超出 5 张后不再编码存图（`snapshot_data_url = null`，但仍完整上报该 rep 的 `error_codes` 与 `angle_deviations`，满足 `FR-08`、`AC-10-2`）。
+2. **图像合成、分辨率与压缩上限**：
+   - 离屏 Canvas 目标尺寸：宽上限 `640 px`，按原视频宽高比等比缩放（通常为 `640 × 360` 或 `640 × 480`）。
+   - 叠加图层顺序：视频帧 $\rightarrow$ 语义化变色骨骼（错误肢段珊瑚红 `#F43F5E`，正常肢段荧光绿 `#22C55E`） $\rightarrow$ 关键关节角度扇形与度数文本 $\rightarrow$ 左下角深色半透明角标（`Rep #k | 错误简标 | 实测角°`）。
+   - 编码与体积硬控制：优先导出 `image/webp`（初始质量 `0.72`），浏览器不支持时回退 `image/jpeg`（初始质量 `0.75`）；计算 Base64 解码字节数 $B = \lfloor 3 \times \text{len}(b64) / 4 \rfloor - \text{padding}$，若 $B > 153600$（`150 KB`），依次降质 `0.60 -> 0.45` 并按需将宽度缩至 `480 px`，确保提交至后端的每张图严格 `≤ 150 KB`。
+
+### 4.2 单组力竭拐点判定与短板诊断算法（`backend/app/engines/session_diagnosis.py`）
+
+给定单组按 `rep_index`（`1..N`）升序排列的动作序列 $r_1, \dots, r_N$：
+
+1. **基准窗口计算**：取前 $B = \min(3, N)$ 次动作：
+   $$\text{baseline\_score} = \operatorname{round}\!\left(\frac{1}{B}\sum_{i=1}^{B} \text{score}_i,\; 2\right), \qquad \text{baseline\_duration\_ms} = \operatorname{round}\!\left(\frac{1}{B}\sum_{i=1}^{B} \text{duration\_ms}_i,\; 2\right)$$
+2. **力竭拐点判定（扫描 $k = 2, 3, \dots, N$，取首次命中的最小 $k$）**：
+   - **分支 1（`consecutive_score_drop`）**：存在 $k \le N - 1$，使得第 $k$ 次与第 $k+1$ 次连续两次得分较基准均下降 `≥ 15.0` 分：
+     $$(\text{baseline\_score} - \text{score}_k \ge 15.0) \;\land\; (\text{baseline\_score} - \text{score}_{k+1} \ge 15.0)$$
+   - **分支 2（`duration_spike_low_score`）**：第 $k$ 次耗时较基准延长 `≥ 35%` 且该次得分 `< 75.0`：
+     $$(\text{duration\_ms}_k \ge 1.35 \times \text{baseline\_duration\_ms}) \;\land\; (\text{score}_k < 75.0)$$
+   - **输出映射**：
+     - 命中时：`inflection_rep_index = k`，`inflection_reason` 为对应分支枚举，`inflection_message = f"力竭拐点 Rep #{k}"`，并将第 $k$ 条 rep 标记 `is_inflection_point = True`。
+     - 未命中时：`inflection_rep_index = None`，`inflection_reason = None`，`inflection_message = "全程动作稳定，未出现明显力竭拐点"`。
+3. **综合分与短板摘要**：
+   - `overall_score = round(mean(score_i), 1)`。
+   - 统计 `error_summary` 频次，按频次降序（平局按固定错误码字典序，保证确定性）提取最高频错误，拼接结构化 `weakness_summary` 与 `next_set_advice`；若 0 错误则输出稳定保持建议。
+
+### 4.3 近 4 周统计聚合、未来 2 周确定性趋势预测与风险预警（`backend/app/engines/analytics.py`）
+
+1. **4 周历史窗口划分（`W-3, W-2, W-1, W0`）**：
+   - 以显式参数 `now` 所在自然周为 `W0`（或以 `[now - 28d, now]` 连续切分 4 个 7 天桶，统一锁定为以 `now.date()` 为 `W0` 结束日的 4 个连续 7 天滚动桶：`W0 = [D-6..D0]`、`W-1 = [D-13..D-7]`、`W-2 = [D-20..D-14]`、`W-3 = [D-27..D-21]`，确保 `L_{W0}` 与 7 天急性负荷严格等价、`mean(L_{W-3..W0})` 与 28 天慢性负荷严格等价）。
+   - 每周汇总 3 项指标：
+     - `weekly_load`：该周所有 `muscle_fatigue_logs.initial_fatigue_delta` 之和（保留 1 位小数）；
+     - `avg_quality_score`：该周所有 `training_sessions.overall_score` 的均值（若某周无会话记录，则确定性沿用最近有效历史周均值，全部为空时取 `80.0`）；
+     - `avg_readiness_score`：复用 `engines/fatigue.py` 在该周 7 个日期的 `23:59:59 UTC` 逐日回放计算准备度的 7 日均值。
+2. **未来 2 周确定性外推预测（`W+1, W+2`）**：
+   - 对 4 周序列 $y_0, y_1, y_2, y_3$（对应 $x \in \{0, 1, 2, 3\}$，均值 $\bar{x} = 1.5$，$\sum (x_i - \bar{x})^2 = 5.0$）计算确定性普通最小二乘（OLS）线性回归系数：
+     $$\hat{\beta}_1 = \frac{\sum_{i=0}^{3} (x_i - 1.5)(y_i - \bar{y})}{5.0}, \qquad \hat{\beta}_0 = \bar{y} - 1.5\,\hat{\beta}_1$$
+   - **负荷预测**（融合阻尼趋势与当前已编排周课表计划总负荷 $L_{\text{planned}}$，阻尼系数 $\gamma_L = 0.75$，锚定权重 `0.40`）：
+     $$\hat{L}(x) = \operatorname{round}\!\left(\max\!\left(0.0,\; 0.60 \cdot (\hat{\beta}_{0,L} + 0.75\,\hat{\beta}_{1,L}\,x) + 0.40 \cdot L_{\text{planned}}\right),\; 1\right), \quad x \in \{4, 5\}$$
+   - **动作质量与准备度预测**（阻尼系数 $\gamma = 0.70$，钳位 `[0, 100]`）：
+     $$\hat{Q}(x) = \operatorname{round}(\operatorname{clamp}(\hat{\beta}_{0,Q} + 0.70\,\hat{\beta}_{1,Q}\,x,\; 0.0,\; 100.0),\; 1)$$
+     $$\hat{R}(x) = \operatorname{round}(\operatorname{clamp}(\hat{\beta}_{0,R} + 0.70\,\hat{\beta}_{1,R}\,x - \text{overload\_drag}(x),\; 0.0,\; 100.0),\; 1)$$
+     其中若预测周负荷 $\hat{L}(x) > 1.35 \times \bar{L}_{4w}$，施加确定性过载拖累项 $\text{overload\_drag}(x) = 3.0 \times (x - 3)$，否则为 `0.0`。
+   - 全流程零随机源，保证相同输入多次调用输出 100% 字节级一致（满足 `AC-11-1`）。
+3. **平台期与过劳风险预警判定规则**：
+   - **平台期预警（`alert_type = "plateau"`, `severity = "warning"`）**：
+     计算最近连续两周环比变化率（$w \in \{2, 3\}$，即 `W-1` 相对 `W-2`、`W0` 相对 `W-1`）：
+     $$\Delta_{\text{load}}(w) = \frac{L_w - L_{w-1}}{\max(L_{w-1}, 1.0)}, \qquad \Delta_{\text{qual}}(w) = \frac{Q_w - Q_{w-1}}{\max(Q_{w-1}, 1.0)}$$
+     当且仅当两周的 $|\Delta_{\text{load}}(w)| \le 0.03$ 且 $|\Delta_{\text{qual}}(w)| \le 0.03$ 全部成立（且存在有效训练负荷 $L_{W0} > 0$）时触发。
+   - **过劳风险预警（`alert_type = "overtraining"`, `severity = "critical"`）**：
+     - 急慢性负荷比：$\text{ACWR} = \operatorname{round}\!\left(\frac{L_{W0}}{\max(\frac{1}{4}\sum_{w=0}^{3} L_w,\; 1.0)},\; 2\right)$；
+     - 连续低准备度天数：`consecutive_low_readiness_days` = 自 `D0` 向前连续满足每日准备度 `< 50.0` 的天数；
+     - 近 2 周质量分变化：`quality_score_2w_delta` = $\operatorname{round}\!\left(\frac{Q_{W-1} + Q_{W0}}{2} - \frac{Q_{W-3} + Q_{W-2}}{2},\; 2\right)$；
+     - 触发条件：满足 **$\text{ACWR} > 1.35$**，**或**同时满足 **`consecutive_low_readiness_days >= 3` 且 `quality_score_2w_delta <= -8.0`**。

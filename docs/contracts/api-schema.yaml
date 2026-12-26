@@ -1,0 +1,1859 @@
+openapi: 3.1.0
+info:
+  title: smart-fitness-coach API
+  version: 1.0.0
+  summary: 智能健身 Web 系统前后端唯一 API 契约（SSOT）
+  description: |
+    本契约是 `smart-fitness-coach` 前后端交互的唯一事实来源，严格对应
+    `docs/01-requirements.md`、`docs/02-acceptance-criteria.md` 与 `docs/03-architecture.md`。
+    未经停步提议协议（Stop-and-Propose）批准，严禁擅自增删路由、字段或枚举值。
+servers:
+  - url: http://localhost:8000
+    description: 本地开发默认后端服务
+tags:
+  - name: System
+    description: 系统健康检查与运行模式探测
+  - name: Sandbox
+    description: 演示沙盒双角色切换与一键重置（FR-01）
+  - name: Dashboard
+    description: 综合准备度 KPI 与近 72 小时肌群疲劳热力图（FR-02）
+  - name: Plans
+    description: 快捷状态胶囊自适应重排、Diff 采纳与 7 天周课表（FR-03, FR-04, FR-12）
+  - name: Sessions
+    description: AI Trainer 单组训练归档、抓拍存储与 Session Review 复盘诊断（FR-08, FR-09, FR-10）
+  - name: Analytics
+    description: 近 4 周实测 + 未来 2 周虚线预测、风险预警与调优审计日志（FR-11, FR-12）
+
+paths:
+  /health:
+    get:
+      tags: [System]
+      operationId: getHealth
+      summary: 系统健康检查
+      description: 探测 FastAPI 服务、数据库连接与当前 AI 编排运行模式（hybrid_llm 或 rule_only）。
+      responses:
+        '200':
+          description: 服务健康
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+
+  /api/v1/sandbox/personas:
+    get:
+      tags: [Sandbox]
+      operationId: listSandboxPersonas
+      summary: 获取预置演示沙盒角色列表
+      responses:
+        '200':
+          description: 返回双预设角色画像与当前激活标记
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonaListResponse'
+
+  /api/v1/sandbox/switch:
+    post:
+      tags: [Sandbox]
+      operationId: switchSandboxPersona
+      summary: 切换当前激活的演示沙盒角色
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PersonaActionRequest'
+      responses:
+        '200':
+          description: 切换成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonaSwitchResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/v1/sandbox/reset:
+    post:
+      tags: [Sandbox]
+      operationId: resetSandboxPersona
+      summary: 重置指定沙盒角色的演示数据至初始种子快照
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PersonaActionRequest'
+      responses:
+        '200':
+          description: 重置成功（SLA <= 1000 ms）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SandboxResetResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/v1/dashboard/overview:
+    get:
+      tags: [Dashboard]
+      operationId: getDashboardOverview
+      summary: 获取 Dashboard 综合准备度 KPI 与当日概览
+      parameters:
+        - $ref: '#/components/parameters/PersonaKeyQuery'
+      responses:
+        '200':
+          description: 返回准备度评分、72h 负荷摘要、今日课表与风险提示
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardOverviewResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/v1/dashboard/fatigue-heatmap:
+    get:
+      tags: [Dashboard]
+      operationId: getFatigueHeatmap
+      summary: 获取近 72 小时标准 10 肌群疲劳热力图数据
+      parameters:
+        - $ref: '#/components/parameters/PersonaKeyQuery'
+      responses:
+        '200':
+          description: 返回 10 个标准肌群的残余疲劳值、绿/琥珀/红分级与预计恢复小时数
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FatigueHeatmapResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/v1/plans/adapt:
+    post:
+      tags: [Plans]
+      operationId: adaptWorkoutPlan
+      summary: 触发状态胶囊自适应课表重排（含 3s 超时确定性规则降级）
+      description: |
+        优先调用配置的 OpenAI 兼容 LLM 接口（硬超时 <= 3.0s）并通过确定性安全护栏复核；
+        若无 Key、超时、网络/HTTP 异常、非法 JSON、Schema 校验失败或触发不可修复护栏违例，
+        必须无缝切换至确定性规则引擎并返回 HTTP 200（`orchestration_source = "rule_fallback"`）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlanAdaptRequest'
+      responses:
+        '200':
+          description: 生成课表调优草案与结构化 Diff（LLM 成功或规则引擎无缝降级均返回 200）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanAdaptResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/v1/plans/revisions/{revision_id}/adopt:
+    post:
+      tags: [Plans]
+      operationId: adoptPlanRevision
+      summary: 采纳课表调优草案并固化审计日志
+      parameters:
+        - $ref: '#/components/parameters/RevisionIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PersonaActionRequest'
+      responses:
+        '200':
+          description: 采纳成功，当日课表已更新且审计日志已持久化
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanRevisionAdoptResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/v1/plans/revisions/{revision_id}/discard:
+    post:
+      tags: [Plans]
+      operationId: discardPlanRevision
+      summary: 放弃课表调优草案（零副作用，不计入审计日志）
+      parameters:
+        - $ref: '#/components/parameters/RevisionIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PersonaActionRequest'
+      responses:
+        '200':
+          description: 草案已标记放弃
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanRevisionDiscardResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/v1/plans/weekly:
+    get:
+      tags: [Plans]
+      operationId: getWeeklyPlan
+      summary: 获取当前角色 7 天周训练课表
+      parameters:
+        - $ref: '#/components/parameters/PersonaKeyQuery'
+      responses:
+        '200':
+          description: 返回周一至周日完整 7 天课表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeeklyPlanResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/v1/sessions:
+    get:
+      tags: [Sessions]
+      operationId: listTrainingSessions
+      summary: 获取历史训练会话列表（按时间倒序）
+      parameters:
+        - $ref: '#/components/parameters/PersonaKeyQuery'
+        - name: limit
+          in: query
+          required: false
+          description: 返回最大条数
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          description: 返回训练会话摘要列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionListResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    post:
+      tags: [Sessions]
+      operationId: createTrainingSession
+      summary: 归档单组训练明细与限量异常抓拍图并生成复盘诊断
+      description: |
+        接收 AI Trainer 端侧采集的逐次动作指标及最多 5 张压缩异常抓拍图（单张解码后 <= 150 KB），
+        计算综合质量分、力竭拐点与短板诊断，持久化会话并自动追加关联肌群的 72h 疲劳负荷增量。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionCreateRequest'
+      responses:
+        '201':
+          description: 训练会话归档成功并返回完整复盘诊断报告
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionReviewDetail'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/v1/sessions/{session_id}:
+    get:
+      tags: [Sessions]
+      operationId: getSessionReviewDetail
+      summary: 获取指定训练会话的完整复盘诊断详情
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          description: 训练会话主键 ID
+          schema:
+            type: integer
+            minimum: 1
+        - $ref: '#/components/parameters/PersonaKeyQuery'
+      responses:
+        '200':
+          description: 返回单组摘要、力竭拐点、逐次明细、角度偏差与异常抓拍图
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionReviewDetail'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/v1/analytics/trends:
+    get:
+      tags: [Analytics]
+      operationId: getAnalyticsTrends
+      summary: 获取近 4 周实测与未来 2 周虚线预测双轨趋势及风险预警
+      parameters:
+        - $ref: '#/components/parameters/PersonaKeyQuery'
+      responses:
+        '200':
+          description: 返回 4 周历史实测、2 周确定性预测、ACWR 及平台期/过劳风险预警
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalyticsTrendsResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/v1/analytics/audit-logs:
+    get:
+      tags: [Analytics]
+      operationId: getPlanAuditLogs
+      summary: 获取已采纳的智能调优审计日志列表（按采纳时间倒序）
+      parameters:
+        - $ref: '#/components/parameters/PersonaKeyQuery'
+        - name: limit
+          in: query
+          required: false
+          description: 返回最大条数
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          description: 返回按 adopted_at 严格降序排列的已采纳审计日志
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditLogListResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+components:
+  parameters:
+    PersonaKeyQuery:
+      name: persona_key
+      in: query
+      required: false
+      description: 演示沙盒角色标识；若省略则使用当前数据库标记为 is_active=true 的激活角色。
+      schema:
+        $ref: '#/components/schemas/PersonaKey'
+    RevisionIdPath:
+      name: revision_id
+      in: path
+      required: true
+      description: 课表调优草案主键 ID
+      schema:
+        type: integer
+        minimum: 1
+
+  responses:
+    ValidationError:
+      description: 请求参数或业务边界校验失败（如抓拍数量超限或非视觉动作编码）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFoundError:
+      description: 资源或沙盒角色不存在
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ConflictError:
+      description: 资源状态冲突（如草案已采纳或已放弃）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    InternalError:
+      description: 服务端内部异常
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+  schemas:
+    # ---------- 公共枚举定义 ----------
+    PersonaKey:
+      type: string
+      enum:
+        - normal_trainee
+        - overtrained_alert
+
+    MuscleGroupKey:
+      type: string
+      enum:
+        - chest
+        - shoulders
+        - abs
+        - quads
+        - upper_back
+        - triceps
+        - lower_back
+        - glutes
+        - hamstrings
+        - calves
+
+    MuscleViewSide:
+      type: string
+      enum:
+        - front
+        - back
+
+    FatigueLevel:
+      type: string
+      enum:
+        - green
+        - amber
+        - red
+
+    ReadinessLevel:
+      type: string
+      enum:
+        - optimal
+        - moderate
+        - overtrained
+
+    StateConstraintKey:
+      type: string
+      enum:
+        - time_15min
+        - knee_discomfort
+        - poor_sleep
+
+    VisionExerciseCode:
+      type: string
+      enum:
+        - squat
+        - pushup
+
+    PlanExerciseCode:
+      type: string
+      enum:
+        - squat
+        - pushup
+        - lunge
+        - glute_bridge
+        - plank
+        - band_row
+        - bird_dog
+        - wall_pushup
+        - calf_raise
+        - dynamic_stretch
+
+    KneeLoadLevel:
+      type: string
+      enum:
+        - low
+        - moderate
+        - high
+
+    FormErrorCode:
+      type: string
+      enum:
+        - SQUAT_INSUFFICIENT_DEPTH
+        - SQUAT_EXCESSIVE_LEAN
+        - SQUAT_KNEE_VALGUS
+        - PUSHUP_INSUFFICIENT_DEPTH
+        - PUSHUP_HIP_SAG_OR_PIKE
+        - PUSHUP_FAST_ECCENTRIC
+
+    OrchestrationSource:
+      type: string
+      enum:
+        - llm
+        - rule_fallback
+
+    FallbackReason:
+      type: string
+      enum:
+        - api_key_missing
+        - timeout
+        - http_error
+        - network_error
+        - invalid_json
+        - schema_validation_failed
+        - guardrail_violation_fallback
+
+    DiffChangeType:
+      type: string
+      enum:
+        - kept
+        - removed
+        - replaced
+        - modified
+        - added
+
+    PlanDayStatus:
+      type: string
+      enum:
+        - completed
+        - scheduled_today
+        - adjusted
+        - upcoming
+        - rest
+
+    RevisionStatus:
+      type: string
+      enum:
+        - proposed
+        - adopted
+        - discarded
+
+    InputSource:
+      type: string
+      enum:
+        - camera
+        - sandbox_video
+
+    InflectionReason:
+      type: string
+      enum:
+        - consecutive_score_drop
+        - duration_spike_low_score
+
+    RiskAlertType:
+      type: string
+      enum:
+        - plateau
+        - overtraining
+
+    RiskAlertSeverity:
+      type: string
+      enum:
+        - warning
+        - critical
+
+    ErrorCode:
+      type: string
+      enum:
+        - VALIDATION_ERROR
+        - INVALID_PERSONA
+        - RESOURCE_NOT_FOUND
+        - REVISION_STATE_CONFLICT
+        - SNAPSHOT_LIMIT_EXCEEDED
+        - UNSUPPORTED_EXERCISE_FOR_VISION
+        - SANDBOX_RESET_FAILED
+        - INTERNAL_SERVER_ERROR
+
+    # ---------- 统一错误信封 ----------
+    ErrorDetail:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - message
+        - details
+        - request_id
+      properties:
+        code:
+          $ref: '#/components/schemas/ErrorCode'
+        message:
+          type: string
+        details:
+          type: object
+          additionalProperties: true
+        request_id:
+          type: string
+
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - error
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorDetail'
+
+    # ---------- 系统健康检查 ----------
+    HealthResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - status
+        - app_version
+        - database
+        - llm_mode
+        - timestamp
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded]
+        app_version:
+          type: string
+          examples: ['1.0.0']
+        database:
+          type: string
+          enum: [ok, error]
+        llm_mode:
+          type: string
+          enum: [hybrid_llm, rule_only]
+          description: 未配置 LLM_API_KEY 或关闭 LLM 时返回 rule_only
+        timestamp:
+          type: string
+          format: date-time
+
+    # ---------- 沙盒角色 ----------
+    PersonaProfile:
+      type: object
+      additionalProperties: false
+      required:
+        - persona_key
+        - display_name
+        - description
+        - fitness_level
+        - is_active
+        - readiness_score
+        - readiness_level
+        - red_muscle_count
+      properties:
+        persona_key:
+          $ref: '#/components/schemas/PersonaKey'
+        display_name:
+          type: string
+        description:
+          type: string
+        fitness_level:
+          type: string
+        is_active:
+          type: boolean
+        readiness_score:
+          type: number
+          minimum: 0
+          maximum: 100
+        readiness_level:
+          $ref: '#/components/schemas/ReadinessLevel'
+        red_muscle_count:
+          type: integer
+          minimum: 0
+          maximum: 10
+
+    PersonaListResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - active_persona_key
+        - personas
+      properties:
+        active_persona_key:
+          $ref: '#/components/schemas/PersonaKey'
+        personas:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items:
+            $ref: '#/components/schemas/PersonaProfile'
+
+    PersonaActionRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - persona_key
+      properties:
+        persona_key:
+          $ref: '#/components/schemas/PersonaKey'
+
+    PersonaSwitchResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - active_persona
+        - switched_at
+      properties:
+        active_persona:
+          $ref: '#/components/schemas/PersonaProfile'
+        switched_at:
+          type: string
+          format: date-time
+
+    SandboxResetResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - persona_key
+        - reset_completed_at
+        - elapsed_ms
+        - restored_readiness_score
+        - restored_session_count
+        - restored_audit_log_count
+      properties:
+        persona_key:
+          $ref: '#/components/schemas/PersonaKey'
+        reset_completed_at:
+          type: string
+          format: date-time
+        elapsed_ms:
+          type: integer
+          minimum: 0
+        restored_readiness_score:
+          type: number
+          minimum: 0
+          maximum: 100
+        restored_session_count:
+          type: integer
+          minimum: 0
+        restored_audit_log_count:
+          type: integer
+          minimum: 0
+
+    # ---------- Dashboard 与 72h 肌群热力图 ----------
+    Load72hSummary:
+      type: object
+      additionalProperties: false
+      required:
+        - total_effective_load
+        - sessions_count_72h
+        - green_muscle_count
+        - amber_muscle_count
+        - red_muscle_count
+      properties:
+        total_effective_load:
+          type: number
+          minimum: 0
+        sessions_count_72h:
+          type: integer
+          minimum: 0
+        green_muscle_count:
+          type: integer
+          minimum: 0
+          maximum: 10
+        amber_muscle_count:
+          type: integer
+          minimum: 0
+          maximum: 10
+        red_muscle_count:
+          type: integer
+          minimum: 0
+          maximum: 10
+
+    MuscleFatigueItem:
+      type: object
+      additionalProperties: false
+      required:
+        - muscle_key
+        - display_name
+        - view_side
+        - fatigue_score
+        - level
+        - level_label
+        - hours_to_green
+        - effective_load_72h
+        - last_stimulus_source
+        - last_stimulus_at
+      properties:
+        muscle_key:
+          $ref: '#/components/schemas/MuscleGroupKey'
+        display_name:
+          type: string
+        view_side:
+          $ref: '#/components/schemas/MuscleViewSide'
+        fatigue_score:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: "近 72 小时指数衰减残余疲劳值（钳位至 [0, 100]，精度 0.01）"
+        level:
+          $ref: '#/components/schemas/FatigueLevel'
+        level_label:
+          type: string
+          description: 低疲劳/已恢复 | 中疲劳/谨慎加载 | 高疲劳/禁止超载
+        hours_to_green:
+          type: number
+          minimum: 0
+          maximum: 72
+          description: 预计恢复至绿区（< 40）所需小时数；已在绿区时为 0
+        effective_load_72h:
+          type: number
+          minimum: 0
+        last_stimulus_source:
+          type: [string, 'null']
+        last_stimulus_at:
+          type: [string, 'null']
+          format: date-time
+
+    FatigueHeatmapResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - persona_key
+        - calculated_at
+        - window_hours
+        - readiness_score
+        - readiness_level
+        - muscles
+      properties:
+        persona_key:
+          $ref: '#/components/schemas/PersonaKey'
+        calculated_at:
+          type: string
+          format: date-time
+        window_hours:
+          type: integer
+          const: 72
+        readiness_score:
+          type: number
+          minimum: 0
+          maximum: 100
+        readiness_level:
+          $ref: '#/components/schemas/ReadinessLevel'
+        muscles:
+          type: array
+          minItems: 10
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/MuscleFatigueItem'
+
+    DashboardOverviewResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - persona
+        - calculated_at
+        - readiness_score
+        - readiness_level
+        - readiness_label
+        - recommended_focus
+        - load_72h_summary
+        - today_plan
+        - active_risk_alerts
+        - safety_disclaimer
+      properties:
+        persona:
+          $ref: '#/components/schemas/PersonaProfile'
+        calculated_at:
+          type: string
+          format: date-time
+        readiness_score:
+          type: number
+          minimum: 0
+          maximum: 100
+        readiness_level:
+          $ref: '#/components/schemas/ReadinessLevel'
+        readiness_label:
+          type: string
+          description: 状态极佳 | 适度疲劳 | 过劳预警
+        recommended_focus:
+          type: string
+        load_72h_summary:
+          $ref: '#/components/schemas/Load72hSummary'
+        today_plan:
+          $ref: '#/components/schemas/WorkoutPlanDay'
+        active_risk_alerts:
+          type: array
+          items:
+            $ref: '#/components/schemas/RiskAlert'
+        safety_disclaimer:
+          type: string
+          description: 运动安全提示声明（NG-07 非医疗诊断约束）
+
+    # ---------- 课表、Diff 与自适应编排 ----------
+    PlanExerciseItem:
+      type: object
+      additionalProperties: false
+      required:
+        - exercise_code
+        - name
+        - sets
+        - reps
+        - duration_sec
+        - estimated_min
+        - volume_score
+        - knee_load
+        - vision_supported
+        - primary_muscles
+        - secondary_muscles
+      properties:
+        exercise_code:
+          $ref: '#/components/schemas/PlanExerciseCode'
+        name:
+          type: string
+        sets:
+          type: integer
+          minimum: 1
+          maximum: 10
+        reps:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: 计次动作的目标次数；计时类动作（如平板支撑/拉伸）为 0
+        duration_sec:
+          type: integer
+          minimum: 0
+          maximum: 600
+          description: 计时类动作每组秒数；计次动作可为 0
+        estimated_min:
+          type: integer
+          minimum: 1
+          maximum: 60
+        volume_score:
+          type: number
+          minimum: 0
+        knee_load:
+          $ref: '#/components/schemas/KneeLoadLevel'
+        vision_supported:
+          type: boolean
+          description: 仅 squat 与 pushup 为 true
+        primary_muscles:
+          type: array
+          items:
+            $ref: '#/components/schemas/MuscleGroupKey'
+        secondary_muscles:
+          type: array
+          items:
+            $ref: '#/components/schemas/MuscleGroupKey'
+
+    PlanSnapshot:
+      type: object
+      additionalProperties: false
+      required:
+        - title
+        - estimated_duration_min
+        - total_volume_score
+        - target_muscles
+        - exercises
+      properties:
+        title:
+          type: string
+        estimated_duration_min:
+          type: integer
+          minimum: 0
+        total_volume_score:
+          type: number
+          minimum: 0
+        target_muscles:
+          type: array
+          items:
+            $ref: '#/components/schemas/MuscleGroupKey'
+        exercises:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanExerciseItem'
+
+    WorkoutPlanDay:
+      type: object
+      additionalProperties: false
+      required:
+        - plan_id
+        - plan_date
+        - day_of_week
+        - day_label
+        - title
+        - status
+        - estimated_duration_min
+        - total_volume_score
+        - target_muscles
+        - exercises
+        - can_launch_trainer
+        - default_vision_exercise
+      properties:
+        plan_id:
+          type: integer
+          minimum: 1
+        plan_date:
+          type: string
+          format: date
+        day_of_week:
+          type: integer
+          minimum: 1
+          maximum: 7
+        day_label:
+          type: string
+          examples: ['周一', '周二', '周三']
+        title:
+          type: string
+        status:
+          $ref: '#/components/schemas/PlanDayStatus'
+        estimated_duration_min:
+          type: integer
+          minimum: 0
+        total_volume_score:
+          type: number
+          minimum: 0
+        target_muscles:
+          type: array
+          items:
+            $ref: '#/components/schemas/MuscleGroupKey'
+        exercises:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanExerciseItem'
+        can_launch_trainer:
+          type: boolean
+        default_vision_exercise:
+          oneOf:
+            - $ref: '#/components/schemas/VisionExerciseCode'
+            - type: 'null'
+
+    WeeklyPlanResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - persona_key
+        - week_start_date
+        - week_end_date
+        - days
+      properties:
+        persona_key:
+          $ref: '#/components/schemas/PersonaKey'
+        week_start_date:
+          type: string
+          format: date
+        week_end_date:
+          type: string
+          format: date
+        days:
+          type: array
+          minItems: 7
+          maxItems: 7
+          items:
+            $ref: '#/components/schemas/WorkoutPlanDay'
+
+    PlanAdaptRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - persona_key
+        - constraints
+      properties:
+        persona_key:
+          $ref: '#/components/schemas/PersonaKey'
+        plan_date:
+          type: [string, 'null']
+          format: date
+          description: 目标调优日期；省略时默认调整当前沙盒角色的今日课表
+        constraints:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/StateConstraintKey'
+        custom_note:
+          type: [string, 'null']
+          maxLength: 200
+          description: 可选简短自定义状态补充说明
+
+    PlanDiffItem:
+      type: object
+      additionalProperties: false
+      required:
+        - change_type
+        - before_exercise
+        - after_exercise
+        - sets_delta
+        - reps_delta
+        - duration_delta_min
+        - reason_tag
+        - reason_detail
+      properties:
+        change_type:
+          $ref: '#/components/schemas/DiffChangeType'
+        before_exercise:
+          oneOf:
+            - $ref: '#/components/schemas/PlanExerciseItem'
+            - type: 'null'
+        after_exercise:
+          oneOf:
+            - $ref: '#/components/schemas/PlanExerciseItem'
+            - type: 'null'
+        sets_delta:
+          type: integer
+          description: 组数增减量（after.sets - before.sets）
+        reps_delta:
+          type: integer
+          description: 每组次数增减量（after.reps - before.reps）
+        duration_delta_min:
+          type: integer
+          description: 单动作预计耗时变化量（分钟）
+        reason_tag:
+          type: string
+          description: "结构化推理标签，如 [膝盖微痛保护]"
+        reason_detail:
+          type: string
+          description: 本条变更的简明中文解释
+
+    PhysiologicalSnapshot:
+      type: object
+      additionalProperties: false
+      required:
+        - calculated_at
+        - readiness_score
+        - readiness_level
+        - red_muscles
+        - amber_muscles
+      properties:
+        calculated_at:
+          type: string
+          format: date-time
+        readiness_score:
+          type: number
+          minimum: 0
+          maximum: 100
+        readiness_level:
+          $ref: '#/components/schemas/ReadinessLevel'
+        red_muscles:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [muscle_key, display_name, fatigue_score]
+            properties:
+              muscle_key:
+                $ref: '#/components/schemas/MuscleGroupKey'
+              display_name:
+                type: string
+              fatigue_score:
+                type: number
+                minimum: 70
+                maximum: 100
+        amber_muscles:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [muscle_key, display_name, fatigue_score]
+            properties:
+              muscle_key:
+                $ref: '#/components/schemas/MuscleGroupKey'
+              display_name:
+                type: string
+              fatigue_score:
+                type: number
+                minimum: 40
+                maximum: 69.99
+
+    PlanAdaptResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - revision_id
+        - persona_key
+        - plan_date
+        - status
+        - constraints
+        - custom_note
+        - orchestration_source
+        - fallback_reason
+        - is_fallback
+        - guardrail_triggered
+        - guardrail_notes
+        - latency_ms
+        - reasoning_tags
+        - explanation
+        - physiological_snapshot
+        - before_plan
+        - after_plan
+        - diff_items
+        - duration_delta_min
+        - volume_delta_pct
+        - created_at
+      properties:
+        revision_id:
+          type: integer
+          minimum: 1
+        persona_key:
+          $ref: '#/components/schemas/PersonaKey'
+        plan_date:
+          type: string
+          format: date
+        status:
+          $ref: '#/components/schemas/RevisionStatus'
+        constraints:
+          type: array
+          items:
+            $ref: '#/components/schemas/StateConstraintKey'
+        custom_note:
+          type: [string, 'null']
+        orchestration_source:
+          $ref: '#/components/schemas/OrchestrationSource'
+        fallback_reason:
+          oneOf:
+            - $ref: '#/components/schemas/FallbackReason'
+            - type: 'null'
+        is_fallback:
+          type: boolean
+          description: 当 orchestration_source == "rule_fallback" 时为 true
+        guardrail_triggered:
+          type: boolean
+        guardrail_notes:
+          type: array
+          items:
+            type: string
+        latency_ms:
+          type: integer
+          minimum: 0
+        reasoning_tags:
+          type: array
+          minItems: 1
+          items:
+            type: string
+        explanation:
+          type: string
+        physiological_snapshot:
+          $ref: '#/components/schemas/PhysiologicalSnapshot'
+        before_plan:
+          $ref: '#/components/schemas/PlanSnapshot'
+        after_plan:
+          $ref: '#/components/schemas/PlanSnapshot'
+        diff_items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanDiffItem'
+        duration_delta_min:
+          type: integer
+        volume_delta_pct:
+          type: number
+        created_at:
+          type: string
+          format: date-time
+
+    PlanRevisionAdoptResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - revision_id
+        - status
+        - adopted_at
+        - updated_plan
+      properties:
+        revision_id:
+          type: integer
+          minimum: 1
+        status:
+          type: string
+          const: adopted
+        adopted_at:
+          type: string
+          format: date-time
+        updated_plan:
+          $ref: '#/components/schemas/WorkoutPlanDay'
+
+    PlanRevisionDiscardResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - revision_id
+        - status
+      properties:
+        revision_id:
+          type: integer
+          minimum: 1
+        status:
+          type: string
+          const: discarded
+
+    # ---------- 训练会话归档与逐次复盘明细 ----------
+    AngleDeviation:
+      type: object
+      additionalProperties: false
+      required:
+        - metric_key
+        - joint_name
+        - measured_deg
+        - target_range
+        - delta_deg
+        - unit
+        - is_error
+      properties:
+        metric_key:
+          type: string
+          examples: ['min_knee_angle', 'max_trunk_lean', 'min_knee_ankle_ratio', 'min_elbow_angle', 'min_body_line_angle', 'eccentric_ms']
+        joint_name:
+          type: string
+          examples: ['最小膝关节角', '最大躯干前倾角', '最小肘关节角', '身体直线角']
+        measured_deg:
+          type: number
+          description: 实测数值（角度为度 °；比例或毫秒按 unit 标注）
+        target_range:
+          type: string
+          examples: ['<= 105°', '<= 45°', '>= 0.78', '<= 100°', '>= 160°', '>= 400 ms']
+        delta_deg:
+          type: number
+          description: 相对标准边界的偏差值（0 表示达标；正值或负值表示超出幅度）
+        unit:
+          type: string
+          enum: ['deg', 'ratio', 'ms']
+        is_error:
+          type: boolean
+
+    RepMetricInput:
+      type: object
+      additionalProperties: false
+      required:
+        - rep_index
+        - quality_score
+        - duration_ms
+        - eccentric_ms
+        - min_primary_angle_deg
+        - error_codes
+        - angle_deviations
+      properties:
+        rep_index:
+          type: integer
+          minimum: 1
+        quality_score:
+          type: number
+          minimum: 0
+          maximum: 100
+        duration_ms:
+          type: integer
+          minimum: 100
+          maximum: 60000
+        eccentric_ms:
+          type: integer
+          minimum: 0
+          maximum: 30000
+        min_primary_angle_deg:
+          type: number
+          minimum: 0
+          maximum: 180
+        max_trunk_lean_deg:
+          type: [number, 'null']
+          minimum: 0
+          maximum: 180
+        min_body_line_angle_deg:
+          type: [number, 'null']
+          minimum: 0
+          maximum: 180
+        min_knee_ankle_ratio:
+          type: [number, 'null']
+          minimum: 0
+          maximum: 5
+        error_codes:
+          type: array
+          items:
+            $ref: '#/components/schemas/FormErrorCode'
+        angle_deviations:
+          type: array
+          items:
+            $ref: '#/components/schemas/AngleDeviation'
+        snapshot_data_url:
+          type: [string, 'null']
+          description: |
+            离屏 Canvas 异常骨骼叠加抓拍图（Base64 Data URL，支持 image/jpeg 或 image/webp）。
+            单组所有 rep 中非空抓拍总数 <= 5，单张解码后 <= 153600 字节（150 KB）。
+
+    SessionCreateRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - persona_key
+        - exercise_code
+        - input_source
+        - started_at
+        - ended_at
+        - total_duration_ms
+        - reps
+      properties:
+        persona_key:
+          $ref: '#/components/schemas/PersonaKey'
+        workout_plan_id:
+          type: [integer, 'null']
+          minimum: 1
+        exercise_code:
+          $ref: '#/components/schemas/VisionExerciseCode'
+        input_source:
+          $ref: '#/components/schemas/InputSource'
+        started_at:
+          type: string
+          format: date-time
+        ended_at:
+          type: string
+          format: date-time
+        total_duration_ms:
+          type: integer
+          minimum: 500
+        reps:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/RepMetricInput'
+
+    RepErrorExplanation:
+      type: object
+      additionalProperties: false
+      required:
+        - error_code
+        - label
+        - biomechanics_cause
+        - correction_cue
+      properties:
+        error_code:
+          $ref: '#/components/schemas/FormErrorCode'
+        label:
+          type: string
+        biomechanics_cause:
+          type: string
+        correction_cue:
+          type: string
+
+    RepMetricDetail:
+      type: object
+      additionalProperties: false
+      required:
+        - rep_index
+        - quality_score
+        - duration_ms
+        - duration_sec
+        - eccentric_ms
+        - min_primary_angle_deg
+        - max_trunk_lean_deg
+        - min_body_line_angle_deg
+        - min_knee_ankle_ratio
+        - error_codes
+        - error_explanations
+        - angle_deviations
+        - is_anomalous
+        - is_inflection_point
+        - has_snapshot
+        - snapshot_data_url
+        - snapshot_path
+        - snapshot_size_bytes
+      properties:
+        rep_index:
+          type: integer
+          minimum: 1
+        quality_score:
+          type: number
+          minimum: 0
+          maximum: 100
+        duration_ms:
+          type: integer
+          minimum: 1
+        duration_sec:
+          type: number
+          minimum: 0
+        eccentric_ms:
+          type: integer
+          minimum: 0
+        min_primary_angle_deg:
+          type: number
+        max_trunk_lean_deg:
+          type: [number, 'null']
+        min_body_line_angle_deg:
+          type: [number, 'null']
+        min_knee_ankle_ratio:
+          type: [number, 'null']
+        error_codes:
+          type: array
+          items:
+            $ref: '#/components/schemas/FormErrorCode'
+        error_explanations:
+          type: array
+          items:
+            $ref: '#/components/schemas/RepErrorExplanation'
+        angle_deviations:
+          type: array
+          items:
+            $ref: '#/components/schemas/AngleDeviation'
+        is_anomalous:
+          type: boolean
+        is_inflection_point:
+          type: boolean
+        has_snapshot:
+          type: boolean
+        snapshot_data_url:
+          type: [string, 'null']
+          description: 可直接用于 img src 的压缩图像 Data URL（未存图时为 null）
+        snapshot_path:
+          type: [string, 'null']
+          description: 可选静态图像相对路径（种子预置抓拍图或未来对象存储）
+        snapshot_size_bytes:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 153600
+
+    SessionSummaryItem:
+      type: object
+      additionalProperties: false
+      required:
+        - session_id
+        - exercise_code
+        - exercise_name
+        - input_source
+        - ended_at
+        - valid_reps
+        - overall_score
+        - total_duration_ms
+        - inflection_rep_index
+        - anomaly_count
+        - snapshot_count
+      properties:
+        session_id:
+          type: integer
+          minimum: 1
+        exercise_code:
+          $ref: '#/components/schemas/VisionExerciseCode'
+        exercise_name:
+          type: string
+        input_source:
+          $ref: '#/components/schemas/InputSource'
+        ended_at:
+          type: string
+          format: date-time
+        valid_reps:
+          type: integer
+          minimum: 1
+        overall_score:
+          type: number
+          minimum: 0
+          maximum: 100
+        total_duration_ms:
+          type: integer
+          minimum: 1
+        inflection_rep_index:
+          type: [integer, 'null']
+        anomaly_count:
+          type: integer
+          minimum: 0
+        snapshot_count:
+          type: integer
+          minimum: 0
+          maximum: 5
+
+    SessionListResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - persona_key
+        - total
+        - items
+      properties:
+        persona_key:
+          $ref: '#/components/schemas/PersonaKey'
+        total:
+          type: integer
+          minimum: 0
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SessionSummaryItem'
+
+    SessionReviewDetail:
+      type: object
+      additionalProperties: false
+      required:
+        - session_id
+        - persona_key
+        - workout_plan_id
+        - exercise_code
+        - exercise_name
+        - input_source
+        - started_at
+        - ended_at
+        - total_duration_ms
+        - valid_reps
+        - overall_score
+        - baseline_score
+        - baseline_duration_ms
+        - inflection_rep_index
+        - inflection_reason
+        - inflection_message
+        - session_load_score
+        - error_summary
+        - weakness_summary
+        - next_set_advice
+        - reps
+      properties:
+        session_id:
+          type: integer
+          minimum: 1
+        persona_key:
+          $ref: '#/components/schemas/PersonaKey'
+        workout_plan_id:
+          type: [integer, 'null']
+        exercise_code:
+          $ref: '#/components/schemas/VisionExerciseCode'
+        exercise_name:
+          type: string
+        input_source:
+          $ref: '#/components/schemas/InputSource'
+        started_at:
+          type: string
+          format: date-time
+        ended_at:
+          type: string
+          format: date-time
+        total_duration_ms:
+          type: integer
+          minimum: 1
+        valid_reps:
+          type: integer
+          minimum: 1
+        overall_score:
+          type: number
+          minimum: 0
+          maximum: 100
+        baseline_score:
+          type: number
+          minimum: 0
+          maximum: 100
+        baseline_duration_ms:
+          type: number
+          minimum: 0
+        inflection_rep_index:
+          type: [integer, 'null']
+        inflection_reason:
+          oneOf:
+            - $ref: '#/components/schemas/InflectionReason'
+            - type: 'null'
+        inflection_message:
+          type: string
+          description: "存在拐点时标明“力竭拐点 Rep #k”；否则返回“全程动作稳定，未出现明显力竭拐点”"
+        session_load_score:
+          type: number
+          minimum: 0
+        error_summary:
+          type: object
+          additionalProperties:
+            type: integer
+            minimum: 0
+        weakness_summary:
+          type: string
+        next_set_advice:
+          type: string
+        reps:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/RepMetricDetail'
+
+    # ---------- 周期双轨趋势、风险预警与审计日志 ----------
+    WeeklyTrendPoint:
+      type: object
+      additionalProperties: false
+      required:
+        - week_label
+        - week_start_date
+        - week_end_date
+        - is_forecast
+        - weekly_load
+        - avg_quality_score
+        - avg_readiness_score
+        - sessions_count
+      properties:
+        week_label:
+          type: string
+          enum: ['W-3', 'W-2', 'W-1', 'W0', 'W+1', 'W+2']
+        week_start_date:
+          type: string
+          format: date
+        week_end_date:
+          type: string
+          format: date
+        is_forecast:
+          type: boolean
+        weekly_load:
+          type: number
+          minimum: 0
+        avg_quality_score:
+          type: number
+          minimum: 0
+          maximum: 100
+        avg_readiness_score:
+          type: number
+          minimum: 0
+          maximum: 100
+        sessions_count:
+          type: integer
+          minimum: 0
+
+    RiskAlert:
+      type: object
+      additionalProperties: false
+      required:
+        - alert_type
+        - severity
+        - title
+        - message
+        - recommendation
+        - trigger_metrics
+      properties:
+        alert_type:
+          $ref: '#/components/schemas/RiskAlertType'
+        severity:
+          $ref: '#/components/schemas/RiskAlertSeverity'
+        title:
+          type: string
+        message:
+          type: string
+        recommendation:
+          type: string
+        trigger_metrics:
+          type: object
+          additionalProperties:
+            type: number
+
+    AnalyticsTrendsResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - persona_key
+        - calculated_at
+        - history_weeks
+        - forecast_weeks
+        - acwr_7d_28d
+        - consecutive_low_readiness_days
+        - quality_score_2w_delta
+        - risk_alerts
+      properties:
+        persona_key:
+          $ref: '#/components/schemas/PersonaKey'
+        calculated_at:
+          type: string
+          format: date-time
+        history_weeks:
+          type: array
+          minItems: 4
+          maxItems: 4
+          items:
+            $ref: '#/components/schemas/WeeklyTrendPoint'
+        forecast_weeks:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items:
+            $ref: '#/components/schemas/WeeklyTrendPoint'
+        acwr_7d_28d:
+          type: number
+          minimum: 0
+        consecutive_low_readiness_days:
+          type: integer
+          minimum: 0
+        quality_score_2w_delta:
+          type: number
+          description: 近 2 周平均动作质量分减去前 2 周平均动作质量分（负值表示下滑）
+        risk_alerts:
+          type: array
+          items:
+            $ref: '#/components/schemas/RiskAlert'
+
+    AuditLogItem:
+      type: object
+      additionalProperties: false
+      required:
+        - revision_id
+        - plan_date
+        - adopted_at
+        - status
+        - constraints
+        - custom_note
+        - orchestration_source
+        - fallback_reason
+        - is_fallback
+        - guardrail_triggered
+        - guardrail_notes
+        - reasoning_tags
+        - explanation
+        - physiological_snapshot
+        - before_plan
+        - after_plan
+        - diff_items
+        - duration_delta_min
+        - volume_delta_pct
+      properties:
+        revision_id:
+          type: integer
+          minimum: 1
+        plan_date:
+          type: string
+          format: date
+        adopted_at:
+          type: string
+          format: date-time
+        status:
+          type: string
+          const: adopted
+        constraints:
+          type: array
+          items:
+            $ref: '#/components/schemas/StateConstraintKey'
+        custom_note:
+          type: [string, 'null']
+        orchestration_source:
+          $ref: '#/components/schemas/OrchestrationSource'
+        fallback_reason:
+          oneOf:
+            - $ref: '#/components/schemas/FallbackReason'
+            - type: 'null'
+        is_fallback:
+          type: boolean
+        guardrail_triggered:
+          type: boolean
+        guardrail_notes:
+          type: array
+          items:
+            type: string
+        reasoning_tags:
+          type: array
+          items:
+            type: string
+        explanation:
+          type: string
+        physiological_snapshot:
+          $ref: '#/components/schemas/PhysiologicalSnapshot'
+        before_plan:
+          $ref: '#/components/schemas/PlanSnapshot'
+        after_plan:
+          $ref: '#/components/schemas/PlanSnapshot'
+        diff_items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanDiffItem'
+        duration_delta_min:
+          type: integer
+        volume_delta_pct:
+          type: number
+
+    AuditLogListResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - persona_key
+        - total
+        - items
+      properties:
+        persona_key:
+          $ref: '#/components/schemas/PersonaKey'
+        total:
+          type: integer
+          minimum: 0
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditLogItem'
