@@ -1,0 +1,143 @@
+from enum import StrEnum
+
+
+class PersonaKey(StrEnum):
+    NORMAL_TRAINEE = "normal_trainee"
+    OVERTRAINED_ALERT = "overtrained_alert"
+
+
+class MuscleGroupKey(StrEnum):
+    CHEST = "chest"
+    SHOULDERS = "shoulders"
+    ABS = "abs"
+    QUADS = "quads"
+    UPPER_BACK = "upper_back"
+    TRICEPS = "triceps"
+    LOWER_BACK = "lower_back"
+    GLUTES = "glutes"
+    HAMSTRINGS = "hamstrings"
+    CALVES = "calves"
+
+
+class MuscleViewSide(StrEnum):
+    FRONT = "front"
+    BACK = "back"
+
+
+class FatigueLevel(StrEnum):
+    GREEN = "green"
+    AMBER = "amber"
+    RED = "red"
+
+
+class ReadinessLevel(StrEnum):
+    OPTIMAL = "optimal"
+    MODERATE = "moderate"
+    OVERTRAINED = "overtrained"
+
+
+class StateConstraintKey(StrEnum):
+    TIME_15MIN = "time_15min"
+    KNEE_DISCOMFORT = "knee_discomfort"
+    POOR_SLEEP = "poor_sleep"
+
+
+class VisionExerciseCode(StrEnum):
+    SQUAT = "squat"
+    PUSHUP = "pushup"
+
+
+class PlanExerciseCode(StrEnum):
+    SQUAT = "squat"
+    PUSHUP = "pushup"
+    LUNGE = "lunge"
+    GLUTE_BRIDGE = "glute_bridge"
+    PLANK = "plank"
+    BAND_ROW = "band_row"
+    BIRD_DOG = "bird_dog"
+    WALL_PUSHUP = "wall_pushup"
+    CALF_RAISE = "calf_raise"
+    DYNAMIC_STRETCH = "dynamic_stretch"
+
+
+class KneeLoadLevel(StrEnum):
+    LOW = "low"
+    MODERATE = "moderate"
+    HIGH = "high"
+
+
+class FormErrorCode(StrEnum):
+    SQUAT_INSUFFICIENT_DEPTH = "SQUAT_INSUFFICIENT_DEPTH"
+    SQUAT_EXCESSIVE_LEAN = "SQUAT_EXCESSIVE_LEAN"
+    SQUAT_KNEE_VALGUS = "SQUAT_KNEE_VALGUS"
+    PUSHUP_INSUFFICIENT_DEPTH = "PUSHUP_INSUFFICIENT_DEPTH"
+    PUSHUP_HIP_SAG_OR_PIKE = "PUSHUP_HIP_SAG_OR_PIKE"
+    PUSHUP_FAST_ECCENTRIC = "PUSHUP_FAST_ECCENTRIC"
+
+
+class OrchestrationSource(StrEnum):
+    LLM = "llm"
+    RULE_FALLBACK = "rule_fallback"
+
+
+class FallbackReason(StrEnum):
+    API_KEY_MISSING = "api_key_missing"
+    TIMEOUT = "timeout"
+    HTTP_ERROR = "http_error"
+    NETWORK_ERROR = "network_error"
+    INVALID_JSON = "invalid_json"
+    SCHEMA_VALIDATION_FAILED = "schema_validation_failed"
+    GUARDRAIL_VIOLATION_FALLBACK = "guardrail_violation_fallback"
+
+
+class DiffChangeType(StrEnum):
+    KEPT = "kept"
+    REMOVED = "removed"
+    REPLACED = "replaced"
+    MODIFIED = "modified"
+    ADDED = "added"
+
+
+class PlanDayStatus(StrEnum):
+    COMPLETED = "completed"
+    SCHEDULED_TODAY = "scheduled_today"
+    ADJUSTED = "adjusted"
+    UPCOMING = "upcoming"
+    REST = "rest"
+
+
+class RevisionStatus(StrEnum):
+    PROPOSED = "proposed"
+    ADOPTED = "adopted"
+    DISCARDED = "discarded"
+
+
+class InputSource(StrEnum):
+    CAMERA = "camera"
+    SANDBOX_VIDEO = "sandbox_video"
+
+
+class InflectionReason(StrEnum):
+    CONSECUTIVE_SCORE_DROP = "consecutive_score_drop"
+    DURATION_SPIKE_LOW_SCORE = "duration_spike_low_score"
+
+
+class RiskAlertType(StrEnum):
+    PLATEAU = "plateau"
+    OVERTRAINING = "overtraining"
+
+
+class RiskAlertSeverity(StrEnum):
+    WARNING = "warning"
+    CRITICAL = "critical"
+
+
+class ErrorCode(StrEnum):
+    VALIDATION_ERROR = "VALIDATION_ERROR"
+    INVALID_PERSONA = "INVALID_PERSONA"
+    RESOURCE_NOT_FOUND = "RESOURCE_NOT_FOUND"
+    REVISION_STATE_CONFLICT = "REVISION_STATE_CONFLICT"
+    SNAPSHOT_LIMIT_EXCEEDED = "SNAPSHOT_LIMIT_EXCEEDED"
+    UNSUPPORTED_EXERCISE_FOR_VISION = "UNSUPPORTED_EXERCISE_FOR_VISION"
+    SANDBOX_RESET_FAILED = "SANDBOX_RESET_FAILED"
+    INTERNAL_SERVER_ERROR = "INTERNAL_SERVER_ERROR"

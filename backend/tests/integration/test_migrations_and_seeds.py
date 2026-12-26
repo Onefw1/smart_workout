@@ -1,0 +1,130 @@
+from pathlib import Path
+
+import pytest
+from sqlalchemy import inspect, select
+
+from app.core.config import get_settings
+from app.core.database import get_engine, get_session_factory, reset_database_engine
+from app.models import (
+    MuscleFatigueLog,
+    PlanRevision,
+    RepMetric,
+    TrainingSession,
+    User,
+    WorkoutPlan,
+)
+from app.seeds.init_db import ensure_seeded
+from tests.integration.conftest import BACKEND_ROOT, run_alembic_upgrade
+
+
+def test_alembic_upgrade_head_on_empty_sqlite_and_pg_compat(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """AC-NFR-04: Clean SQLite Alembic migration, idempotent seeding, and PG dialect portability."""
+    db_file = tmp_path / "blank_verify.db"
+    db_url = f"sqlite:///{db_file.as_posix()}"
+    monkeypatch.setenv("DATABASE_URL", db_url)
+    get_settings.cache_clear()
+    reset_database_engine()
+
+    try:
+        run_alembic_upgrade(db_url)
+
+        inspector = inspect(get_engine())
+        table_names = set(inspector.get_table_names())
+        expected_tables = {
+            "users",
+            "workout_plans",
+            "plan_revisions",
+            "training_sessions",
+            "rep_metrics",
+            "muscle_fatigue_logs",
+            "alembic_version",
+        }
+        assert expected_tables.issubset(table_names)
+
+        # Verify all 7 documented indexes exist
+        expected_indexes = {
+            "workout_plans": {"idx_workout_plans_user_date"},
+            "plan_revisions": {"idx_plan_revisions_audit", "idx_plan_revisions_plan"},
+            "training_sessions": {"idx_training_sessions_user_ended"},
+            "rep_metrics": {"idx_rep_metrics_session_rep"},
+            "muscle_fatigue_logs": {
+                "idx_fatigue_logs_user_time",
+                "idx_fatigue_logs_user_muscle_time",
+            },
+        }
+        for tbl, idx_set in expected_indexes.items():
+            actual_idx = {idx["name"] for idx in inspector.get_indexes(tbl)}
+            assert idx_set.issubset(actual_idx), f"Missing indexes on {tbl}: {idx_set - actual_idx}"
+
+        # Static PG compatibility check across all migration files
+        versions_dir = BACKEND_ROOT / "alembic" / "versions"
+        migration_files = list(versions_dir.glob("*.py"))
+        assert len(migration_files) >= 1
+        for mig in migration_files:
+            content = mig.read_text(encoding="utf-8")
+            assert "AUTOINCREMENT" not in content.upper()
+            assert "sa.text('0')" not in content
+            assert 'sa.text("0")' not in content
+
+        # First seed populates both personas; second seed is strictly idempotent
+        with get_session_factory()() as db:
+            first_run = ensure_seeded(db)
+            assert first_run == {
+                "normal_trainee": "created",
+                "overtrained_alert": "created",
+            }
+            second_run = ensure_seeded(db)
+            assert second_run == {
+                "normal_trainee": "skipped",
+                "overtrained_alert": "skipped",
+            }
+
+            users = list(db.scalars(select(User).order_by(User.id.asc())).all())
+            assert [u.persona_key for u in users] == ["normal_trainee", "overtrained_alert"]
+            assert users[0].is_active is True
+            assert users[1].is_active is False
+
+            for user in users:
+                plans = list(
+                    db.scalars(select(WorkoutPlan).where(WorkoutPlan.user_id == user.id)).all()
+                )
+                sessions = list(
+                    db.scalars(
+                        select(TrainingSession).where(TrainingSession.user_id == user.id)
+                    ).all()
+                )
+                revisions = list(
+                    db.scalars(select(PlanRevision).where(PlanRevision.user_id == user.id)).all()
+                )
+                fatigue_logs = list(
+                    db.scalars(
+                        select(MuscleFatigueLog).where(MuscleFatigueLog.user_id == user.id)
+                    ).all()
+                )
+                assert len(plans) == 7
+                assert len(sessions) >= 2
+                assert len(revisions) >= 2
+                assert len(fatigue_logs) >= 9
+
+            overtrained = users[1]
+            overtrained_sessions = list(
+                db.scalars(
+                    select(TrainingSession)
+                    .where(TrainingSession.user_id == overtrained.id)
+                    .order_by(TrainingSession.ended_at.desc())
+                ).all()
+            )
+            latest = overtrained_sessions[0]
+            assert latest.inflection_rep_index == 6
+            reps = list(
+                db.scalars(select(RepMetric).where(RepMetric.session_id == latest.id)).all()
+            )
+            assert len(reps) == 8
+            snapshots = [r for r in reps if r.snapshot_data_url is not None]
+            assert 1 <= len(snapshots) <= 5
+    finally:
+        reset_database_engine()
+        get_settings.cache_clear()

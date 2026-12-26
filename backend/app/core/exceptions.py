@@ -1,0 +1,113 @@
+from datetime import UTC, datetime
+from typing import Any
+from uuid import uuid4
+
+from fastapi import FastAPI, Request, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+
+from app.schemas.common import ErrorDetail, ErrorResponse
+from app.schemas.enums import ErrorCode
+
+
+class AppError(Exception):
+    """Domain/application error serialized into ErrorResponse envelope."""
+
+    def __init__(
+        self,
+        *,
+        code: ErrorCode,
+        message: str,
+        status_code: int,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.status_code = status_code
+        self.details = details or {}
+
+
+class InvalidPersonaError(AppError):
+    def __init__(self, persona_key: str) -> None:
+        super().__init__(
+            code=ErrorCode.INVALID_PERSONA,
+            message="未找到指定的演示沙盒角色",
+            status_code=status.HTTP_404_NOT_FOUND,
+            details={"persona_key": persona_key},
+        )
+
+
+class ResourceNotFoundError(AppError):
+    def __init__(self, message: str, details: dict[str, Any] | None = None) -> None:
+        super().__init__(
+            code=ErrorCode.RESOURCE_NOT_FOUND,
+            message=message,
+            status_code=status.HTTP_404_NOT_FOUND,
+            details=details,
+        )
+
+
+class SandboxResetFailedError(AppError):
+    def __init__(self, persona_key: str, reason: str) -> None:
+        super().__init__(
+            code=ErrorCode.SANDBOX_RESET_FAILED,
+            message="沙盒角色数据重置失败",
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            details={"persona_key": persona_key, "reason": reason},
+        )
+
+
+def _generate_request_id() -> str:
+    today = datetime.now(UTC).strftime("%Y%m%d")
+    return f"req_{today}_{uuid4().hex[:6]}"
+
+
+def _build_error_json(
+    *,
+    code: ErrorCode,
+    message: str,
+    status_code: int,
+    details: dict[str, Any] | None = None,
+) -> JSONResponse:
+    payload = ErrorResponse(
+        error=ErrorDetail(
+            code=code,
+            message=message,
+            details=details or {},
+            request_id=_generate_request_id(),
+        )
+    )
+    return JSONResponse(status_code=status_code, content=payload.model_dump(mode="json"))
+
+
+def register_exception_handlers(app: FastAPI) -> None:
+    @app.exception_handler(AppError)
+    async def handle_app_error(_request: Request, exc: AppError) -> JSONResponse:
+        return _build_error_json(
+            code=exc.code,
+            message=exc.message,
+            status_code=exc.status_code,
+            details=exc.details,
+        )
+
+    @app.exception_handler(RequestValidationError)
+    async def handle_validation_error(
+        _request: Request,
+        exc: RequestValidationError,
+    ) -> JSONResponse:
+        return _build_error_json(
+            code=ErrorCode.VALIDATION_ERROR,
+            message="请求参数校验失败",
+            status_code=422,
+            details={"errors": exc.errors()},
+        )
+
+    @app.exception_handler(Exception)
+    async def handle_unexpected_error(_request: Request, _exc: Exception) -> JSONResponse:
+        return _build_error_json(
+            code=ErrorCode.INTERNAL_SERVER_ERROR,
+            message="服务端发生未预期错误",
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            details={},
+        )

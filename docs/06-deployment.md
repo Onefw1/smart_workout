@@ -1,6 +1,7 @@
 # 06 — 系统部署与运维排障说明 (`smart-fitness-coach`)
 
-- **文档版本**：v1.0（部署基线版）
+- **文档版本**：v1.1（本地原生启动主线版）
+- **部署策略约定**：当前阶段以**本地原生启动为主**（后端 Python `venv` + `uvicorn`，前端 Node.js + Vite `npm run dev`），**Docker 容器化作为后续可选阶段**，不作为当前工程基座必需项。
 - **上游事实来源**：
   - [AGENTS.md](../AGENTS.md)
   - [01-requirements.md](./01-requirements.md)（`NFR-04` ~ `NFR-07`）
@@ -21,7 +22,7 @@
 | **桌面浏览器** | Chrome 115+ / Edge 115+ | 最新稳定版 Chrome / Edge | 需支持 WebGL2/WASM、Canvas 2D 与可选 Web Speech API；分辨率 `1280×720` ~ `1920×1080` |
 | **Python（本地开发）** | `3.11+` | `3.11` 或 `3.12` | FastAPI + Pydantic v2 + SQLAlchemy 2.0 + Alembic |
 | **Node.js（本地开发）** | `20.x LTS+` | `20.x LTS` | Vue 3 + TypeScript + Vite + Vitest |
-| **Docker（容器部署）** | Docker Engine `24+` + Compose `v2` | Docker Desktop 最新版 | 支持 `docker compose up --build` 单命令 120 秒内冷启动 |
+| **Docker（可选，后续阶段）** | Docker Engine `24+` + Compose `v2` | Docker Desktop 最新版 | 后续可选容器化交付阶段使用；当前阶段仅需本地 Python 与 Node.js 即可完整运行 |
 
 ---
 
@@ -117,11 +118,13 @@ npm run dev
 
 ---
 
-## 4. Docker Compose 一键部署
+## 4. Docker Compose 容器化部署（后续可选阶段）
 
-### 4.1 容器拓扑与一键启动命令
+> **阶段说明**：本系统当前阶段采用第 3 节所述的**本地原生启动为主**模式，仓库暂不生成 `Dockerfile` 与 `docker-compose.yml`。以下容器拓扑规划作为后续可选容器化交付阶段的参考方案保留：
 
-根目录提供 `docker-compose.yml`，编排两个轻量容器：
+### 4.1 可选容器拓扑与启动命令规划
+
+后续启用容器化交付时，可在根目录补齐 `docker-compose.yml` 编排两个轻量容器：
 - `backend`（`python:3.11-slim`）：启动入口脚本自动执行 `alembic upgrade head` 与幂等种子初始化 `python -m app.seeds.init_db`，随后拉起 `uvicorn`，持久化 SQLite 文件挂载至具名卷 `sqlite_data:/app/data`，暴露 `8000` 端口并配置 `/health` 健康探针。
 - `frontend`（多阶段构建 `node:20-alpine` $\rightarrow$ `nginx:1.27-alpine`）：托管静态构建产物、`public/mediapipe/` 本地 WASM/模型与 `public/sandbox/` 预录测试视频，并由 Nginx 将 `/api/` 与 `/health` 反向代理至 `http://backend:8000`，对外暴露 `5173`（或 `8080`）端口。
 
