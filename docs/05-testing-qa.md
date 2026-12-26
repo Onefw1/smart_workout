@@ -1,6 +1,6 @@
 # 05 — 软件测试与质量保障 (`smart-fitness-coach`)
 
-- **文档版本**：v1.2（切片 2 端侧视觉核心算法追溯状态更新版）
+- **文档版本**：v1.3（切片 3 AI Trainer 实时视觉纠偏工作台与会话归档闭环更新版）
 - **运行与部署约定**：当前阶段以**本地原生启动为主**（后端 `uvicorn` + 前端 `npm run dev`），**Docker 容器化作为后续可选阶段**。
 - **上游事实来源**：
   - [AGENTS.md](../AGENTS.md)
@@ -27,25 +27,25 @@
 | `FR-03` | `AC-03-3` | `backend/tests/integration/test_plan_adaptation_api.py::test_guardrail_blocks_red_zone_llm_hallucination` | `Pytest Integration (Mock LLM)` | `待后续切片实现` |
 | `FR-04` | `AC-04-1` | `backend/tests/integration/test_plan_adaptation_api.py::test_adopt_revision_updates_plan_and_writes_audit_log` | `Pytest Integration` | `待后续切片实现` |
 | `FR-04` | `AC-04-2` | `backend/tests/integration/test_plan_adaptation_api.py::test_discard_revision_has_zero_side_effect` + 浏览器沙盒核验清单 `M-02` | `Pytest Integration` + `Manual/Sandbox` | `待后续切片实现` |
-| `FR-05` | `AC-05-1` | `frontend/tests/vision/geometry.spec.ts::computes_joint_angles_and_trunk_lean_within_0_1_deg` + 浏览器沙盒核验清单 `M-03` | `Vitest Unit (Node)` + `Manual/Sandbox` | `部分完成（切片 2：纯 TS 关键点几何夹角、躯干倾角、膝踝比、可见度门控与 median3 滤波单测已通过；浏览器端 MediaPipe 渲染与动态扇形 M-03 待前端工作台切片）` |
-| `FR-05` | `AC-05-2` | 浏览器沙盒核验清单 `M-04`（摄像头与预录视频流 `≥ 3` 次来回切换、轨道释放与拒绝权限回退） | `Manual/Sandbox` | `待后续切片实现` |
-| `FR-06` | `AC-06-1` | `frontend/tests/vision/squatStateMachine.spec.ts::counts_8_reps_detects_3_errors_zero_false_positive_with_jitter` + `frontend/tests/vision/scoringAndAggregator.spec.ts` | `Vitest Unit (纯 Node)` | `已完成（切片 2：纯 Node 合成 8 次深蹲 0 误差计数、2s 站立抖动 0 误计数、3 类错误 100% 检出、0% 误报、评分公式与 5 张抓拍配额信号已通过）` |
-| `FR-06` | `AC-06-2` | `frontend/tests/vision/pushupStateMachine.spec.ts::counts_8_reps_detects_3_errors_zero_false_positive` + `frontend/tests/vision/scoringAndAggregator.spec.ts` | `Vitest Unit (纯 Node)` | `已完成（切片 2：纯 Node 合成 8 次俯卧撑 0 误差计数、3 类错误 100% 检出、0% 误报、离心时长判定与抓拍配额信号已通过）` |
+| `FR-05` | `AC-05-1` | `frontend/tests/vision/geometry.spec.ts::computes_joint_angles_and_trunk_lean_within_0_1_deg` + `frontend/src/vision/poseRunner.ts` + `frontend/src/vision/skeletonRenderer.ts` + 浏览器沙盒核验清单 `M-03` | `Vitest Unit (Node)` + `Manual/Sandbox` | `已实现（切片 2–3：纯 TS 几何与滤波单测已通过；已本地托管 MediaPipe WASM/Pose 模型并实现荧光绿/珊瑚红变色骨骼与动态角度扇形叠加渲染；浏览器端人工视感核验见 M-03）` |
+| `FR-05` | `AC-05-2` | `frontend/src/vision/poseRunner.ts`（摄像头轨道释放与沙盒预录/本地上传切换）+ 浏览器沙盒核验清单 `M-04` | `Manual/Sandbox` | `已实现（切片 3：支持实时摄像头、沙盒预录演示流与本地视频上传一键切换、MediaStreamTrack 彻底 stop() 释放及无摄像头/拒权友好降级提示；人工实机切换核验见 M-04）` |
+| `FR-06` | `AC-06-1` | `frontend/tests/vision/squatStateMachine.spec.ts::counts_8_reps_detects_3_errors_zero_false_positive_with_jitter` + `frontend/tests/vision/scoringAndAggregator.spec.ts` | `Vitest Unit (纯 Node)` | `已完成（切片 2–3：核心状态机零修改保持全量通过并已接入 AI Trainer 实时循环）` |
+| `FR-06` | `AC-06-2` | `frontend/tests/vision/pushupStateMachine.spec.ts::counts_8_reps_detects_3_errors_zero_false_positive` + `frontend/tests/vision/scoringAndAggregator.spec.ts` | `Vitest Unit (纯 Node)` | `已完成（切片 2–3：核心状态机零修改保持全量通过并已接入 AI Trainer 实时循环）` |
 | `FR-07` | `AC-07-1` | `frontend/tests/vision/speechCooldown.spec.ts::enforces_4000ms_cooldown_and_graceful_muted_fallback` | `Vitest Unit (纯 Node)` | `已完成（切片 2：4000 ms 冷却窗口精准放行 2 次及静音/无 API 零异常 Toast 降级单测已通过）` |
-| `FR-07` | `AC-07-2` | 浏览器沙盒核验清单 `M-05`（Web Speech 中文语音播报延迟、4s 防抖及一键静音） | `Manual/Sandbox` | `待后续切片实现` |
-| `FR-08` | `AC-08-1` | `backend/tests/integration/test_sessions_api.py::test_create_session_persists_snapshots_and_increases_fatigue` | `Pytest Integration` | `待后续切片实现` |
-| `FR-08` | `AC-08-2` | `backend/tests/integration/test_sessions_api.py::test_reject_over_5_snapshots_or_over_150kb` + 浏览器沙盒核验清单 `M-06` | `Pytest Integration` + `Manual/Sandbox` | `待后续切片实现` |
-| `FR-09` | `AC-09-1` | `backend/tests/unit/test_session_diagnosis_engine.py::test_inflection_point_sequences_a_b_c` | `Pytest Unit (无DB/无网)` | `待后续切片实现` |
-| `FR-09` | `AC-09-2` | 浏览器沙盒核验清单 `M-07`（ECharts 双纵轴时间轴与力竭拐点珊瑚红标注） | `Manual/Sandbox` | `待后续切片实现` |
-| `FR-10` | `AC-10-1` | 浏览器沙盒核验清单 `M-08`（点击时间轴异常红点联动骨骼抓拍与历史会话切换） | `Manual/Sandbox` | `待后续切片实现` |
-| `FR-10` | `AC-10-2` | `backend/tests/integration/test_sessions_api.py::test_session_review_with_and_without_snapshot_reps` | `Pytest Integration` | `待后续切片实现` |
+| `FR-07` | `AC-07-2` | `frontend/src/vision/speechSpeaker.ts` + `frontend/src/pages/TrainerPage.vue` + 浏览器沙盒核验清单 `M-05` | `Manual/Sandbox` | `已实现（切片 3：已接入 Web Speech API 中文语音播报、cancel() 防积压、4.0s 防抖冷却及一键静音降级为滚动提示；浏览器发声核验见 M-05）` |
+| `FR-08` | `AC-08-1` | `backend/tests/integration/test_sessions_api.py::test_create_session_persists_snapshots_and_increases_fatigue` + `frontend/tests/sessionsApi.spec.ts` | `Pytest Integration` + `Vitest Unit` | `已完成（切片 3：POST/GET /api/v1/sessions 归档 10 次动作 + 3 张压缩抓拍、完整回读及 quads/glutes 72h 疲劳增量联动已通过）` |
+| `FR-08` | `AC-08-2` | `backend/tests/integration/test_sessions_api.py::test_reject_over_5_snapshots_or_over_150kb` + `frontend/src/vision/snapshotCapture.ts` + 浏览器沙盒核验清单 `M-06` | `Pytest Integration` + `Manual/Sandbox` | `已完成后端与前端闭环（切片 3：离屏 Canvas 自动抓拍合成 ≤5 张且 ≤150 KB、后端 422 SNAPSHOT_LIMIT_EXCEEDED / UNSUPPORTED_EXERCISE_FOR_VISION 校验通过，结束本组后自动入库并跳转 /review；人工视感核验见 M-06）` |
+| `FR-09` | `AC-09-1` | `backend/tests/unit/test_session_diagnosis_engine.py::test_inflection_point_sequences_a_b_c` | `Pytest Unit (无DB/无网)` | `已完成（切片 3：纯 Python 诊断引擎精确通过序列 A/B/C 力竭拐点判定，0 误差）` |
+| `FR-09` | `AC-09-2` | 浏览器沙盒核验清单 `M-07`（ECharts 双纵轴时间轴与力竭拐点珊瑚红标注） | `Manual/Sandbox` | `部分完成（切片 3：SessionReviewPage 已直连后端复盘详情并展示摘要、拐点与抓拍对照；完整 ECharts 双指标时间轴待复盘切片实现）` |
+| `FR-10` | `AC-10-1` | 浏览器沙盒核验清单 `M-08`（点击时间轴异常红点联动骨骼抓拍与历史会话切换） | `Manual/Sandbox` | `部分完成（切片 3：历史会话下拉切换与逐次明细联动抓拍/偏差已可用；时间轴红点点击联动待复盘切片实现）` |
+| `FR-10` | `AC-10-2` | `backend/tests/integration/test_sessions_api.py::test_session_review_with_and_without_snapshot_reps` | `Pytest Integration` | `已完成（切片 3：带抓拍与超额无抓拍异常 rep 完整角度偏差返回、跨角色隔离 404 均已通过）` |
 | `FR-11` | `AC-11-1` | `backend/tests/unit/test_analytics_engine.py::test_deterministic_forecast_and_plateau_overtraining_alerts` | `Pytest Unit (无DB/无网)` | `待后续切片实现` |
 | `FR-11` | `AC-11-2` | `backend/tests/integration/test_analytics_audit_api.py::test_trends_alerts_differ_across_personas` + 浏览器沙盒核验清单 `M-09` | `Pytest Integration` + `Manual/Sandbox` | `待后续切片实现` |
 | `FR-12` | `AC-12-1` | `backend/tests/integration/test_analytics_audit_api.py::test_weekly_plan_sync_and_audit_log_descending_order` | `Pytest Integration` | `待后续切片实现` |
 | `FR-12` | `AC-12-2` | 浏览器沙盒核验清单 `M-10`（审计日志折叠展开与今日待练快捷跳转 AI Trainer） | `Manual/Sandbox` | `待后续切片实现` |
-| `NFR-01` | `AC-NFR-01` | 浏览器沙盒核验清单 `M-11`（60 秒持续运行平均帧率 `≥ 24 FPS`、无内存泄漏） | `Manual/Sandbox` | `待后续切片实现` |
+| `NFR-01` | `AC-NFR-01` | `frontend/src/vision/poseRunner.ts`（内置实时与均值 FPS 监视器）+ 浏览器沙盒核验清单 `M-11` | `Manual/Sandbox` | `已实现监测能力（切片 3：工作台左上角实时展示瞬时 FPS 与累计均值 FPS；60 秒实机帧率验收见 M-11）` |
 | `NFR-03` | `AC-NFR-02` | `backend/tests/integration/test_performance_sla.py::test_5_read_endpoints_p95_under_200ms` | `Pytest Integration` | `待后续切片实现` |
-| `NFR-04` | `AC-NFR-03` | `frontend/tests/vision/decouplingGuard.spec.ts::pure_vision_modules_have_zero_dom_imports` + `backend/tests/unit/test_architecture_boundaries.py::test_layer_dependencies_and_zero_gpu_packages` | `Vitest Unit` + `Pytest Unit` | `已完成（切片 1–2：全量纯视觉算法模块零 DOM/BOM/Vue/MediaPipe 依赖守卫及后端分层守卫已通过）` |
+| `NFR-04` | `AC-NFR-03` | `frontend/tests/vision/decouplingGuard.spec.ts::pure_vision_modules_have_zero_dom_imports` + `backend/tests/unit/test_architecture_boundaries.py::test_layer_dependencies_and_zero_gpu_packages` | `Vitest Unit` + `Pytest Unit` | `已完成（切片 1–3：纯视觉算法模块零 DOM 守卫、后端分层 DAG 守卫及零服务端 GPU 依赖守卫持续全量通过）` |
 | `NFR-05` | `AC-NFR-04` | `backend/tests/integration/test_migrations_and_seeds.py::test_alembic_upgrade_head_on_empty_sqlite_and_pg_compat` | `Pytest Integration` | `已完成（切片 1：空白 SQLite 迁移、幂等灌数与 PG 兼容静态检查已通过）` |
 | `NFR-06`, `NFR-07` | `AC-NFR-05` | `backend/tests/integration/test_sandbox_api.py::test_health_endpoint_reports_ok_and_rule_only_without_api_key` + `frontend/tests/apiContract.spec.ts` + 浏览器暗黑视口巡检 `M-12`（Docker 冒烟为后续可选阶段） | `Pytest Integration` + `Vitest Unit` + `Manual/Sandbox` | `部分完成（切片 1 基座：/health 探活、契约对齐、本地原生启动与暗黑布局壳已通过；全 4 页业务视口巡检待切片 4，Docker 容器化为后续可选阶段）` |
 

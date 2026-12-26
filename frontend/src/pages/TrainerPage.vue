@@ -1,21 +1,862 @@
 <script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { createTrainingSession } from '@/services/sessionsApi'
+import type { VisionExerciseCode } from '@/services/types'
 import { useSandboxStore } from '@/stores/sandboxStore'
+import { useTrainerStore } from '@/stores/trainerStore'
+import { FORM_ERROR_METADATA, MAX_SNAPSHOTS_PER_SESSION, type ExercisePhase } from '@/vision'
+import {
+  PoseWorkoutRunner,
+  type CoachingToastItem,
+  type LiveTelemetrySnapshot,
+  type PoseEngineStatus,
+  type VideoSourceMode,
+} from '@/vision/poseRunner'
 
+const router = useRouter()
+const route = useRoute()
 const sandboxStore = useSandboxStore()
+const trainerStore = useTrainerStore()
+
+const videoRef = ref<HTMLVideoElement | null>(null)
+const overlayCanvasRef = ref<HTMLCanvasElement | null>(null)
+const fileInputRef = ref<HTMLInputElement | null>(null)
+
+const exerciseCode = ref<VisionExerciseCode>(trainerStore.selectedExercise)
+const targetReps = ref<number>(trainerStore.targetReps)
+const sourceMode = ref<VideoSourceMode>('sandbox_preset')
+const uploadedFileName = ref<string | null>(null)
+
+const engineStatus = ref<PoseEngineStatus>('idle')
+const engineStatusText = ref('准备加载端侧姿态引擎...')
+const sourceError = ref<string | null>(null)
+const submitError = ref<string | null>(null)
+const isSubmitting = ref(false)
+const voiceMuted = ref(false)
+const voiceSupported = ref(true)
+
+const toastList = ref<CoachingToastItem[]>([])
+const activeBannerToast = ref<CoachingToastItem | null>(null)
+let bannerTimer: ReturnType<typeof setTimeout> | null = null
+
+const telemetry = ref<LiveTelemetrySnapshot>({
+  exerciseCode: exerciseCode.value,
+  phase: 'IDLE',
+  repCount: 0,
+  trackingLost: false,
+  activeErrors: [],
+  primaryAngleDeg: null,
+  secondaryAngleDeg: null,
+  kneeAnkleRatio: null,
+  activeSide: null,
+  currentFps: 0,
+  averageFps: 0,
+  elapsedMs: 0,
+  lastCompletedRep: null,
+  completedReps: [],
+  sessionSummary: {
+    exerciseCode: exerciseCode.value,
+    validReps: 0,
+    overallScore: 0,
+    totalDurationMs: 0,
+    errorCounts: {},
+    committedSnapshotCount: 0,
+    remainingSnapshotQuota: MAX_SNAPSHOTS_PER_SESSION,
+  },
+  snapshots: [],
+  trackingBadge: 'mediapipe_live',
+})
+
+let runner: PoseWorkoutRunner | null = null
+
+const PHASE_STEPS: ReadonlyArray<{ key: ExercisePhase; label: string; subLabel: string }> = [
+  { key: 'IDLE', label: 'IDLE', subLabel: '起始待机' },
+  { key: 'DESCENDING', label: 'DESCENDING', subLabel: '离心下降' },
+  { key: 'BOTTOM', label: 'BOTTOM', subLabel: '波谷极值' },
+  { key: 'ASCENDING', label: 'ASCENDING', subLabel: '向心回升' },
+]
+
+const ringRadius = 64
+const ringCircumference = 2 * Math.PI * ringRadius
+
+const ringDashOffset = computed(() => {
+  const ratio = Math.min(1, telemetry.value.repCount / Math.max(1, targetReps.value))
+  return ringCircumference * (1 - ratio)
+})
+
+const hasActiveError = computed(() => telemetry.value.activeErrors.length > 0)
+
+const formattedElapsed = computed(() => {
+  const totalSec = Math.floor(telemetry.value.elapsedMs / 1000)
+  const mins = Math.floor(totalSec / 60)
+  const secs = totalSec % 60
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+})
+
+const activePhaseIndex = computed(() => {
+  const idx = PHASE_STEPS.findIndex((s) => s.key === telemetry.value.phase)
+  return idx >= 0 ? idx : 0
+})
+
+const primaryMetricLabel = computed(() =>
+  exerciseCode.value === 'squat' ? '实时膝关节角' : '实时肘关节角',
+)
+const primaryMetricTarget = computed(() =>
+  exerciseCode.value === 'squat' ? '波谷 ≤ 105°' : '波谷 ≤ 100°',
+)
+const secondaryMetricLabel = computed(() =>
+  exerciseCode.value === 'squat' ? '躯干前倾角' : '身体直线角',
+)
+const secondaryMetricTarget = computed(() =>
+  exerciseCode.value === 'squat' ? '标准 ≤ 45°' : '标准 ≥ 160°',
+)
+
+const recentCompletedReps = computed(() => [...telemetry.value.completedReps].reverse())
+
+function showFloatingBanner(toast: CoachingToastItem): void {
+  activeBannerToast.value = toast
+  if (bannerTimer) {
+    clearTimeout(bannerTimer)
+  }
+  bannerTimer = setTimeout(() => {
+    activeBannerToast.value = null
+  }, 3600)
+}
+
+function handleToggleVoice(): void {
+  voiceMuted.value = !voiceMuted.value
+  runner?.setMuted(voiceMuted.value)
+}
+
+async function switchExercise(nextExercise: VisionExerciseCode): Promise<void> {
+  if (exerciseCode.value === nextExercise) return
+  exerciseCode.value = nextExercise
+  trainerStore.setExercisePreset(nextExercise, targetReps.value, trainerStore.linkedWorkoutPlanId)
+  toastList.value = []
+  submitError.value = null
+
+  if (!runner) return
+  runner.setExercise(nextExercise)
+  if (sourceMode.value === 'sandbox_preset') {
+    await runner.startSandboxPresetSource(nextExercise)
+  }
+}
+
+async function switchToSandboxPreset(): Promise<void> {
+  sourceMode.value = 'sandbox_preset'
+  uploadedFileName.value = null
+  sourceError.value = null
+  submitError.value = null
+  toastList.value = []
+  if (runner) {
+    await runner.startSandboxPresetSource(exerciseCode.value)
+  }
+}
+
+async function switchToCamera(): Promise<void> {
+  sourceMode.value = 'camera'
+  uploadedFileName.value = null
+  sourceError.value = null
+  submitError.value = null
+  toastList.value = []
+  if (runner) {
+    await runner.startCameraSource()
+  }
+}
+
+function triggerLocalVideoPicker(): void {
+  fileInputRef.value?.click()
+}
+
+async function handleLocalVideoChange(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file || !runner) return
+
+  sourceMode.value = 'sandbox_upload'
+  uploadedFileName.value = file.name
+  sourceError.value = null
+  submitError.value = null
+  toastList.value = []
+  await runner.startUploadedVideoSource(file)
+  input.value = ''
+}
+
+function handleResetSet(): void {
+  toastList.value = []
+  activeBannerToast.value = null
+  submitError.value = null
+  runner?.resetWorkoutState()
+}
+
+function adjustTargetReps(delta: number): void {
+  const next = Math.max(1, Math.min(30, targetReps.value + delta))
+  targetReps.value = next
+  trainerStore.setExercisePreset(exerciseCode.value, next, trainerStore.linkedWorkoutPlanId)
+  runner?.setTargetReps(next)
+}
+
+async function handleFinishAndGenerateDiagnosis(): Promise<void> {
+  if (!runner || isSubmitting.value) return
+  submitError.value = null
+
+  const payload = runner.buildSessionCreatePayload(
+    sandboxStore.activePersonaKey,
+    trainerStore.linkedWorkoutPlanId,
+  )
+  if (!payload) {
+    submitError.value = '请至少完成 1 次有效动作后再结束本组并生成复盘诊断。'
+    return
+  }
+
+  isSubmitting.value = true
+  try {
+    const detail = await createTrainingSession(payload)
+    trainerStore.recordArchivedSession(detail)
+    runner.stopCurrentMedia()
+    await sandboxStore.refreshPersonas().catch(() => {
+      // Non-blocking topbar refresh
+    })
+    await router.push({
+      name: 'review',
+      query: { sessionId: String(detail.session_id) },
+    })
+  } catch (err) {
+    submitError.value =
+      err instanceof Error ? err.message : '训练会话归档失败，请确认后端服务正常运行。'
+  } finally {
+    isSubmitting.value = false
+  }
+}
+
+watch(
+  () => sandboxStore.activePersonaKey,
+  () => {
+    submitError.value = null
+  },
+)
+
+onMounted(async () => {
+  // Support deep link from weekly plan / dashboard: /trainer?exercise=pushup&reps=10
+  const queryExercise = route.query.exercise
+  if (queryExercise === 'squat' || queryExercise === 'pushup') {
+    exerciseCode.value = queryExercise
+  }
+  const queryReps = Number(route.query.reps)
+  if (Number.isInteger(queryReps) && queryReps >= 1 && queryReps <= 30) {
+    targetReps.value = queryReps
+  }
+
+  runner = new PoseWorkoutRunner({
+    onTelemetry: (snap) => {
+      telemetry.value = snap
+    },
+    onToast: (toast) => {
+      toastList.value = [toast, ...toastList.value].slice(0, 24)
+      showFloatingBanner(toast)
+    },
+    onEngineStatus: (status, message) => {
+      engineStatus.value = status
+      engineStatusText.value = message
+    },
+    onSourceError: (msg) => {
+      sourceError.value = msg
+    },
+  })
+
+  voiceSupported.value = runner.voiceSupported
+  runner.setTargetReps(targetReps.value)
+
+  if (videoRef.value && overlayCanvasRef.value) {
+    runner.attachElements(videoRef.value, overlayCanvasRef.value)
+    await runner.startSandboxPresetSource(exerciseCode.value)
+  }
+})
+
+onBeforeUnmount(() => {
+  if (bannerTimer) {
+    clearTimeout(bannerTimer)
+  }
+  runner?.dispose()
+  runner = null
+})
 </script>
 
 <template>
   <section class="space-y-4">
-    <div class="rounded-2xl border border-obsidian-700 bg-obsidian-850 p-6">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="text-base font-semibold text-slate-50">AI Trainer 实时视觉纠偏工作台（切片 1 占位路由）</h2>
-        <span class="rounded-full border border-athletic-cyan/40 bg-athletic-cyan/10 px-3 py-1 font-mono text-xs text-athletic-sky">
-          Active: {{ sandboxStore.activePersonaKey }}
-        </span>
+    <!-- Top Control Strip -->
+    <div
+      class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-obsidian-700 bg-obsidian-850 px-5 py-3.5"
+    >
+      <div class="flex flex-wrap items-center gap-3">
+        <!-- Exercise Selector -->
+        <div
+          class="inline-flex rounded-xl border border-obsidian-700 bg-obsidian-950 p-1"
+          role="group"
+          aria-label="训练动作切换"
+        >
+          <button
+            type="button"
+            class="rounded-lg px-3.5 py-1.5 text-xs font-semibold transition"
+            :class="
+              exerciseCode === 'squat'
+                ? 'bg-athletic-emerald/20 text-emerald-200 ring-1 ring-athletic-emerald/60'
+                : 'text-slate-300 hover:text-white'
+            "
+            @click="switchExercise('squat')"
+          >
+            自重深蹲 (Squat)
+          </button>
+          <button
+            type="button"
+            class="rounded-lg px-3.5 py-1.5 text-xs font-semibold transition"
+            :class="
+              exerciseCode === 'pushup'
+                ? 'bg-athletic-emerald/20 text-emerald-200 ring-1 ring-athletic-emerald/60'
+                : 'text-slate-300 hover:text-white'
+            "
+            @click="switchExercise('pushup')"
+          >
+            标准俯卧撑 (Pushup)
+          </button>
+        </div>
+
+        <!-- Target Reps Stepper -->
+        <div
+          class="flex items-center gap-2 rounded-xl border border-obsidian-700 bg-obsidian-900 px-3 py-1.5 text-xs text-slate-200"
+        >
+          <span class="text-slate-400">目标次数</span>
+          <button
+            type="button"
+            class="flex h-5 w-5 items-center justify-center rounded bg-obsidian-800 text-slate-200 hover:bg-obsidian-700"
+            aria-label="减少目标次数"
+            @click="adjustTargetReps(-1)"
+          >
+            −
+          </button>
+          <span class="w-6 text-center font-mono text-sm font-bold text-white">
+            {{ targetReps }}
+          </span>
+          <button
+            type="button"
+            class="flex h-5 w-5 items-center justify-center rounded bg-obsidian-800 text-slate-200 hover:bg-obsidian-700"
+            aria-label="增加目标次数"
+            @click="adjustTargetReps(1)"
+          >
+            +
+          </button>
+        </div>
       </div>
-      <p class="mt-3 text-sm text-slate-300">
-        端侧 MediaPipe Pose 推理、纯 TS 深蹲/俯卧撑生物力学状态机、语义化变色骨骼、动态角度扇形、Web Speech 语音纠偏与离屏 Canvas 异常抓拍将在视觉切片实现。
-      </p>
+
+      <!-- Input Source Switcher -->
+      <div class="flex flex-wrap items-center gap-2">
+        <div
+          class="inline-flex rounded-xl border border-obsidian-700 bg-obsidian-950 p-1"
+          role="group"
+          aria-label="视频输入源切换"
+        >
+          <button
+            type="button"
+            class="rounded-lg px-3 py-1.5 text-xs font-medium transition"
+            :class="
+              sourceMode === 'sandbox_preset'
+                ? 'bg-athletic-cyan/20 text-sky-200 ring-1 ring-athletic-cyan/60'
+                : 'text-slate-300 hover:text-white'
+            "
+            @click="switchToSandboxPreset"
+          >
+            沙盒预录视频流
+          </button>
+          <button
+            type="button"
+            class="rounded-lg px-3 py-1.5 text-xs font-medium transition"
+            :class="
+              sourceMode === 'camera'
+                ? 'bg-athletic-cyan/20 text-sky-200 ring-1 ring-athletic-cyan/60'
+                : 'text-slate-300 hover:text-white'
+            "
+            @click="switchToCamera"
+          >
+            实时摄像头流
+          </button>
+        </div>
+
+        <input
+          ref="fileInputRef"
+          type="file"
+          accept="video/*"
+          class="hidden"
+          @change="handleLocalVideoChange"
+        />
+        <button
+          type="button"
+          class="rounded-xl border border-obsidian-700 bg-obsidian-900 px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-athletic-sky/60 hover:text-white"
+          @click="triggerLocalVideoPicker"
+        >
+          {{ uploadedFileName ? `本地视频: ${uploadedFileName.slice(0, 14)}` : '上传本地视频' }}
+        </button>
+
+        <button
+          type="button"
+          class="rounded-xl border border-obsidian-700 bg-obsidian-900 px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-slate-500 hover:text-white"
+          @click="handleResetSet"
+        >
+          重置本组
+        </button>
+      </div>
+    </div>
+
+    <!-- Error Notice for Submission -->
+    <div
+      v-if="submitError"
+      class="flex items-center justify-between rounded-xl border border-athletic-crimson/60 bg-athletic-crimson/10 px-4 py-2.5 text-xs text-rose-200"
+    >
+      <span>{{ submitError }}</span>
+      <button type="button" class="text-rose-100 underline" @click="submitError = null">关闭</button>
+    </div>
+
+    <!-- Main 12-Column Workbench Grid -->
+    <div class="grid grid-cols-1 gap-4 xl:grid-cols-12">
+      <!-- Left 8 Columns: Real-Time Vision Stage + Live Metrics + Offscreen Snapshots -->
+      <div class="space-y-4 xl:col-span-8">
+        <!-- Video + Full-Size Transparent Canvas Overlay -->
+        <div
+          class="relative aspect-video w-full overflow-hidden rounded-2xl border bg-obsidian-950 shadow-xl transition-colors"
+          :class="
+            hasActiveError
+              ? 'border-athletic-crimson/80 shadow-athletic-crimson/10'
+              : 'border-obsidian-700'
+          "
+        >
+          <video
+            ref="videoRef"
+            autoplay
+            playsinline
+            muted
+            class="h-full w-full object-contain"
+            :class="{ '-scale-x-100': sourceMode === 'camera' }"
+          />
+          <canvas
+            ref="overlayCanvasRef"
+            class="pointer-events-none absolute inset-0 h-full w-full object-contain"
+          />
+
+          <!-- Top-Left Engine & FPS HUD -->
+          <div class="pointer-events-none absolute left-3 top-3 flex flex-wrap items-center gap-2">
+            <span
+              class="inline-flex items-center gap-1.5 rounded-lg border border-obsidian-700/90 bg-obsidian-950/85 px-2.5 py-1 text-[11px] font-medium text-slate-100 backdrop-blur"
+            >
+              <span
+                class="h-2 w-2 rounded-full"
+                :class="
+                  engineStatus === 'ready'
+                    ? 'bg-athletic-emerald'
+                    : engineStatus === 'loading'
+                      ? 'bg-athletic-amber animate-pulse'
+                      : 'bg-athletic-sky'
+                "
+              />
+              {{
+                telemetry.trackingBadge === 'mediapipe_live'
+                  ? 'MediaPipe 端侧推理'
+                  : '沙盒标定演示流'
+              }}
+            </span>
+            <span
+              class="rounded-lg border border-obsidian-700/90 bg-obsidian-950/85 px-2.5 py-1 font-mono text-[11px] text-sky-200 backdrop-blur"
+            >
+              FPS {{ telemetry.currentFps }} · 均值 {{ telemetry.averageFps.toFixed(1) }}
+            </span>
+          </div>
+
+          <!-- Top-Right Semantic Posture State Pill -->
+          <div class="pointer-events-none absolute right-3 top-3">
+            <span
+              v-if="telemetry.trackingLost"
+              class="inline-flex items-center gap-1.5 rounded-lg border border-athletic-amber/70 bg-obsidian-950/85 px-3 py-1 text-xs font-semibold text-amber-200 backdrop-blur"
+            >
+              未检测到完整人体关键点
+            </span>
+            <span
+              v-else-if="hasActiveError"
+              class="inline-flex items-center gap-1.5 rounded-lg border border-athletic-crimson/80 bg-athletic-crimson/20 px-3 py-1 text-xs font-semibold text-rose-100 backdrop-blur"
+            >
+              代偿告警 · {{ telemetry.activeErrors.map((c) => FORM_ERROR_METADATA[c].label).join(' / ') }}
+            </span>
+            <span
+              v-else
+              class="inline-flex items-center gap-1.5 rounded-lg border border-athletic-emerald/70 bg-athletic-emerald/15 px-3 py-1 text-xs font-semibold text-emerald-200 backdrop-blur"
+            >
+              骨骼姿态达标 · 荧光绿
+            </span>
+          </div>
+
+          <!-- Floating Coaching Toast Banner -->
+          <div
+            v-if="activeBannerToast"
+            class="pointer-events-none absolute bottom-3 left-1/2 w-[90%] max-w-lg -translate-x-1/2 rounded-xl border px-4 py-2.5 text-center text-sm font-semibold shadow-lg backdrop-blur"
+            :class="
+              activeBannerToast.severity === 'error'
+                ? 'border-athletic-crimson/80 bg-obsidian-950/90 text-rose-100'
+                : 'border-athletic-emerald/70 bg-obsidian-950/90 text-emerald-100'
+            "
+          >
+            {{ activeBannerToast.message }}
+          </div>
+
+          <!-- Graceful Camera Fallback Overlay (AC-05-2) -->
+          <div
+            v-if="sourceError"
+            class="absolute inset-0 flex flex-col items-center justify-center bg-obsidian-950/92 p-6 text-center backdrop-blur-sm"
+          >
+            <div
+              class="max-w-md space-y-3 rounded-2xl border border-athletic-amber/50 bg-obsidian-900 p-5"
+            >
+              <p class="text-sm font-semibold text-amber-200">视频输入源提示</p>
+              <p class="text-xs leading-relaxed text-slate-200">{{ sourceError }}</p>
+              <div class="flex flex-wrap justify-center gap-2 pt-1">
+                <button
+                  type="button"
+                  class="rounded-xl bg-athletic-cyan px-4 py-2 text-xs font-semibold text-obsidian-950 transition hover:bg-athletic-sky"
+                  @click="switchToSandboxPreset"
+                >
+                  一键切换至沙盒预录视频流
+                </button>
+                <button
+                  type="button"
+                  class="rounded-xl border border-obsidian-700 bg-obsidian-850 px-4 py-2 text-xs font-medium text-slate-200 hover:border-slate-500"
+                  @click="triggerLocalVideoPicker"
+                >
+                  上传本地训练视频
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Biomechanics Metrics Row -->
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div class="rounded-xl border border-obsidian-700 bg-obsidian-850 px-4 py-3">
+            <div class="flex items-center justify-between text-xs text-slate-400">
+              <span>{{ primaryMetricLabel }}</span>
+              <span class="font-mono text-[11px] text-slate-300">{{ primaryMetricTarget }}</span>
+            </div>
+            <p class="mt-1.5 font-mono text-2xl font-bold text-slate-50">
+              {{
+                telemetry.primaryAngleDeg !== null
+                  ? `${Math.round(telemetry.primaryAngleDeg)}°`
+                  : '--'
+              }}
+            </p>
+          </div>
+
+          <div class="rounded-xl border border-obsidian-700 bg-obsidian-850 px-4 py-3">
+            <div class="flex items-center justify-between text-xs text-slate-400">
+              <span>{{ secondaryMetricLabel }}</span>
+              <span class="font-mono text-[11px] text-slate-300">{{ secondaryMetricTarget }}</span>
+            </div>
+            <p class="mt-1.5 font-mono text-2xl font-bold text-slate-50">
+              {{
+                telemetry.secondaryAngleDeg !== null
+                  ? `${Math.round(telemetry.secondaryAngleDeg)}°`
+                  : '--'
+              }}
+            </p>
+          </div>
+
+          <div class="rounded-xl border border-obsidian-700 bg-obsidian-850 px-4 py-3">
+            <div class="flex items-center justify-between text-xs text-slate-400">
+              <span>{{ exerciseCode === 'squat' ? '膝踝水平间距比' : '本组实时均分' }}</span>
+              <span class="font-mono text-[11px] text-slate-300">
+                {{ exerciseCode === 'squat' ? '正面 ≥ 0.78' : '满分 100' }}
+              </span>
+            </div>
+            <p class="mt-1.5 font-mono text-2xl font-bold text-slate-50">
+              <template v-if="exerciseCode === 'squat'">
+                {{
+                  telemetry.kneeAnkleRatio !== null ? telemetry.kneeAnkleRatio.toFixed(2) : '侧视忽略'
+                }}
+              </template>
+              <template v-else>
+                {{
+                  telemetry.sessionSummary.validReps > 0
+                    ? `${telemetry.sessionSummary.overallScore.toFixed(1)}`
+                    : '--'
+                }}
+              </template>
+            </p>
+          </div>
+        </div>
+
+        <!-- Offscreen Canvas Anomalous Snapshot Strip (<= 5 snapshots, <= 150 KB each) -->
+        <div class="rounded-2xl border border-obsidian-700 bg-obsidian-850 p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-semibold text-slate-100">
+                离屏 Canvas 异常骨骼自动抓拍（{{ telemetry.snapshots.length }} / {{ MAX_SNAPSHOTS_PER_SESSION }}）
+              </h3>
+              <p class="mt-0.5 text-xs text-slate-400">
+                触发动作代偿或极值异常时自动抓取带骨骼与角度扇形的压缩帧（单张 ≤ 150 KB），原始视频流零上传。
+              </p>
+            </div>
+            <span class="font-mono text-[11px] text-slate-400">
+              {{ engineStatusText }}
+            </span>
+          </div>
+
+          <div
+            v-if="telemetry.snapshots.length === 0"
+            class="mt-3 rounded-xl border border-dashed border-obsidian-700 bg-obsidian-900/60 px-4 py-5 text-center text-xs text-slate-400"
+          >
+            暂未捕获异常抓拍帧。动作出现深度不足、躯干前倾、膝盖内扣或塌腰等代偿时将自动截取最差帧。
+          </div>
+
+          <div v-else class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5">
+            <article
+              v-for="snap in telemetry.snapshots"
+              :key="snap.repIndex"
+              class="overflow-hidden rounded-xl border border-athletic-crimson/50 bg-obsidian-900"
+            >
+              <img
+                :src="snap.dataUrl"
+                :alt="snap.caption"
+                class="aspect-video w-full object-cover"
+              />
+              <div class="space-y-0.5 px-2.5 py-2">
+                <div class="flex items-center justify-between text-[11px] font-semibold text-rose-200">
+                  <span>Rep #{{ snap.repIndex }}</span>
+                  <span class="font-mono text-slate-400">
+                    {{ (snap.sizeBytes / 1024).toFixed(1) }} KB
+                  </span>
+                </div>
+                <p class="truncate text-[11px] text-slate-300" :title="snap.caption">
+                  {{ snap.errorCode ? FORM_ERROR_METADATA[snap.errorCode].label : '动作异常' }}
+                </p>
+              </div>
+            </article>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right 4 Columns: Real-Time Telemetry Rail -->
+      <aside class="flex flex-col gap-4 xl:col-span-4">
+        <!-- Large Rep Counter Ring Card -->
+        <div class="rounded-2xl border border-obsidian-700 bg-obsidian-850 p-5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-semibold text-slate-100">实时动作计数环</h3>
+            <span class="font-mono text-xs text-slate-300">用时 {{ formattedElapsed }}</span>
+          </div>
+
+          <div class="mt-4 flex items-center justify-around gap-4">
+            <div class="relative flex h-36 w-36 items-center justify-center">
+              <svg class="h-36 w-36 -rotate-90" viewBox="0 0 148 148" aria-hidden="true">
+                <circle
+                  cx="74"
+                  cy="74"
+                  :r="ringRadius"
+                  stroke="#1F2D42"
+                  stroke-width="10"
+                  fill="none"
+                />
+                <circle
+                  cx="74"
+                  cy="74"
+                  :r="ringRadius"
+                  :stroke="hasActiveError ? '#F43F5E' : '#22C55E'"
+                  stroke-width="10"
+                  stroke-linecap="round"
+                  fill="none"
+                  :stroke-dasharray="ringCircumference"
+                  :stroke-dashoffset="ringDashOffset"
+                  class="transition-all duration-300"
+                />
+              </svg>
+              <div class="absolute inset-0 flex flex-col items-center justify-center">
+                <span class="font-mono text-4xl font-extrabold text-white">
+                  {{ telemetry.repCount }}
+                </span>
+                <span class="font-mono text-xs text-slate-400">/ {{ targetReps }} 次</span>
+              </div>
+            </div>
+
+            <div class="space-y-2.5 text-xs">
+              <div>
+                <p class="text-slate-400">当前均分</p>
+                <p class="font-mono text-2xl font-bold text-emerald-300">
+                  {{
+                    telemetry.sessionSummary.validReps > 0
+                      ? telemetry.sessionSummary.overallScore.toFixed(1)
+                      : '--'
+                  }}
+                </p>
+              </div>
+              <div>
+                <p class="text-slate-400">异常抓拍配额</p>
+                <p class="font-mono text-sm font-semibold text-slate-100">
+                  已捕获 {{ telemetry.snapshots.length }} / {{ MAX_SNAPSHOTS_PER_SESSION }} 张
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Action Phase Progress Bar -->
+          <div class="mt-5 space-y-2">
+            <div class="flex items-center justify-between text-xs">
+              <span class="text-slate-400">动作阶段状态机</span>
+              <span
+                class="font-mono font-semibold"
+                :class="hasActiveError ? 'text-rose-300' : 'text-emerald-300'"
+              >
+                {{ telemetry.phase }}
+              </span>
+            </div>
+            <div class="grid grid-cols-4 gap-1.5">
+              <div
+                v-for="(step, idx) in PHASE_STEPS"
+                :key="step.key"
+                class="rounded-lg border px-2 py-1.5 text-center transition"
+                :class="
+                  idx === activePhaseIndex
+                    ? hasActiveError
+                      ? 'border-athletic-crimson bg-athletic-crimson/20 text-rose-100'
+                      : 'border-athletic-emerald bg-athletic-emerald/20 text-emerald-100'
+                    : idx < activePhaseIndex
+                      ? 'border-athletic-emerald/40 bg-obsidian-900 text-emerald-300'
+                      : 'border-obsidian-700 bg-obsidian-900 text-slate-400'
+                "
+              >
+                <p class="text-[11px] font-semibold">{{ step.subLabel }}</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Primary CTA: Finish Set & Archive -->
+          <button
+            type="button"
+            :disabled="telemetry.repCount < 1 || isSubmitting"
+            class="mt-5 w-full rounded-xl bg-athletic-emerald px-4 py-3 text-sm font-bold text-obsidian-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-obsidian-700 disabled:text-slate-400"
+            @click="handleFinishAndGenerateDiagnosis"
+          >
+            {{
+              isSubmitting
+                ? '正在归档会话并生成诊断...'
+                : telemetry.repCount >= 1
+                  ? `结束本组并生成诊断（已记录 ${telemetry.repCount} 次）`
+                  : '完成至少 1 次动作后可生成诊断'
+            }}
+          </button>
+        </div>
+
+        <!-- Voice Coaching Switch Card (FR-07) -->
+        <div
+          class="flex items-center justify-between rounded-2xl border border-obsidian-700 bg-obsidian-850 px-4 py-3.5"
+        >
+          <div>
+            <p class="text-sm font-semibold text-slate-100">实时语音纠偏（Web Speech）</p>
+            <p class="mt-0.5 text-xs text-slate-400">
+              {{
+                !voiceSupported
+                  ? '当前浏览器不支持语音合成，已自动降级为屏幕高亮提示'
+                  : voiceMuted
+                    ? '已静音：仅展示屏幕纠偏提示（4s 防刷屏冷却生效中）'
+                    : '已开启：同类错误 4.0s 防抖冷却，避免播报队列积压'
+              }}
+            </p>
+          </div>
+          <button
+            type="button"
+            class="shrink-0 rounded-xl border px-3.5 py-2 text-xs font-semibold transition"
+            :class="
+              !voiceMuted && voiceSupported
+                ? 'border-athletic-emerald/70 bg-athletic-emerald/15 text-emerald-200 hover:bg-athletic-emerald/25'
+                : 'border-obsidian-700 bg-obsidian-900 text-slate-300 hover:text-white'
+            "
+            @click="handleToggleVoice"
+          >
+            {{ voiceMuted ? '已静音' : '语音开启' }}
+          </button>
+        </div>
+
+        <!-- Scrolling Coaching Cues & Per-Rep Log -->
+        <div
+          class="flex flex-1 flex-col rounded-2xl border border-obsidian-700 bg-obsidian-850 p-4"
+        >
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-semibold text-slate-100">实时纠偏提示与逐次记录</h3>
+            <span class="font-mono text-[11px] text-slate-400">
+              {{ toastList.length }} 条提示
+            </span>
+          </div>
+
+          <div class="mt-3 max-h-64 space-y-2 overflow-y-auto pr-1">
+            <div
+              v-for="item in toastList"
+              :key="item.id"
+              class="rounded-xl border px-3 py-2 text-xs"
+              :class="
+                item.severity === 'error'
+                  ? 'border-athletic-crimson/50 bg-athletic-crimson/10 text-rose-100'
+                  : 'border-athletic-cyan/50 bg-athletic-cyan/10 text-sky-100'
+              "
+            >
+              <div class="flex items-center justify-between gap-2 text-[11px] opacity-80">
+                <span class="font-semibold">
+                  {{ item.severity === 'error' ? '实时纠偏' : '进度里程碑' }}
+                </span>
+                <span class="font-mono">
+                  {{ item.spoken ? '已播报' : '文字提示' }}
+                </span>
+              </div>
+              <p class="mt-1 leading-relaxed">{{ item.message }}</p>
+            </div>
+
+            <div
+              v-for="rep in recentCompletedReps"
+              :key="`rep-${rep.repIndex}`"
+              class="flex items-center justify-between rounded-xl border border-obsidian-700 bg-obsidian-900 px-3 py-2 text-xs"
+            >
+              <div>
+                <p class="font-semibold text-slate-100">
+                  Rep #{{ rep.repIndex }}
+                  <span class="ml-1.5 font-mono text-slate-400">
+                    {{ (rep.durationMs / 1000).toFixed(1) }}s · 极值 {{ rep.minPrimaryAngleDeg }}°
+                  </span>
+                </p>
+                <p
+                  class="mt-0.5 text-[11px]"
+                  :class="rep.isAnomalous ? 'text-rose-300' : 'text-emerald-300'"
+                >
+                  {{
+                    rep.isAnomalous
+                      ? rep.errorCodes.map((c) => FORM_ERROR_METADATA[c].label).join(' · ')
+                      : '动作达标'
+                  }}
+                </p>
+              </div>
+              <span
+                class="rounded-lg px-2.5 py-1 font-mono text-sm font-bold"
+                :class="
+                  rep.qualityScore >= 85
+                    ? 'bg-athletic-emerald/15 text-emerald-200'
+                    : rep.qualityScore >= 70
+                      ? 'bg-athletic-amber/15 text-amber-200'
+                      : 'bg-athletic-crimson/15 text-rose-200'
+                "
+              >
+                {{ rep.qualityScore.toFixed(0) }}
+              </span>
+            </div>
+
+            <div
+              v-if="toastList.length === 0 && recentCompletedReps.length === 0"
+              class="rounded-xl border border-dashed border-obsidian-700 bg-obsidian-900/50 px-3 py-6 text-center text-xs text-slate-400"
+            >
+              姿态识别运行中，完成动作或触发纠偏规则后将在此实时滚动记录。
+            </div>
+          </div>
+        </div>
+      </aside>
     </div>
   </section>
 </template>

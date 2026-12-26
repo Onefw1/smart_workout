@@ -58,6 +58,26 @@ class SandboxResetFailedError(AppError):
         )
 
 
+class SnapshotLimitExceededError(AppError):
+    def __init__(self, message: str, details: dict[str, Any] | None = None) -> None:
+        super().__init__(
+            code=ErrorCode.SNAPSHOT_LIMIT_EXCEEDED,
+            message=message,
+            status_code=422,
+            details=details,
+        )
+
+
+class UnsupportedExerciseForVisionError(AppError):
+    def __init__(self, exercise_code: str) -> None:
+        super().__init__(
+            code=ErrorCode.UNSUPPORTED_EXERCISE_FOR_VISION,
+            message="实时视觉工作台仅支持深蹲 (squat) 与俯卧撑 (pushup)",
+            status_code=422,
+            details={"exercise_code": exercise_code, "supported": ["squat", "pushup"]},
+        )
+
+
 def _generate_request_id() -> str:
     today = datetime.now(UTC).strftime("%Y%m%d")
     return f"req_{today}_{uuid4().hex[:6]}"
@@ -93,14 +113,25 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(RequestValidationError)
     async def handle_validation_error(
-        _request: Request,
+        request: Request,
         exc: RequestValidationError,
     ) -> JSONResponse:
+        errors = exc.errors()
+        if request.url.path == "/api/v1/sessions" and request.method.upper() == "POST":
+            for err in errors:
+                loc = err.get("loc", ())
+                if len(loc) >= 2 and loc[0] == "body" and loc[1] == "exercise_code":
+                    return _build_error_json(
+                        code=ErrorCode.UNSUPPORTED_EXERCISE_FOR_VISION,
+                        message="实时视觉工作台仅支持深蹲 (squat) 与俯卧撑 (pushup)",
+                        status_code=422,
+                        details={"errors": errors},
+                    )
         return _build_error_json(
             code=ErrorCode.VALIDATION_ERROR,
             message="请求参数校验失败",
             status_code=422,
-            details={"errors": exc.errors()},
+            details={"errors": errors},
         )
 
     @app.exception_handler(Exception)

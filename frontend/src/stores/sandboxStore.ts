@@ -96,6 +96,7 @@ export const useSandboxStore = defineStore('sandbox', () => {
     errorMessage,
     revisionTick,
     initialize,
+    refreshPersonas,
     selectPersona,
     resetActivePersona,
   }

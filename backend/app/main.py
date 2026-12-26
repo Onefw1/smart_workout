@@ -7,6 +7,7 @@ from sqlalchemy import inspect
 
 from app.api.health import router as health_router
 from app.api.sandbox import router as sandbox_router
+from app.api.sessions import router as sessions_router
 from app.core.config import get_settings
 from app.core.database import get_engine, get_session_factory
 from app.core.exceptions import register_exception_handlers
@@ -43,6 +44,7 @@ def create_app() -> FastAPI:
     register_exception_handlers(app)
     app.include_router(health_router)
     app.include_router(sandbox_router)
+    app.include_router(sessions_router)
     return app
 
 

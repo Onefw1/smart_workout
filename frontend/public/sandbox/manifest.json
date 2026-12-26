@@ -1,0 +1,21 @@
+{
+  "version": "1.0.0",
+  "presets": [
+    {
+      "id": "squat_standard_and_errors",
+      "exerciseCode": "squat",
+      "title": "深蹲沙盒演示流（含标准 + 浅蹲/前倾/内扣纠偏）",
+      "description": "包含标准深蹲与典型代偿动作，支持无摄像头环境一键触发荧光绿/珊瑚红骨骼、动态角度扇形、语音纠偏与离屏抓拍。",
+      "videoUrl": "/sandbox/squat-demo.mp4",
+      "durationSec": 20
+    },
+    {
+      "id": "pushup_standard_and_errors",
+      "exerciseCode": "pushup",
+      "title": "俯卧撑沙盒演示流（含标准 + 浅放/塌腰/过快纠偏）",
+      "description": "包含标准俯卧撑与典型核心塌腰/下放不足/离心过快片段，自动触发状态机计数、纠偏播报与最差帧抓拍。",
+      "videoUrl": "/sandbox/pushup-demo.mp4",
+      "durationSec": 18
+    }
+  ]
+}
