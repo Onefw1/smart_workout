@@ -14,7 +14,7 @@
 | 需求编号 | 需求摘要 | 对应验收标准编号 | 验证方式覆盖 |
 | :--- | :--- | :--- | :--- |
 | `FR-01` | 演示沙盒角色切换与数据重置 | `AC-01-1`, `AC-01-2` | `[Integration]` |
-| `FR-02` | 综合准备度 KPI 与 72h 交互式人体热力图 | `AC-02-1`, `AC-02-2` | `[Unit]`, `[Manual/Sandbox]` |
+| `FR-02` | 综合准备度 KPI 与 72h 交互式人体热力图（含恢复时间轴推演与课表预演） | `AC-02-1`, `AC-02-2`, `AC-02-3`, `AC-02-4`, `AC-02-5`, `AC-02-6` | `[Unit]`, `[Integration]`, `[Manual/Sandbox]` |
 | `FR-03` | 快捷状态胶囊动态调优与规则降级编排 | `AC-03-1`, `AC-03-2`, `AC-03-3` | `[Unit]`, `[Integration]` |
 | `FR-04` | Diff 变更对比卡片、推理依据与一键采纳 | `AC-04-1`, `AC-04-2` | `[Integration]`, `[Manual/Sandbox]` |
 | `FR-05` | 端侧 MediaPipe 推理、变色骨骼、扇形角度与源切换 | `AC-05-1`, `AC-05-2` | `[Manual/Sandbox]` |
@@ -66,6 +66,47 @@
 - **Then**：
   - 10 个肌群 SVG 分区填充色与后端 API 返回的 `level`（`green` / `amber` / `red`）100% 一致；
   - 悬停/点击任一肌群时，对应分区立即高亮，详情面板在 `≤ 100 ms` 内准确显示该肌群疲劳数值、预计恢复至绿区小时数及最近一次刺激来源，无文字截断或错位。
+
+#### `AC-02-3` 3D 人体热力图布局数据、网格命名、材质映射与相机插值 `[Unit]`
+- **Given**：在 Vitest 纯 Node 环境（零 DOM、零 WebGL、不导入 `three`）下加载 `frontend/src/components/heatmap3d/` 的纯数据与纯规则模块。
+- **When**：校验 3D 程序化人体布局数据、网格命名解析函数、材质样式映射、红区呼吸强度与相机方位角插值函数。
+- **Then**：
+  - 3D 布局数据覆盖全部 10 个标准肌群（前视图肌群中心 `z > 0`、后视图肌群中心 `z < 0`、左右成对肌块对称）；
+  - 网格名解析正确还原 `{ muscleKey, side }` 且非法名返回 `null`；
+  - 三色/悬停/选中材质样式与 `getMuscleVisualTokens` 色值一致，opacity、scale 与 emissiveIntensity 按普通 < 悬停 < 选中单调递增；
+  - 相机方位角插值始终走最短路径（含跨越 ±π）且最终收敛至目标角度。
+
+#### `AC-02-4` 3D 人体热力图交互联动、WebGL 回退与上下文释放 `[Manual/Sandbox]`
+- **Given**：在桌面浏览器中打开 Dashboard 页面，分别在 `normal_trainee` 与 `overtrained_alert` 角色下切换至 `3D` 视图。
+- **When**：依次悬停、点击 `quads`、`chest`、`lower_back` 肌块；在禁用 WebGL（如 Chrome `--disable-webgl`）条件下再次切换到 `3D`；随后在 3D 视图下跳转其他页面。
+- **Then**：
+  - 两个角色下详情面板与 10 肌群快捷条与 3D 悬停/点击实时同步，选中肌群后相机自动平滑转至对应正/背面；
+  - 禁用 WebGL 时自动回退至 2D SVG 视图并显示明确提示，零白屏；
+  - 切换页面离开 Dashboard 后无 WebGL 上下文泄漏告警。
+
+#### `AC-02-5` 72h 疲劳恢复时间轴推演与今日课表虚拟预演确定性 `[Unit]`
+- **Given**：`backend/app/engines/fatigue.py` 纯 Python 推演引擎在零数据库、零网络、显式传入参考时间 `now` 条件下运行，输入已知历史负荷记录与当日有效课表动作列表（含计次动作、计时动作与拉伸类动作）。
+- **When**：
+  1. 分别以 `offset_hours = 0, 24, 48, 72`（`preview_today_plan = False`）执行时间轴推演；
+  2. 以 `offset_hours = 0, preview_today_plan = True` 叠加今日课表虚拟负荷；
+  3. 以 `offset_hours = 48, preview_today_plan = True` 执行“课表预演 + 48h 衰减”组合推演，并重复执行 2 次比对结果；
+  4. 传入 `rest` 或 `completed` 状态课表且 `preview_today_plan = True`。
+- **Then**：
+  - 场景 1 中各受累肌群残余疲劳随 `offset_hours` 单调不增、综合准备度单调不降，`offset_hours = 0` 时所有 `fatigue_delta == 0.0` 且 `readiness_delta == 0.0`；
+  - 场景 2 中 `preview_applied == True`，今日课表涉及的目标肌群（未在基线触顶 100 时）严格满足 `fatigue_delta > 0`，所有 `fatigue_delta` 保留 2 位小数、`readiness_delta` 保留 1 位小数；
+  - 场景 3 中组合推演结果两次调用 100% 一致，且较 `offset_hours = 0, preview_today_plan = True` 呈现确定性指数衰减；
+  - 场景 4 中 `preview_applied == False`，结果与不开启预演完全等价。
+
+#### `AC-02-6` 推演接口契约校验、零写库副作用与 2D/3D 热力图沙盘联动 `[Integration]` & `[Manual/Sandbox]`
+- **Given**：后端加载双预设角色种子数据，前端打开 Dashboard 页面。
+- **When**：
+  1. 向 `GET /api/v1/dashboard/fatigue-heatmap` 传入合法参数组合（`offset_hours=0/24/48/72`、`preview_today_plan=true/false`）及越界参数（`offset_hours=-1`、`offset_hours=73`），并比对推演前后的 `muscle_fatigue_logs`、`workout_plans`、`plan_revisions` 与 `training_sessions` 数据库表行数；
+  2. 在当日课表状态为 `rest` 或 `completed` 时传入 `preview_today_plan=true`；
+  3. 在浏览器中操作“72h 恢复推演与课表预演”滑块、快捷刻度按钮、`预演今日课表负荷` 开关与 `回到此刻` 按钮，并在 `2D` 与 `3D` 视图间切换，最后切换沙盒角色或重置演示数据。
+- **Then**：
+  - 合法参数返回 HTTP `200` 且完整包含 `offset_hours`、`preview_today_plan`、`preview_applied`、`simulated_readiness_score`、`simulated_readiness_level`、`simulated_readiness_label`、`readiness_delta` 及各肌群 `fatigue_delta`；越界 `offset_hours` 返回 HTTP `422`；
+  - 休息日或已完成状态下 `preview_applied == False`；所有推演请求前后数据库 4 张核心表行数与审计日志数量变化严格为 `0`；
+  - 浏览器中滑块防抖响应流畅、丢弃过期并发响应，推演态清晰显示准备度对照（如 `42.0 → 68.5 (+26.5)`）与选中肌群 `fatigue_delta` 徽章，2D/3D 热力图实时同步变色，切换角色或重置数据后自动复位至 `offset_hours = 0, preview_today_plan = false`。
 
 ---
 
@@ -123,12 +164,12 @@
 ### `FR-05` 端侧姿态推理、语义化变色骨骼、动态角度扇形与多输入源切换
 
 #### `AC-05-1` 浏览器端侧推理、变色骨骼与动态角度扇形渲染 `[Manual/Sandbox]`
-- **Given**：打开浏览器开发者工具 Network 面板并进入 AI Trainer 页面，选择“预录测试视频流”并依次加载内置的深蹲与俯卧撑测试视频。
+- **Given**：打开浏览器开发者工具 Network 面板并进入 AI Trainer 页面，选择“预录测试视频流”并依次加载内置的深蹲与俯卧撑测试视频（若 `public/sandbox/` 未放置对应 MP4，则自动使用内置 30 FPS 标定演示流）。
 - **When**：播放视频执行端侧姿态估计与实时 Overlay Canvas 渲染至少 15 秒。
 - **Then**：
   - Network 面板中除静态加载 MediaPipe 模型/WASM 资源外，向后端上传视频流或逐帧图像的请求数 = `0`；
   - 达标姿态帧骨骼渲染为荧光绿，触发预设错误帧时涉事肢段实时切换为珊瑚红；
-  - 关键评测关节（深蹲膝/髋、俯卧撑肘/髋）旁持续绘制动态角度扇形弧及实时度数文本（单位 `°`），数值随肢体运动连续变化。
+  - 关键评测关节（按 `FR-05` 动作注册表配置，如深蹲膝/髋、俯卧撑肘/髋）旁持续绘制动态角度扇形弧及实时度数文本（单位 `°`），数值随肢体运动连续变化。
 
 #### `AC-05-2` 实时摄像头与预录测试视频流无缝切换及资源释放 `[Manual/Sandbox]`
 - **Given**：用户处于 AI Trainer 页面。

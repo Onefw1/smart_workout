@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import MuscleHeatmapSvg from '@/components/MuscleHeatmapSvg.vue'
 import PlanDiffCard from '@/components/PlanDiffCard.vue'
@@ -39,6 +39,11 @@ const heatmap = ref<FatigueHeatmapResponse | null>(null)
 const weeklyPlan = ref<WeeklyPlanResponse | null>(null)
 const selectedMuscleKey = ref<MuscleGroupKey>('quads')
 
+const simulationOffsetHours = ref<number>(0)
+const previewTodayPlan = ref<boolean>(false)
+const isSimulatingHeatmap = ref(false)
+const simulationError = ref<string | null>(null)
+
 const isLoadingDashboard = ref(false)
 const loadError = ref<string | null>(null)
 
@@ -52,7 +57,105 @@ const adaptError = ref<string | null>(null)
 const actionFeedback = ref<string | null>(null)
 
 let dashboardRequestSeq = 0
+let heatmapSimSeq = 0
 let adaptRequestSeq = 0
+let simDebounceTimer: ReturnType<typeof setTimeout> | null = null
+let heatmapAbortController: AbortController | null = null
+
+const TIMELINE_DEBOUNCE_MS = 120
+
+function cancelPendingHeatmapSimulation(): void {
+  if (simDebounceTimer !== null) {
+    clearTimeout(simDebounceTimer)
+    simDebounceTimer = null
+  }
+  if (heatmapAbortController) {
+    heatmapAbortController.abort()
+    heatmapAbortController = null
+  }
+}
+
+async function fetchSimulatedHeatmap(): Promise<void> {
+  if (simDebounceTimer !== null) {
+    clearTimeout(simDebounceTimer)
+    simDebounceTimer = null
+  }
+  if (heatmapAbortController) {
+    heatmapAbortController.abort()
+  }
+  const controller = new AbortController()
+  heatmapAbortController = controller
+  const seq = ++heatmapSimSeq
+  const personaKey = sandboxStore.activePersonaKey
+  const offsetHours = simulationOffsetHours.value
+  const preview = previewTodayPlan.value
+
+  isSimulatingHeatmap.value = true
+  simulationError.value = null
+
+  try {
+    const heatmapRes = await getFatigueHeatmap(personaKey, {
+      offsetHours,
+      previewTodayPlan: preview,
+      signal: controller.signal,
+    })
+
+    if (seq !== heatmapSimSeq) {
+      return
+    }
+    heatmap.value = heatmapRes
+  } catch (err) {
+    if (controller.signal.aborted || seq !== heatmapSimSeq) {
+      return
+    }
+    simulationError.value =
+      err instanceof Error ? err.message : '更新 72h 疲劳推演数据失败，请稍后重试。'
+  } finally {
+    if (seq === heatmapSimSeq) {
+      isSimulatingHeatmap.value = false
+      if (heatmapAbortController === controller) {
+        heatmapAbortController = null
+      }
+    }
+  }
+}
+
+function onSliderOffsetChange(nextHours: number): void {
+  simulationOffsetHours.value = nextHours
+  if (simDebounceTimer !== null) {
+    clearTimeout(simDebounceTimer)
+  }
+  simDebounceTimer = setTimeout(() => {
+    simDebounceTimer = null
+    void fetchSimulatedHeatmap()
+  }, TIMELINE_DEBOUNCE_MS)
+}
+
+function onSelectPresetHours(nextHours: number): void {
+  if (simulationOffsetHours.value === nextHours && simDebounceTimer === null) {
+    return
+  }
+  simulationOffsetHours.value = nextHours
+  void fetchSimulatedHeatmap()
+}
+
+function onTogglePreviewTodayPlan(enabled: boolean): void {
+  previewTodayPlan.value = enabled
+  void fetchSimulatedHeatmap()
+}
+
+function onResetSimulation(): void {
+  if (
+    simulationOffsetHours.value === 0 &&
+    !previewTodayPlan.value &&
+    simDebounceTimer === null
+  ) {
+    return
+  }
+  simulationOffsetHours.value = 0
+  previewTodayPlan.value = false
+  void fetchSimulatedHeatmap()
+}
 
 const todayPlanStatusClass = computed(() => {
   const status = overview.value?.today_plan.status
@@ -70,14 +173,27 @@ const todayPlanStatusClass = computed(() => {
 
 async function loadDashboardData(preserveMuscleSelection = false): Promise<void> {
   const seq = ++dashboardRequestSeq
+  const simSeq = ++heatmapSimSeq
+  cancelPendingHeatmapSimulation()
+  isSimulatingHeatmap.value = false
+  simulationError.value = null
+
   const personaKey = sandboxStore.activePersonaKey
+  const heatmapOptions =
+    preserveMuscleSelection && (simulationOffsetHours.value > 0 || previewTodayPlan.value)
+      ? {
+          offsetHours: simulationOffsetHours.value,
+          previewTodayPlan: previewTodayPlan.value,
+        }
+      : {}
+
   isLoadingDashboard.value = true
   loadError.value = null
 
   try {
     const [overviewRes, heatmapRes, weeklyRes] = await Promise.all([
       getDashboardOverview(personaKey),
-      getFatigueHeatmap(personaKey),
+      getFatigueHeatmap(personaKey, heatmapOptions),
       getWeeklyPlan(personaKey).catch(() => null),
     ])
 
@@ -86,7 +202,9 @@ async function loadDashboardData(preserveMuscleSelection = false): Promise<void>
     }
 
     overview.value = overviewRes
-    heatmap.value = heatmapRes
+    if (simSeq === heatmapSimSeq) {
+      heatmap.value = heatmapRes
+    }
     weeklyPlan.value = weeklyRes
 
     if (!preserveMuscleSelection) {
@@ -268,6 +386,12 @@ watch(
   [() => sandboxStore.activePersonaKey, () => sandboxStore.revisionTick],
   () => {
     adaptRequestSeq += 1
+    heatmapSimSeq += 1
+    cancelPendingHeatmapSimulation()
+    simulationOffsetHours.value = 0
+    previewTodayPlan.value = false
+    isSimulatingHeatmap.value = false
+    simulationError.value = null
     isAdapting.value = false
     activeProposal.value = null
     selectedConstraints.value = []
@@ -280,6 +404,10 @@ watch(
 
 onMounted(() => {
   void loadDashboardData(false)
+})
+
+onBeforeUnmount(() => {
+  cancelPendingHeatmapSimulation()
 })
 </script>
 
@@ -322,13 +450,27 @@ onMounted(() => {
       <!-- 1. 顶部核心指标条 -->
       <ReadinessKpiStrip :overview="overview" :weekly-plan="weeklyPlan" />
 
-      <!-- 2. 近 72 小时交互式人体肌群疲劳热力图（前后双视图） -->
+      <!-- 2. 近 72 小时交互式人体肌群疲劳热力图（前后双视图 + 72h 推演与课表预演） -->
       <MuscleHeatmapSvg
         :muscles="heatmap.muscles"
         :selected-muscle-key="selectedMuscleKey"
         :today-plan="overview.today_plan"
         :calculated-at="heatmap.calculated_at"
+        :offset-hours="simulationOffsetHours"
+        :preview-today-plan="previewTodayPlan"
+        :preview-applied="heatmap.preview_applied"
+        :baseline-readiness-score="heatmap.readiness_score"
+        :simulated-readiness-score="heatmap.simulated_readiness_score"
+        :simulated-readiness-level="heatmap.simulated_readiness_level"
+        :simulated-readiness-label="heatmap.simulated_readiness_label"
+        :readiness-delta="heatmap.readiness_delta"
+        :is-simulating="isSimulatingHeatmap"
+        :simulation-error="simulationError"
         @select="selectedMuscleKey = $event"
+        @update:offset-hours="onSliderOffsetChange"
+        @select-preset-hours="onSelectPresetHours"
+        @update:preview-today-plan="onTogglePreviewTodayPlan"
+        @reset-simulation="onResetSimulation"
       />
 
       <!-- 3. 今日训练课表 + 快捷状态胶囊与自适应 Diff 视图 -->

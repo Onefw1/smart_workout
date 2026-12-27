@@ -9,6 +9,7 @@ from app.engines.fatigue import (
     FatigueLogInput,
     build_dashboard_risk_alerts,
     evaluate_muscle_fatigue,
+    simulate_muscle_fatigue,
 )
 from app.models.muscle_fatigue_log import MuscleFatigueLog
 from app.models.user import User
@@ -112,6 +113,8 @@ class DashboardService:
         self,
         *,
         persona_key: PersonaKey | None = None,
+        offset_hours: int = 0,
+        preview_today_plan: bool = False,
         now: datetime | None = None,
     ) -> FatigueHeatmapResponse:
         ref_now = _ensure_utc(now or datetime.now(UTC))
@@ -122,18 +125,39 @@ class DashboardService:
             now=ref_now,
             window_hours=72,
         )
-        evaluation = evaluate_muscle_fatigue(
+
+        planned_exercises: list[PlanExerciseItem] | None = None
+        plan_status: PlanDayStatus | None = None
+        if preview_today_plan:
+            today_plan = self._repo.get_today_plan(user_id=user.id, today=ref_now.date())
+            if today_plan is not None:
+                today_plan_dto = workout_plan_to_day_dto(today_plan)
+                planned_exercises = today_plan_dto.exercises
+                plan_status = today_plan_dto.status
+
+        simulation = simulate_muscle_fatigue(
             orm_logs_to_fatigue_inputs(logs),
             now=ref_now,
+            offset_hours=offset_hours,
+            preview_today_plan=preview_today_plan,
+            planned_exercises=planned_exercises,
+            plan_status=plan_status,
             sessions_count_72h=sessions_72h,
         )
         return FatigueHeatmapResponse(
             persona_key=PersonaKey(user.persona_key),
-            calculated_at=evaluation.calculated_at,
+            calculated_at=simulation.calculated_at,
             window_hours=72,
-            readiness_score=evaluation.readiness_score,
-            readiness_level=evaluation.readiness_level,
-            muscles=list(evaluation.muscles),
+            readiness_score=simulation.baseline_readiness_score,
+            readiness_level=simulation.baseline_readiness_level,
+            offset_hours=simulation.offset_hours,
+            preview_today_plan=simulation.preview_today_plan,
+            preview_applied=simulation.preview_applied,
+            simulated_readiness_score=simulation.simulated_readiness_score,
+            simulated_readiness_level=simulation.simulated_readiness_level,
+            simulated_readiness_label=simulation.simulated_readiness_label,
+            readiness_delta=simulation.readiness_delta,
+            muscles=list(simulation.muscles),
         )
 
     def get_overview(

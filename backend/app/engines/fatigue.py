@@ -10,7 +10,8 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from typing import Literal
 
 from app.schemas.analytics import RiskAlert
 from app.schemas.dashboard import Load72hSummary, MuscleFatigueItem
@@ -18,6 +19,8 @@ from app.schemas.enums import (
     FatigueLevel,
     MuscleGroupKey,
     MuscleViewSide,
+    PlanDayStatus,
+    PlanExerciseCode,
     ReadinessLevel,
     RiskAlertSeverity,
     RiskAlertType,
@@ -25,12 +28,155 @@ from app.schemas.enums import (
 from app.schemas.plans import (
     AmberMuscleSnapshot,
     PhysiologicalSnapshot,
+    PlanExerciseItem,
     RedMuscleSnapshot,
 )
 
 WINDOW_HOURS = 72.0
+MAX_SIMULATION_OFFSET_HOURS = 72
 GREEN_UPPER_EXCLUSIVE = 40.0
 AMBER_UPPER_EXCLUSIVE = 70.0
+VIRTUAL_PLAN_STRAIN_FACTOR = 1.0
+
+
+@dataclass(frozen=True)
+class ExerciseFatigueWeightSpec:
+    """Deterministic muscle-load weight mapping per docs/04-core-implementation.md §2.1."""
+
+    exercise_code: PlanExerciseCode
+    base_load: float
+    load_mode: Literal["reps", "timed_10s", "stretch_min"]
+    muscle_weights: tuple[tuple[MuscleGroupKey, float], ...]
+
+
+EXERCISE_FATIGUE_WEIGHT_CATALOG: dict[PlanExerciseCode, ExerciseFatigueWeightSpec] = {
+    PlanExerciseCode.SQUAT: ExerciseFatigueWeightSpec(
+        exercise_code=PlanExerciseCode.SQUAT,
+        base_load=2.5,
+        load_mode="reps",
+        muscle_weights=(
+            (MuscleGroupKey.QUADS, 0.75),
+            (MuscleGroupKey.GLUTES, 0.55),
+            (MuscleGroupKey.HAMSTRINGS, 0.25),
+            (MuscleGroupKey.ABS, 0.20),
+            (MuscleGroupKey.LOWER_BACK, 0.20),
+        ),
+    ),
+    PlanExerciseCode.PUSHUP: ExerciseFatigueWeightSpec(
+        exercise_code=PlanExerciseCode.PUSHUP,
+        base_load=2.4,
+        load_mode="reps",
+        muscle_weights=(
+            (MuscleGroupKey.CHEST, 0.75),
+            (MuscleGroupKey.TRICEPS, 0.55),
+            (MuscleGroupKey.SHOULDERS, 0.35),
+            (MuscleGroupKey.ABS, 0.25),
+        ),
+    ),
+    PlanExerciseCode.BICEP_CURL: ExerciseFatigueWeightSpec(
+        exercise_code=PlanExerciseCode.BICEP_CURL,
+        base_load=1.8,
+        load_mode="reps",
+        muscle_weights=(
+            (MuscleGroupKey.UPPER_BACK, 0.55),
+            (MuscleGroupKey.SHOULDERS, 0.45),
+            (MuscleGroupKey.TRICEPS, 0.20),
+            (MuscleGroupKey.ABS, 0.15),
+        ),
+    ),
+    PlanExerciseCode.SHOULDER_PRESS: ExerciseFatigueWeightSpec(
+        exercise_code=PlanExerciseCode.SHOULDER_PRESS,
+        base_load=2.2,
+        load_mode="reps",
+        muscle_weights=(
+            (MuscleGroupKey.SHOULDERS, 0.75),
+            (MuscleGroupKey.TRICEPS, 0.55),
+            (MuscleGroupKey.UPPER_BACK, 0.25),
+            (MuscleGroupKey.ABS, 0.25),
+        ),
+    ),
+    PlanExerciseCode.LUNGE: ExerciseFatigueWeightSpec(
+        exercise_code=PlanExerciseCode.LUNGE,
+        base_load=2.6,
+        load_mode="reps",
+        muscle_weights=(
+            (MuscleGroupKey.QUADS, 0.70),
+            (MuscleGroupKey.GLUTES, 0.65),
+            (MuscleGroupKey.HAMSTRINGS, 0.30),
+            (MuscleGroupKey.CALVES, 0.20),
+        ),
+    ),
+    PlanExerciseCode.GLUTE_BRIDGE: ExerciseFatigueWeightSpec(
+        exercise_code=PlanExerciseCode.GLUTE_BRIDGE,
+        base_load=1.6,
+        load_mode="reps",
+        muscle_weights=(
+            (MuscleGroupKey.GLUTES, 0.65),
+            (MuscleGroupKey.HAMSTRINGS, 0.30),
+            (MuscleGroupKey.ABS, 0.15),
+        ),
+    ),
+    PlanExerciseCode.PLANK: ExerciseFatigueWeightSpec(
+        exercise_code=PlanExerciseCode.PLANK,
+        base_load=2.5,
+        load_mode="timed_10s",
+        muscle_weights=(
+            (MuscleGroupKey.ABS, 0.70),
+            (MuscleGroupKey.SHOULDERS, 0.25),
+            (MuscleGroupKey.LOWER_BACK, 0.25),
+        ),
+    ),
+    PlanExerciseCode.BAND_ROW: ExerciseFatigueWeightSpec(
+        exercise_code=PlanExerciseCode.BAND_ROW,
+        base_load=2.0,
+        load_mode="reps",
+        muscle_weights=(
+            (MuscleGroupKey.UPPER_BACK, 0.75),
+            (MuscleGroupKey.SHOULDERS, 0.30),
+            (MuscleGroupKey.TRICEPS, 0.15),
+        ),
+    ),
+    PlanExerciseCode.BIRD_DOG: ExerciseFatigueWeightSpec(
+        exercise_code=PlanExerciseCode.BIRD_DOG,
+        base_load=1.2,
+        load_mode="reps",
+        muscle_weights=(
+            (MuscleGroupKey.ABS, 0.45),
+            (MuscleGroupKey.LOWER_BACK, 0.40),
+            (MuscleGroupKey.GLUTES, 0.20),
+        ),
+    ),
+    PlanExerciseCode.WALL_PUSHUP: ExerciseFatigueWeightSpec(
+        exercise_code=PlanExerciseCode.WALL_PUSHUP,
+        base_load=1.2,
+        load_mode="reps",
+        muscle_weights=(
+            (MuscleGroupKey.CHEST, 0.50),
+            (MuscleGroupKey.TRICEPS, 0.35),
+            (MuscleGroupKey.SHOULDERS, 0.20),
+        ),
+    ),
+    PlanExerciseCode.CALF_RAISE: ExerciseFatigueWeightSpec(
+        exercise_code=PlanExerciseCode.CALF_RAISE,
+        base_load=1.5,
+        load_mode="reps",
+        muscle_weights=(
+            (MuscleGroupKey.CALVES, 0.75),
+            (MuscleGroupKey.GLUTES, 0.10),
+        ),
+    ),
+    PlanExerciseCode.DYNAMIC_STRETCH: ExerciseFatigueWeightSpec(
+        exercise_code=PlanExerciseCode.DYNAMIC_STRETCH,
+        base_load=0.5,
+        load_mode="stretch_min",
+        muscle_weights=(
+            (MuscleGroupKey.HAMSTRINGS, 0.10),
+            (MuscleGroupKey.LOWER_BACK, 0.10),
+            (MuscleGroupKey.SHOULDERS, 0.10),
+            (MuscleGroupKey.CALVES, 0.10),
+        ),
+    ),
+}
 
 
 @dataclass(frozen=True)
@@ -81,6 +227,75 @@ class FatigueEvaluationResult:
     readiness_label: str
     recommended_focus: str
     load_72h_summary: Load72hSummary
+
+
+@dataclass(frozen=True)
+class FatigueSimulationResult:
+    """Deterministic what-if fatigue timeline & today-plan preview simulation result."""
+
+    calculated_at: datetime
+    offset_hours: int
+    preview_today_plan: bool
+    preview_applied: bool
+    baseline_readiness_score: float
+    baseline_readiness_level: ReadinessLevel
+    baseline_readiness_label: str
+    simulated_readiness_score: float
+    simulated_readiness_level: ReadinessLevel
+    simulated_readiness_label: str
+    readiness_delta: float
+    muscles: tuple[MuscleFatigueItem, ...]
+
+
+def _normalize_zero(value: float) -> float:
+    return 0.0 if value == 0.0 else value
+
+
+def build_virtual_plan_fatigue_logs(
+    planned_exercises: Sequence[PlanExerciseItem],
+    now: datetime,
+) -> list[FatigueLogInput]:
+    """Project planned exercises into read-only virtual FatigueLogInput records at `now`."""
+    ref_now = _ensure_utc(now)
+    virtual_logs: list[FatigueLogInput] = []
+
+    for exercise in planned_exercises:
+        spec = EXERCISE_FATIGUE_WEIGHT_CATALOG.get(exercise.exercise_code)
+        if spec is None:
+            continue
+
+        if spec.load_mode == "stretch_min":
+            raw_volume = float(max(0, exercise.estimated_min)) * spec.base_load
+        elif spec.load_mode == "timed_10s":
+            raw_volume = (
+                float(max(0, exercise.sets))
+                * (float(max(0, exercise.duration_sec)) / 10.0)
+                * spec.base_load
+            )
+        else:
+            raw_volume = (
+                float(max(0, exercise.sets))
+                * float(max(0, exercise.reps))
+                * spec.base_load
+            )
+
+        if raw_volume <= 0.0:
+            continue
+
+        for muscle_key, weight in spec.muscle_weights:
+            delta = round(raw_volume * weight * VIRTUAL_PLAN_STRAIN_FACTOR, 4)
+            if delta > 0.0:
+                virtual_logs.append(
+                    FatigueLogInput(
+                        muscle_key=muscle_key,
+                        initial_fatigue_delta=delta,
+                        recorded_at=ref_now,
+                        stimulus_source=f"今日课表预演 · {exercise.name}",
+                        session_id=None,
+                    )
+                )
+
+    return virtual_logs
 
 
 def _ensure_utc(value: datetime) -> datetime:
@@ -293,6 +508,79 @@ def evaluate_muscle_fatigue(
         readiness_label=readiness_label,
         recommended_focus=recommended_focus,
         load_72h_summary=load_summary,
+    )
+
+
+def simulate_muscle_fatigue(
+    logs: Sequence[FatigueLogInput],
+    now: datetime,
+    *,
+    offset_hours: int = 0,
+    preview_today_plan: bool = False,
+    planned_exercises: Sequence[PlanExerciseItem] | None = None,
+    plan_status: PlanDayStatus | None = None,
+    sessions_count_72h: int | None = None,
+) -> FatigueSimulationResult:
+    """Pure deterministic 0..72h recovery timeline & virtual today-plan load simulator."""
+    if offset_hours < 0 or offset_hours > MAX_SIMULATION_OFFSET_HOURS:
+        raise ValueError(
+            f"offset_hours must be within [0, {MAX_SIMULATION_OFFSET_HOURS}], got {offset_hours}"
+        )
+
+    ref_now = _ensure_utc(now)
+    baseline = evaluate_muscle_fatigue(
+        logs,
+        now=ref_now,
+        sessions_count_72h=sessions_count_72h,
+    )
+
+    status_allows_preview = plan_status not in (PlanDayStatus.REST, PlanDayStatus.COMPLETED)
+    virtual_logs: list[FatigueLogInput] = []
+    if preview_today_plan and status_allows_preview and planned_exercises:
+        virtual_logs = build_virtual_plan_fatigue_logs(planned_exercises, now=ref_now)
+    preview_applied = len(virtual_logs) > 0
+
+    target_time = ref_now + timedelta(hours=offset_hours)
+    if offset_hours == 0 and not preview_applied:
+        simulated = baseline
+    else:
+        effective_logs: Sequence[FatigueLogInput] = (
+            [*logs, *virtual_logs] if preview_applied else logs
+        )
+        simulated = evaluate_muscle_fatigue(
+            effective_logs,
+            now=target_time,
+            sessions_count_72h=sessions_count_72h,
+        )
+
+    baseline_score_by_key = {item.muscle_key: item.fatigue_score for item in baseline.muscles}
+    simulated_muscles = tuple(
+        item.model_copy(
+            update={
+                "fatigue_delta": _normalize_zero(
+                    round(item.fatigue_score - baseline_score_by_key[item.muscle_key], 2)
+                )
+            }
+        )
+        for item in simulated.muscles
+    )
+    readiness_delta = _normalize_zero(
+        round(simulated.readiness_score - baseline.readiness_score, 1)
+    )
+
+    return FatigueSimulationResult(
+        calculated_at=simulated.calculated_at,
+        offset_hours=offset_hours,
+        preview_today_plan=preview_today_plan,
+        preview_applied=preview_applied,
+        baseline_readiness_score=baseline.readiness_score,
+        baseline_readiness_level=baseline.readiness_level,
+        baseline_readiness_label=baseline.readiness_label,
+        simulated_readiness_score=simulated.readiness_score,
+        simulated_readiness_level=simulated.readiness_level,
+        simulated_readiness_label=simulated.readiness_label,
+        readiness_delta=readiness_delta,
+        muscles=simulated_muscles,
     )
 
 

@@ -208,6 +208,7 @@ export interface MuscleFatigueItem {
   display_name: string
   view_side: MuscleViewSide
   fatigue_score: number
+  fatigue_delta: number
   level: FatigueLevel
   level_label: string
   hours_to_green: number
@@ -222,6 +223,13 @@ export interface FatigueHeatmapResponse {
   window_hours: 72
   readiness_score: number
   readiness_level: ReadinessLevel
+  offset_hours: number
+  preview_today_plan: boolean
+  preview_applied: boolean
+  simulated_readiness_score: number
+  simulated_readiness_level: ReadinessLevel
+  simulated_readiness_label: string
+  readiness_delta: number
   muscles: MuscleFatigueItem[]
 }
 

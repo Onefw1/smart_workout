@@ -6,12 +6,12 @@
 
 1. **Dashboard 智能状态总览（`/`）**
    - 综合准备度 KPI 进度环、近 72h 负荷摘要与状态分级（`状态极佳` / `适度疲劳` / `过劳预警`）。
-   - 前后双视图交互式 SVG 10 肌群 72h 指数衰减疲劳热力图（绿 `0–39` / 琥珀 `40–69` / 深红 `70–100`），悬停与点击实时联动恢复时长、近期刺激来源与训练建议。
+   - 前后双视图交互式 SVG 与 **3D 程序化人体（`three` 懒加载独立 chunk）** 双视图 10 肌群 72h 指数衰减疲劳热力图（绿 `0–39` / 琥珀 `40–69` / 深红 `70–100`），支持 `2D / 3D` 一键切换、360° 水平旋转、点击肌群自动转向对应面及 WebGL 不可用自动回退 2D，悬停与点击实时联动恢复时长、近期刺激来源与训练建议。
    - 快捷状态胶囊（`仅有 15 分钟` / `膝盖微痛` / `昨晚没睡好`）触发混合 AI 课表重排，支持结构化 Diff 对比卡片、推理依据标签、安全护栏拦截及一键采纳/放弃；OpenAI 兼容接口硬超时 `≤ 3.0s`，异常或无 Key 时自动在 `≤ 150 ms` 内无缝降级为确定性规则引擎。
 2. **AI Trainer 实时视觉纠偏工作台（`/trainer`）**
    - 本地托管 `@mediapipe/tasks-vision`（Pose Landmarker）WASM 与模型，全程零视频上传。
-   - 支持**实时摄像头**、**内置沙盒预录测试视频流**与**本地视频文件**一键切换，自动释放媒体轨道。
-   - 纯 TypeScript 生物力学状态机覆盖 `squat`（深蹲）与 `pushup`（俯卧撑）共 6 条可量化实时错误规则，叠加荧光绿/珊瑚红语义变色骨骼、动态关节角度扇形、4 秒防抖 Web Speech 语音纠偏与离屏 Canvas 异常抓拍（`≤ 5` 张/组，单张 `≤ 150 KB`）。
+   - 支持**实时摄像头**、**内置沙盒预录测试视频流**（缺失 MP4 时自动无缝降级为内置 30 FPS 6 动作程序化标定演示流）与**本地视频文件**一键切换，自动释放媒体轨道。
+   - 纯 TypeScript 策略模式动作注册表（`exerciseRegistry.ts`）与生物力学状态机完整覆盖 6 类核心计次动作（`squat` 深蹲、`pushup` 俯卧撑、`bicep_curl` 哑铃弯举、`shoulder_press` 过头推举、`lunge` 弓箭步蹲、`glute_bridge` 仰卧臀桥）共 **14 条**可量化实时错误规则，叠加荧光绿/珊瑚红语义变色骨骼、动态关节角度扇形、4 秒防抖 Web Speech 语音纠偏、离屏 Canvas 异常抓拍（`≤ 5` 张/组，单张 `≤ 150 KB`）及支持键盘直接输入与边界校验的通用数字步进组件 `NumericStepperInput`。
 3. **Session Review 练后诊断复盘（`/review`）**
    - 单组综合评分、有效次数、错误频次统计与结构化短板诊断摘要。
    - **ECharts 5 逐次动作双指标时间轴**：左轴质量分（`0–100`）+ 右轴发力耗时（秒）+ 前 3 次基准线 + **自动标红力竭拐点（`Rep #k`）**。
@@ -27,7 +27,7 @@
 
 | 端侧 | 锁定选型 | 核心工程规范 |
 | :--- | :--- | :--- |
-| 前端 | Vue 3 (`<script setup>`) + TypeScript (strict) + Vite + Tailwind CSS + ECharts 5 + `@mediapipe/tasks-vision` | `src/vision/` 纯算法模块零 DOM/BOM 依赖，纯 Node 环境 Vitest 离线可测 |
+| 前端 | Vue 3 (`<script setup>`) + TypeScript (strict) + Vite + Tailwind CSS + ECharts 5 + `three`（仅 3D 热力图懒加载）+ `@mediapipe/tasks-vision` | `src/vision/` 纯算法模块与 `components/heatmap3d/` 布局映射模块零 DOM/BOM/Three 依赖，纯 Node 环境 Vitest 离线可测 |
 | 后端 | Python 3.11+ + FastAPI + Pydantic v2 + SQLAlchemy 2.0 + Alembic + SQLite（PostgreSQL 兼容） | 严格单向 DAG（`api -> services -> engines & repositories -> models`），`engines/` 零框架/零 DB/零网络，零服务端 GPU 依赖 |
 | AI 编排 | OpenAI 兼容接口（DeepSeek / Qwen 等）+ 确定性规则引擎兜底 | 硬超时 `≤ 3.0s`，未配置 `LLM_API_KEY` 自动进入 `rule_only` 零中断演示模式 |
 

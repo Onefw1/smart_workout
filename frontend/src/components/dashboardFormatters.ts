@@ -438,3 +438,91 @@ export function formatConstraintLabel(key: StateConstraintKey): string {
   const found = STATE_CAPSULE_DEFINITIONS.find((item) => item.key === key)
   return found ? found.label : key
 }
+
+export const SIMULATION_TIMELINE_PRESETS = [0, 12, 24, 48, 72] as const
+export type SimulationTimelinePreset = (typeof SIMULATION_TIMELINE_PRESETS)[number]
+
+export interface PlanPreviewAvailability {
+  enabled: boolean
+  disabledReason: string | null
+}
+
+export function getPlanPreviewAvailability(
+  todayPlan: WorkoutPlanDay | null,
+): PlanPreviewAvailability {
+  if (!todayPlan) {
+    return { enabled: false, disabledReason: '暂无今日课表数据，无法预演负荷' }
+  }
+  if (todayPlan.status === 'rest') {
+    return { enabled: false, disabledReason: '今日为休息日，无可预演的训练负荷' }
+  }
+  if (todayPlan.status === 'completed') {
+    return { enabled: false, disabledReason: '今日课表已完成，负荷已计入 72h 实测数据' }
+  }
+  if (todayPlan.exercises.length === 0) {
+    return { enabled: false, disabledReason: '今日课表暂无有效训练动作' }
+  }
+  return { enabled: true, disabledReason: null }
+}
+
+export function formatSimulationOffsetLabel(offsetHours: number): string {
+  const clamped = Math.max(0, Math.min(72, Math.round(offsetHours)))
+  return clamped === 0 ? '此刻' : `+${clamped}h`
+}
+
+export function formatSimulationStateText(
+  offsetHours: number,
+  previewTodayPlan: boolean,
+  previewApplied: boolean,
+): string {
+  const clamped = Math.max(0, Math.min(72, Math.round(offsetHours)))
+  if (clamped === 0 && !previewTodayPlan) {
+    return '实时状态（此刻）'
+  }
+  if (previewTodayPlan && previewApplied) {
+    return clamped > 0
+      ? `推演态 · 预演今日课表 +${clamped}h 后`
+      : '推演态 · 预演今日课表后此刻'
+  }
+  if (clamped > 0) {
+    return `推演态 · +${clamped}h 后恢复预测`
+  }
+  return '推演态 · 今日课表无需叠加负荷'
+}
+
+export function formatSignedDecimal(value: number, decimals = 1): string {
+  const factor = 10 ** decimals
+  const rounded = Math.round(value * factor) / factor
+  const normalized = Object.is(rounded, -0) ? 0 : rounded
+  const fixed = Math.abs(normalized).toFixed(decimals)
+  if (normalized > 0) {
+    return `+${fixed}`
+  }
+  if (normalized < 0) {
+    return `-${fixed}`
+  }
+  return (0).toFixed(decimals)
+}
+
+export function formatReadinessComparison(
+  baselineScore: number,
+  simulatedScore: number,
+  delta: number,
+): string {
+  return `${baselineScore.toFixed(1)} → ${simulatedScore.toFixed(1)} (${formatSignedDecimal(delta, 1)})`
+}
+
+export function formatFatigueDeltaBadge(delta: number): string {
+  return formatSignedDecimal(delta, 1)
+}
+
+export function getSimulationDeltaBadgeClass(delta: number, positiveIsGood: boolean): string {
+  const rounded = Math.round(delta * 10) / 10
+  if (rounded === 0) {
+    return 'border-white/[0.1] bg-white/[0.04] text-linear-muted'
+  }
+  const isPositiveOutcome = positiveIsGood ? rounded > 0 : rounded < 0
+  return isPositiveOutcome
+    ? 'border-athletic-emerald/35 bg-athletic-emerald/[0.1] text-emerald-200'
+    : 'border-athletic-crimson/35 bg-athletic-crimson/[0.1] text-rose-200'
+}

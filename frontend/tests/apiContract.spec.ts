@@ -27,8 +27,27 @@ import {
 } from '@/services/types'
 
 interface OpenApiSpec {
+  paths: Record<
+    string,
+    {
+      get?: {
+        parameters?: Array<{
+          name?: string
+          in?: string
+          schema?: { type?: string; minimum?: number; maximum?: number; default?: unknown }
+        }>
+      }
+    }
+  >
   components: {
-    schemas: Record<string, { enum?: string[] }>
+    schemas: Record<
+      string,
+      {
+        enum?: string[]
+        required?: string[]
+        properties?: Record<string, unknown>
+      }
+    >
   }
 }
 
@@ -64,6 +83,45 @@ describe('API contract alignment (api-schema.yaml)', () => {
     for (const [schemaName, tsValues] of mapping) {
       expect(schemas[schemaName]?.enum, `Missing enum in schema: ${schemaName}`).toBeDefined()
       expect([...tsValues]).toEqual(schemas[schemaName]?.enum)
+    }
+  })
+
+  it('defines fatigue-heatmap timeline simulation query params and response fields in OpenAPI', () => {
+    const schemaPath = resolve(__dirname, '../../docs/contracts/api-schema.yaml')
+    const spec = yaml.load(readFileSync(schemaPath, 'utf-8')) as OpenApiSpec
+
+    const heatmapParams = spec.paths['/api/v1/dashboard/fatigue-heatmap']?.get?.parameters ?? []
+    const offsetParam = heatmapParams.find((p) => p.name === 'offset_hours')
+    const previewParam = heatmapParams.find((p) => p.name === 'preview_today_plan')
+
+    expect(offsetParam).toBeDefined()
+    expect(offsetParam?.in).toBe('query')
+    expect(offsetParam?.schema?.type).toBe('integer')
+    expect(offsetParam?.schema?.minimum).toBe(0)
+    expect(offsetParam?.schema?.maximum).toBe(72)
+    expect(offsetParam?.schema?.default).toBe(0)
+
+    expect(previewParam).toBeDefined()
+    expect(previewParam?.in).toBe('query')
+    expect(previewParam?.schema?.type).toBe('boolean')
+    expect(previewParam?.schema?.default).toBe(false)
+
+    const muscleSchema = spec.components.schemas.MuscleFatigueItem
+    expect(muscleSchema?.required).toContain('fatigue_delta')
+    expect(muscleSchema?.properties).toHaveProperty('fatigue_delta')
+
+    const heatmapSchema = spec.components.schemas.FatigueHeatmapResponse
+    for (const field of [
+      'offset_hours',
+      'preview_today_plan',
+      'preview_applied',
+      'simulated_readiness_score',
+      'simulated_readiness_level',
+      'simulated_readiness_label',
+      'readiness_delta',
+    ]) {
+      expect(heatmapSchema?.required, `Missing required field: ${field}`).toContain(field)
+      expect(heatmapSchema?.properties, `Missing property: ${field}`).toHaveProperty(field)
     }
   })
 

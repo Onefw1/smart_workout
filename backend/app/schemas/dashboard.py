@@ -32,6 +32,7 @@ class MuscleFatigueItem(BaseModel):
     display_name: str
     view_side: MuscleViewSide
     fatigue_score: float = Field(ge=0.0, le=100.0)
+    fatigue_delta: float = Field(default=0.0, ge=-100.0, le=100.0)
     level: FatigueLevel
     level_label: str
     hours_to_green: float = Field(ge=0.0, le=72.0)
@@ -48,6 +49,13 @@ class FatigueHeatmapResponse(BaseModel):
     window_hours: Literal[72] = 72
     readiness_score: float = Field(ge=0.0, le=100.0)
     readiness_level: ReadinessLevel
+    offset_hours: int = Field(default=0, ge=0, le=72)
+    preview_today_plan: bool = False
+    preview_applied: bool = False
+    simulated_readiness_score: float = Field(ge=0.0, le=100.0)
+    simulated_readiness_level: ReadinessLevel
+    simulated_readiness_label: str
+    readiness_delta: float = Field(default=0.0, ge=-100.0, le=100.0)
     muscles: list[MuscleFatigueItem] = Field(min_length=10, max_length=10)
 
 

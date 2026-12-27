@@ -12,6 +12,7 @@
 | :--- | :--- | :--- |
 | 前端框架与构建 | Vue 3 (`<script setup>`) + TypeScript (strict) + Vite | 禁止混用 Options API 或 JS 业务文件 |
 | 样式与可视化 | Tailwind CSS + ECharts 5 | 统一暗黑运动科技风格，禁止引入第二套图表库或重型 UI 组件库 |
+| 3D 可视化 | `three`（仅 Dashboard 热力图 3D 视图） | 必须动态 `import` 懒加载、独立 chunk；禁止外部模型素材；禁止引入其他 3D/动画库 |
 | 端侧视觉推理 | `@mediapipe/tasks-vision` (Pose Landmarker) | 100% 浏览器端推理，零服务端 GPU 依赖 |
 | 后端框架与校验 | Python 3.11+ + FastAPI + Pydantic v2 | 全量类型注解，禁止使用 Pydantic v1 兼容语法 |
 | 持久层与迁移 | SQLAlchemy 2.0 + Alembic + SQLite（默认） | ORM/DDL 必须保持 PostgreSQL 兼容，禁止 SQLite 专有语法破坏迁移 |
@@ -67,7 +68,7 @@
 
 1. **纯 TypeScript 算法模块**：`frontend/src/vision/` 中的以下核心模块必须为**纯 TypeScript（Pure TS）**函数/状态机：
    - 关键点几何与关节角度计算（膝角、髋角、躯干倾角、肘角、身体直线角、膝踝距比等）
-   - 深蹲（`squat`）与俯卧撑（`pushup`）动作相位状态机与计数防抖逻辑
+   - 6 类计次动作（`squat`、`pushup`、`bicep_curl`、`shoulder_press`、`lunge`、`glute_bridge`）的策略模式动作注册表（`exerciseRegistry.ts`）、相位状态机与计数防抖逻辑
    - 动作错误检测规则、单次评分算法与力竭拐点判定辅助逻辑
    - 语音播报冷却判定控制器（纯时间戳状态判定）
 2. **绝对禁止依赖清单**：上述纯算法模块中**严禁**导入或引用以下任何对象与库：
@@ -131,7 +132,7 @@ api (路由层)
 - **禁止外设与第三方健康 SDK 对接**：蓝牙心率带、智能手表/手环 BLE 协议、Apple Health / Google Fit。
 - **禁止复杂鉴权与多租户 RBAC**：注册/找回密码、邮件/短信验证码、OAuth2 登录、多角色后台权限矩阵（系统仅支持免登录本地演示与预设沙盒角色一键切换）。
 - **禁止云端视觉推理与重型基建**：服务端视频转码、服务端 GPU 模型推理、Redis/Kafka/Celery 分布式队列、GraphQL、微服务拆分。
-- **禁止擅自扩充视觉动作库**：实时姿态状态机仅严格实现深蹲（`squat`）与俯卧撑（`pushup`）两个核心动作，不得未经批准新增其他动作状态机。
+- **禁止擅自扩充视觉动作库**：实时姿态状态机仅严格实现 `docs/01-requirements.md` §2 冻结的 6 个计次动作——深蹲（`squat`）、俯卧撑（`pushup`）、哑铃弯举（`bicep_curl`）、过头推举（`shoulder_press`）、弓箭步蹲（`lunge`）、仰卧臀桥（`glute_bridge`），不得未经批准新增其他动作状态机或错误码。
 
 ---
 

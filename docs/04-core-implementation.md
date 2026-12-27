@@ -316,6 +316,28 @@ $$\text{Readiness} = \operatorname{round}\!\left(\operatorname{clamp}\!\left(100
   - `moderate`（适度疲劳）：$50.0 \le \text{Readiness} < 75.0$
   - `overtrained`（过劳预警）：$\text{Readiness} < 50.0$
 
+### 2.4 72 小时疲劳恢复时间轴推演与今日课表虚拟预演（What-If Fatigue Simulator）
+
+为支持用户在 Dashboard 交互式预估未来 `0 ~ 72` 小时的肌群恢复趋势以及“完成今日课表后”的瞬时与后续疲劳负荷，`backend/app/engines/fatigue.py` 提供纯确定性推演函数 `simulate_muscle_fatigue(...)`（纯只读，严禁写入数据库或审计日志）：
+
+1. **基线评估**：在显式参考时刻 $t_{\text{now}}$（即 `offset_hours = 0, preview_today_plan = False`）执行 `evaluate_muscle_fatigue(logs, now=t_now)`，得到各肌群基线疲劳 $F_{\text{base}}(m)$ 与基线综合准备度 $R_{\text{base}}$。
+2. **今日课表虚拟负荷折算（`build_virtual_plan_fatigue_logs`）**：
+   - 仅当 `preview_today_plan = True`、当日课表状态 $\notin \{\text{rest}, \text{completed}\}$ 且包含至少 1 项有效训练动作时生效，并置 `preview_applied = True`（否则置 `preview_applied = False`，不叠加虚拟负荷）。
+   - 对今日课表中的每个动作 $e$，取 §2.1 动作负荷权重表中的 `base_load` 与各肌群权重 $w_m$，固定代偿系数 $\text{strain\_factor} = 1.0$：
+     - **计次动作**（`squat`, `pushup`, `bicep_curl`, `shoulder_press`, `lunge`, `glute_bridge`, `band_row`, `bird_dog`, `wall_pushup`, `calf_raise`）：
+       $$\text{raw\_volume}(e) = \text{sets} \times \text{reps} \times \text{base\_load}$$
+     - **计时动作**（`plank`）：
+       $$\text{raw\_volume}(e) = \text{sets} \times \left(\frac{\text{duration\_sec}}{10.0}\right) \times \text{base\_load}$$
+     - **拉伸类动作**（`dynamic_stretch`）：
+       $$\text{raw\_volume}(e) = \text{estimated\_min} \times \text{base\_load}$$
+   - 为每个涉及肌群生成 `recorded_at = t_now`、`session_id = None` 的虚拟只读 `FatigueLogInput`：
+     $$\Delta F_{0,m}(e) = \operatorname{round}\!\left(\text{raw\_volume}(e) \times w_m \times 1.0,\; 4\right)$$
+3. **目标时刻推演与差值计算**：
+   - 令推演偏移小时数 $h \in \{0, 1, \dots, 72\}$，推演目标时刻 $t_{\text{target}} = t_{\text{now}} + h\text{ hours}$。
+   - 在 $t_{\text{target}}$ 上对合并后的负荷序列（原始 72h 日志 + 可选虚拟课表日志）执行标准 72h 指数衰减评估，得到推演疲劳 $F_{\text{sim}}(m)$、三色分级、$h_{\text{to\_green}}$ 及推演综合准备度 $R_{\text{sim}}$（对应 `simulated_readiness_score` / `simulated_readiness_level` / `simulated_readiness_label`）。
+   - 计算相对此刻基线的确定性差值（消除 `-0.0`）：
+     $$\Delta F_{\text{sim}}(m) = \operatorname{round}\!\left(F_{\text{sim}}(m) - F_{\text{base}}(m),\; 2\right), \qquad \Delta R = \operatorname{round}\!\left(R_{\text{sim}} - R_{\text{base}},\; 1\right)$$
+
 ---
 
 ## 3. 混合自适应课表编排与确定性降级（`services/plan_orchestrator.py` + `engines/plan_rules.py`）
@@ -501,8 +523,8 @@ def deterministic_fallback_adapt(base_plan, safety_ctx, constraints, fallback_re
 ### 4.1 离屏 Canvas 异常最差帧抓拍规范（`frontend/src/vision/snapshotCapture.ts`）
 
 1. **单次动作最差帧捕获时机**：
-   - **过程型实时错误**（`SQUAT_EXCESSIVE_LEAN`、`SQUAT_KNEE_VALGUS`、`PUSHUP_HIP_SAG_OR_PIKE`）：在单次动作进行期间，首次触发错误帧立即抓拍至当前 rep 暂存槽 `pendingRepSnapshot`；若同一 rep 后续帧出现更严重的偏离极值（更大躯干前倾角、更小膝踝比或更小身体直线角），覆盖更新该 rep 暂存槽，确保归档的是该次动作的**最差代偿帧**。
-   - **波谷结算型错误**（`SQUAT_INSUFFICIENT_DEPTH`、`PUSHUP_INSUFFICIENT_DEPTH`、`PUSHUP_FAST_ECCENTRIC`）：在 `BOTTOM` 阶段每当主关节角刷新最小值（`minKnee` / `minElbow`）时，刷新一个轻量级 `lastBottomFrameCanvas` 缓存；在 `BOTTOM -> ASCENDING` 检出深度不足或离心过快且当前 rep 尚无实时错误抓拍时，将 `lastBottomFrameCanvas` 提升为本 rep 异常抓拍图。
+   - **过程型实时错误**（`SQUAT_EXCESSIVE_LEAN`、`SQUAT_KNEE_VALGUS`、`PUSHUP_HIP_SAG_OR_PIKE`、`BICEP_CURL_ELBOW_SWING`、`SHOULDER_PRESS_TRUNK_LEAN`、`LUNGE_EXCESSIVE_LEAN`）：在单次动作进行期间，首次触发错误帧立即抓拍至当前 rep 暂存槽 `pendingRepSnapshot`；若同一 rep 后续帧出现更严重的偏离极值（更大躯干倾角/上臂偏移角、更小膝踝比或更小身体直线角），覆盖更新该 rep 暂存槽，确保归档的是该次动作的**最差代偿帧**。
+   - **极值/结算型错误**（`SQUAT_INSUFFICIENT_DEPTH`、`PUSHUP_INSUFFICIENT_DEPTH`、`PUSHUP_FAST_ECCENTRIC`、`BICEP_CURL_INSUFFICIENT_RANGE`、`SHOULDER_PRESS_INCOMPLETE_LOCKOUT`、`LUNGE_INSUFFICIENT_DEPTH`、`GLUTE_BRIDGE_INCOMPLETE_EXTENSION`、`GLUTE_BRIDGE_INCOMPLETE_RESET`）：在 `BOTTOM` 或 `PEAK` 阶段每当主关节角刷新极值时，刷新一个轻量级 `lastBottomFrameCanvas` 缓存；在极值退出结算检出幅度/深度/锁定不足、离心过快或下放未复位且当前 rep 尚无实时错误抓拍时，将 `lastBottomFrameCanvas` 提升为本 rep 异常抓拍图。
    - **归档配额控制**：每次进入 `REP_COMPLETE` 且 `error_codes.length > 0` 时，若已保留抓拍总数 `< 5`（`MAX_SNAPSHOTS_PER_SESSION = 5`），将本 rep 最差帧编码保存至 `snapshot_data_url` 并与 `rep_index` 绑定；超出 5 张后不再编码存图（`snapshot_data_url = null`，但仍完整上报该 rep 的 `error_codes` 与 `angle_deviations`，满足 `FR-08`、`AC-10-2`）。
 2. **图像合成、分辨率与压缩上限**：
    - 离屏 Canvas 目标尺寸：宽上限 `640 px`，按原视频宽高比等比缩放（通常为 `640 × 360` 或 `640 × 480`）。

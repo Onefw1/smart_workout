@@ -5,14 +5,25 @@ import pytest
 from app.engines.fatigue import (
     MUSCLE_METADATA_BY_KEY,
     FatigueLogInput,
+    build_virtual_plan_fatigue_logs,
     clamp_fatigue_score,
     classify_fatigue_level,
     classify_readiness_level,
     compute_decayed_contribution,
     compute_readiness_score,
     evaluate_muscle_fatigue,
+    simulate_muscle_fatigue,
 )
-from app.schemas.enums import FatigueLevel, MuscleGroupKey, MuscleViewSide, ReadinessLevel
+from app.schemas.enums import (
+    FatigueLevel,
+    KneeLoadLevel,
+    MuscleGroupKey,
+    MuscleViewSide,
+    PlanDayStatus,
+    PlanExerciseCode,
+    ReadinessLevel,
+)
+from app.schemas.plans import PlanExerciseItem
 
 
 def test_72h_exponential_decay_and_color_boundaries() -> None:
@@ -154,3 +165,204 @@ def test_readiness_score_and_10_muscle_view_partition() -> None:
     assert classify_readiness_level(75.0)[0] == ReadinessLevel.OPTIMAL
     assert classify_readiness_level(50.0)[0] == ReadinessLevel.MODERATE
     assert classify_readiness_level(49.9)[0] == ReadinessLevel.OVERTRAINED
+
+
+def test_timeline_simulation_monotonic_decay_and_plan_preview() -> None:
+    """AC-02-5: Verify 0/24/48/72h decay, virtual plan projection & 48h combined determinism."""
+    ref_now = datetime(2026, 12, 26, 12, 0, 0, tzinfo=UTC)
+    history_logs = [
+        FatigueLogInput(
+            muscle_key=MuscleGroupKey.QUADS,
+            initial_fatigue_delta=85.0,
+            recorded_at=ref_now - timedelta(hours=6),
+            stimulus_source="高负荷深蹲",
+            session_id=10,
+        ),
+        FatigueLogInput(
+            muscle_key=MuscleGroupKey.GLUTES,
+            initial_fatigue_delta=78.0,
+            recorded_at=ref_now - timedelta(hours=6),
+            stimulus_source="高负荷深蹲",
+            session_id=10,
+        ),
+        FatigueLogInput(
+            muscle_key=MuscleGroupKey.CHEST,
+            initial_fatigue_delta=35.0,
+            recorded_at=ref_now - timedelta(hours=12),
+            stimulus_source="标准俯卧撑",
+            session_id=11,
+        ),
+    ]
+
+    # 1. Pure timeline recovery across offset_hours = 0, 24, 48, 72
+    offsets = (0, 24, 48, 72)
+    results = [
+        simulate_muscle_fatigue(history_logs, now=ref_now, offset_hours=h)
+        for h in offsets
+    ]
+
+    assert results[0].offset_hours == 0
+    assert results[0].preview_today_plan is False
+    assert results[0].preview_applied is False
+    assert results[0].readiness_delta == 0.0
+    assert results[0].simulated_readiness_score == results[0].baseline_readiness_score
+    assert all(m.fatigue_delta == 0.0 for m in results[0].muscles)
+
+    quads_series = [
+        next(m.fatigue_score for m in r.muscles if m.muscle_key == MuscleGroupKey.QUADS)
+        for r in results
+    ]
+    readiness_series = [r.simulated_readiness_score for r in results]
+
+    for earlier, later in zip(quads_series[:-1], quads_series[1:], strict=True):
+        assert earlier > later
+    for earlier_r, later_r in zip(readiness_series[:-1], readiness_series[1:], strict=True):
+        assert later_r > earlier_r
+
+    # Verify delta signs & rounding precision at +48h
+    res_48 = results[2]
+    quads_48 = next(m for m in res_48.muscles if m.muscle_key == MuscleGroupKey.QUADS)
+    assert quads_48.fatigue_delta < 0.0
+    assert res_48.readiness_delta > 0.0
+    assert res_48.readiness_delta == round(
+        res_48.simulated_readiness_score - res_48.baseline_readiness_score, 1
+    )
+
+    # 2. Virtual projection math for rep-based, timed, and stretch exercises
+    planned_exercises = [
+        PlanExerciseItem(
+            exercise_code=PlanExerciseCode.PUSHUP,
+            name="标准俯卧撑",
+            sets=3,
+            reps=10,
+            duration_sec=0,
+            estimated_min=8,
+            volume_score=72.0,
+            knee_load=KneeLoadLevel.LOW,
+            vision_supported=True,
+            primary_muscles=[MuscleGroupKey.CHEST, MuscleGroupKey.TRICEPS],
+            secondary_muscles=[MuscleGroupKey.SHOULDERS, MuscleGroupKey.ABS],
+        ),
+        PlanExerciseItem(
+            exercise_code=PlanExerciseCode.PLANK,
+            name="平板支撑",
+            sets=3,
+            reps=0,
+            duration_sec=40,
+            estimated_min=6,
+            volume_score=30.0,
+            knee_load=KneeLoadLevel.LOW,
+            vision_supported=False,
+            primary_muscles=[MuscleGroupKey.ABS],
+            secondary_muscles=[MuscleGroupKey.SHOULDERS, MuscleGroupKey.LOWER_BACK],
+        ),
+        PlanExerciseItem(
+            exercise_code=PlanExerciseCode.DYNAMIC_STRETCH,
+            name="全身动态拉伸恢复",
+            sets=2,
+            reps=0,
+            duration_sec=180,
+            estimated_min=8,
+            volume_score=12.0,
+            knee_load=KneeLoadLevel.LOW,
+            vision_supported=False,
+            primary_muscles=[MuscleGroupKey.HAMSTRINGS, MuscleGroupKey.LOWER_BACK],
+            secondary_muscles=[MuscleGroupKey.SHOULDERS, MuscleGroupKey.CALVES],
+        ),
+    ]
+
+    virtual_logs = build_virtual_plan_fatigue_logs(planned_exercises, now=ref_now)
+    # Pushup: 3 * 10 * 2.4 = 72.0 -> chest weight 0.75 => 54.0
+    pushup_chest = next(
+        log
+        for log in virtual_logs
+        if log.muscle_key == MuscleGroupKey.CHEST and "标准俯卧撑" in log.stimulus_source
+    )
+    assert pushup_chest.initial_fatigue_delta == pytest.approx(54.0, abs=1e-4)
+    assert pushup_chest.session_id is None
+    assert pushup_chest.recorded_at == ref_now
+
+    # Plank: 3 * (40 / 10.0) * 2.5 = 30.0 -> abs weight 0.70 => 21.0
+    plank_abs = next(
+        log
+        for log in virtual_logs
+        if log.muscle_key == MuscleGroupKey.ABS and "平板支撑" in log.stimulus_source
+    )
+    assert plank_abs.initial_fatigue_delta == pytest.approx(21.0, abs=1e-4)
+
+    # Dynamic stretch: estimated_min(8) * 0.5 = 4.0 -> hamstrings weight 0.10 => 0.4
+    stretch_hamstrings = next(
+        log
+        for log in virtual_logs
+        if log.muscle_key == MuscleGroupKey.HAMSTRINGS and "拉伸" in log.stimulus_source
+    )
+    assert stretch_hamstrings.initial_fatigue_delta == pytest.approx(0.4, abs=1e-4)
+
+    # 3. preview_today_plan=True at offset_hours=0 increases target muscles
+    preview_0 = simulate_muscle_fatigue(
+        history_logs,
+        now=ref_now,
+        offset_hours=0,
+        preview_today_plan=True,
+        planned_exercises=planned_exercises,
+        plan_status=PlanDayStatus.SCHEDULED_TODAY,
+    )
+    assert preview_0.preview_today_plan is True
+    assert preview_0.preview_applied is True
+    chest_0 = next(m for m in preview_0.muscles if m.muscle_key == MuscleGroupKey.CHEST)
+    triceps_0 = next(m for m in preview_0.muscles if m.muscle_key == MuscleGroupKey.TRICEPS)
+    abs_0 = next(m for m in preview_0.muscles if m.muscle_key == MuscleGroupKey.ABS)
+    assert chest_0.fatigue_delta > 0.0
+    assert triceps_0.fatigue_delta > 0.0
+    assert abs_0.fatigue_delta > 0.0
+    assert preview_0.readiness_delta < 0.0
+
+    # 4. Combined "preview_today_plan=True + 48h decay" determinism & exact decay
+    combo_a = simulate_muscle_fatigue(
+        history_logs,
+        now=ref_now,
+        offset_hours=48,
+        preview_today_plan=True,
+        planned_exercises=planned_exercises,
+        plan_status=PlanDayStatus.SCHEDULED_TODAY,
+    )
+    combo_b = simulate_muscle_fatigue(
+        history_logs,
+        now=ref_now,
+        offset_hours=48,
+        preview_today_plan=True,
+        planned_exercises=planned_exercises,
+        plan_status=PlanDayStatus.SCHEDULED_TODAY,
+    )
+    assert combo_a == combo_b
+    assert combo_a.preview_applied is True
+    assert combo_a.calculated_at == ref_now + timedelta(hours=48)
+
+    chest_combo = next(m for m in combo_a.muscles if m.muscle_key == MuscleGroupKey.CHEST)
+    assert chest_combo.fatigue_score < chest_0.fatigue_score
+    # Expected chest at +48h: historical 35*2^(-(12+48)/36) + virtual 54*2^(-48/36)
+    expected_chest_48 = round(
+        35.0 * (2.0 ** (-60.0 / 36.0)) + 54.0 * (2.0 ** (-48.0 / 36.0)), 2
+    )
+    assert chest_combo.fatigue_score == pytest.approx(expected_chest_48, abs=0.01)
+
+    # 5. Rest / completed plans must NOT apply virtual preview
+    for blocked_status in (PlanDayStatus.REST, PlanDayStatus.COMPLETED):
+        blocked = simulate_muscle_fatigue(
+            history_logs,
+            now=ref_now,
+            offset_hours=0,
+            preview_today_plan=True,
+            planned_exercises=planned_exercises,
+            plan_status=blocked_status,
+        )
+        assert blocked.preview_today_plan is True
+        assert blocked.preview_applied is False
+        assert blocked.readiness_delta == 0.0
+        assert all(m.fatigue_delta == 0.0 for m in blocked.muscles)
+
+    # 6. Out-of-range offset_hours rejected
+    with pytest.raises(ValueError, match="offset_hours"):
+        simulate_muscle_fatigue(history_logs, now=ref_now, offset_hours=-1)
+    with pytest.raises(ValueError, match="offset_hours"):
+        simulate_muscle_fatigue(history_logs, now=ref_now, offset_hours=73)

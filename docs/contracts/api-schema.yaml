@@ -123,12 +123,31 @@ paths:
     get:
       tags: [Dashboard]
       operationId: getFatigueHeatmap
-      summary: 获取近 72 小时标准 10 肌群疲劳热力图数据
+      summary: 获取近 72 小时标准 10 肌群疲劳热力图数据（支持时间轴推演与今日课表只读预演）
+      description: |
+        纯只读接口：默认返回此刻（`offset_hours=0, preview_today_plan=false`）的 10 肌群 72h 指数衰减疲劳分布。
+        支持通过 `offset_hours`（`0..72`）向前推演未来恢复状态，以及通过 `preview_today_plan=true` 以虚拟只读方式叠加当日有效课表负荷，绝不写入数据库或审计日志。
       parameters:
         - $ref: '#/components/parameters/PersonaKeyQuery'
+        - name: offset_hours
+          in: query
+          required: false
+          description: 向前推演的小时偏移量（0 ~ 72，默认 0 表示此刻）
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 72
+            default: 0
+        - name: preview_today_plan
+          in: query
+          required: false
+          description: 是否以虚拟只读方式叠加今日有效课表负荷（当日为休息日或已完成时自动不生效且 preview_applied=false）
+          schema:
+            type: boolean
+            default: false
       responses:
         '200':
-          description: 返回 10 个标准肌群的残余疲劳值、绿/琥珀/红分级与预计恢复小时数
+          description: 返回 10 个标准肌群的残余疲劳值、变化量、绿/琥珀/红分级、预计恢复小时数及推演准备度对照
           content:
             application/json:
               schema:
@@ -783,6 +802,7 @@ components:
         - display_name
         - view_side
         - fatigue_score
+        - fatigue_delta
         - level
         - level_label
         - hours_to_green
@@ -801,6 +821,12 @@ components:
           minimum: 0
           maximum: 100
           description: "近 72 小时指数衰减残余疲劳值（钳位至 [0, 100]，精度 0.01）"
+        fatigue_delta:
+          type: number
+          minimum: -100
+          maximum: 100
+          default: 0.0
+          description: "相对此刻基线（offset_hours=0, preview_today_plan=false）的疲劳变化量（精度 0.01）"
         level:
           $ref: '#/components/schemas/FatigueLevel'
         level_label:
@@ -829,6 +855,13 @@ components:
         - window_hours
         - readiness_score
         - readiness_level
+        - offset_hours
+        - preview_today_plan
+        - preview_applied
+        - simulated_readiness_score
+        - simulated_readiness_level
+        - simulated_readiness_label
+        - readiness_delta
         - muscles
       properties:
         persona_key:
@@ -843,8 +876,39 @@ components:
           type: number
           minimum: 0
           maximum: 100
+          description: "此刻基线综合准备度评分（offset_hours=0, preview_today_plan=false）"
         readiness_level:
           $ref: '#/components/schemas/ReadinessLevel'
+        offset_hours:
+          type: integer
+          minimum: 0
+          maximum: 72
+          default: 0
+          description: "当前响应对应的推演偏移小时数"
+        preview_today_plan:
+          type: boolean
+          default: false
+          description: "请求是否启用了今日课表负荷预演"
+        preview_applied:
+          type: boolean
+          default: false
+          description: "今日课表虚拟负荷是否实际生效（休息日、已完成或无有效动作时为 false）"
+        simulated_readiness_score:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: "推演目标时刻的综合准备度评分（非推演态与 readiness_score 相等）"
+        simulated_readiness_level:
+          $ref: '#/components/schemas/ReadinessLevel'
+        simulated_readiness_label:
+          type: string
+          description: "推演目标时刻的综合准备度语义标签：状态极佳 | 适度疲劳 | 过劳预警"
+        readiness_delta:
+          type: number
+          minimum: -100
+          maximum: 100
+          default: 0.0
+          description: "推演综合准备度相对此刻基线的变化量（精度 0.1）"
         muscles:
           type: array
           minItems: 10

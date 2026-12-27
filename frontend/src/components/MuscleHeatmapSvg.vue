@@ -1,24 +1,144 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, defineAsyncComponent, h, ref } from 'vue'
 import {
+  SIMULATION_TIMELINE_PRESETS,
+  formatFatigueDeltaBadge,
+  formatReadinessComparison,
   formatRelativeStimulusTime,
+  formatSimulationOffsetLabel,
+  formatSimulationStateText,
   getMuscleActionGuidance,
   getMuscleVisualTokens,
+  getPlanPreviewAvailability,
+  getReadinessVisualMeta,
+  getSimulationDeltaBadgeClass,
 } from '@/components/dashboardFormatters'
-import type { MuscleFatigueItem, MuscleGroupKey, WorkoutPlanDay } from '@/services/types'
+import type {
+  MuscleFatigueItem,
+  MuscleGroupKey,
+  ReadinessLevel,
+  WorkoutPlanDay,
+} from '@/services/types'
 
-const props = defineProps<{
-  muscles: MuscleFatigueItem[]
-  selectedMuscleKey: MuscleGroupKey
-  todayPlan: WorkoutPlanDay | null
-  calculatedAt: string
-}>()
+type HeatmapViewMode = '2d' | '3d'
+type FallbackReason = 'webgl_unavailable' | 'init_failed'
+
+const VIEW_MODE_STORAGE_KEY = 'sfc.heatmap.viewMode'
+
+function readStoredViewMode(): HeatmapViewMode {
+  try {
+    const saved = window.localStorage.getItem(VIEW_MODE_STORAGE_KEY)
+    return saved === '3d' ? '3d' : '2d'
+  } catch {
+    return '2d'
+  }
+}
+
+function writeStoredViewMode(mode: HeatmapViewMode): void {
+  try {
+    window.localStorage.setItem(VIEW_MODE_STORAGE_KEY, mode)
+  } catch {
+    // Ignore storage quota or private-mode access errors
+  }
+}
+
+const props = withDefaults(
+  defineProps<{
+    muscles: MuscleFatigueItem[]
+    selectedMuscleKey: MuscleGroupKey
+    todayPlan: WorkoutPlanDay | null
+    calculatedAt: string
+    offsetHours?: number
+    previewTodayPlan?: boolean
+    previewApplied?: boolean
+    baselineReadinessScore?: number
+    simulatedReadinessScore?: number
+    simulatedReadinessLevel?: ReadinessLevel
+    simulatedReadinessLabel?: string
+    readinessDelta?: number
+    isSimulating?: boolean
+    simulationError?: string | null
+  }>(),
+  {
+    offsetHours: 0,
+    previewTodayPlan: false,
+    previewApplied: false,
+    baselineReadinessScore: 0,
+    simulatedReadinessScore: 0,
+    simulatedReadinessLevel: 'optimal',
+    simulatedReadinessLabel: '状态极佳',
+    readinessDelta: 0,
+    isSimulating: false,
+    simulationError: null,
+  },
+)
 
 const emit = defineEmits<{
   select: [muscleKey: MuscleGroupKey]
+  'update:offsetHours': [hours: number]
+  selectPresetHours: [hours: number]
+  'update:previewTodayPlan': [enabled: boolean]
+  resetSimulation: []
 }>()
 
 const hoveredMuscleKey = ref<MuscleGroupKey | null>(null)
+const viewMode = ref<HeatmapViewMode>(readStoredViewMode())
+const is3dDisabled = ref(false)
+const fallbackNotice = ref<string | null>(null)
+
+function handle3dFallback(reason: FallbackReason): void {
+  is3dDisabled.value = true
+  viewMode.value = '2d'
+  hoveredMuscleKey.value = null
+  fallbackNotice.value =
+    reason === 'webgl_unavailable'
+      ? '当前浏览器不支持 WebGL，已切换至 2D 视图'
+      : '3D 人体视图初始化或加载失败，已自动切换至 2D 视图'
+}
+
+function setViewMode(mode: HeatmapViewMode): void {
+  if (mode === '3d' && is3dDisabled.value) {
+    return
+  }
+  if (viewMode.value === mode) {
+    return
+  }
+  hoveredMuscleKey.value = null
+  viewMode.value = mode
+  writeStoredViewMode(mode)
+}
+
+const Heatmap3dLoadingPlaceholder = () =>
+  h(
+    'div',
+    {
+      class:
+        'flex h-[368px] w-full flex-col items-center justify-center gap-3 pt-3 text-xs text-linear-muted',
+      role: 'status',
+      'aria-live': 'polite',
+    },
+    [
+      h('span', {
+        class:
+          'h-6 w-6 animate-spin rounded-full border-2 border-linear-accent-soft border-t-transparent',
+      }),
+      h('span', '正在加载 3D 人体视图…'),
+    ],
+  )
+
+const Heatmap3dErrorPlaceholder = () => null
+
+const MuscleBody3dStage = defineAsyncComponent({
+  loader: () => import('./heatmap3d/MuscleBody3dStage.vue'),
+  loadingComponent: Heatmap3dLoadingPlaceholder,
+  errorComponent: Heatmap3dErrorPlaceholder,
+  delay: 0,
+  timeout: 10000,
+  onError(_error, _retry, fail) {
+    handle3dFallback('init_failed')
+    fail()
+  },
+})
 
 const muscleMap = computed(() => {
   const map = new Map<MuscleGroupKey, MuscleFatigueItem>()
@@ -52,6 +172,52 @@ const selectedGuidance = computed(() => {
 
 const frontMuscles = computed(() => props.muscles.filter((m) => m.view_side === 'front'))
 const backMuscles = computed(() => props.muscles.filter((m) => m.view_side === 'back'))
+
+const isSimulationActive = computed(() => props.offsetHours > 0 || props.previewTodayPlan)
+
+const previewAvailability = computed(() => getPlanPreviewAvailability(props.todayPlan))
+
+const simulationStateText = computed(() =>
+  formatSimulationStateText(props.offsetHours, props.previewTodayPlan, props.previewApplied),
+)
+
+const readinessComparisonText = computed(() =>
+  formatReadinessComparison(
+    props.baselineReadinessScore,
+    props.simulatedReadinessScore,
+    props.readinessDelta,
+  ),
+)
+
+const simulatedReadinessMeta = computed(() =>
+  getReadinessVisualMeta(props.simulatedReadinessLevel),
+)
+
+const readinessDeltaBadgeClass = computed(() =>
+  getSimulationDeltaBadgeClass(props.readinessDelta, true),
+)
+
+function onTimelineSliderInput(event: Event): void {
+  const rawValue = Number((event.target as HTMLInputElement).value)
+  if (Number.isFinite(rawValue)) {
+    emit('update:offsetHours', Math.max(0, Math.min(72, Math.round(rawValue))))
+  }
+}
+
+function onSelectPreset(hours: number): void {
+  emit('selectPresetHours', hours)
+}
+
+function onTogglePreviewPlan(): void {
+  if (!previewAvailability.value.enabled) {
+    return
+  }
+  emit('update:previewTodayPlan', !props.previewTodayPlan)
+}
+
+function onResetSimulation(): void {
+  emit('resetSimulation')
+}
 
 function getRegionFill(key: MuscleGroupKey): string {
   const item = muscleMap.value.get(key)
@@ -121,7 +287,7 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
   <section class="linear-card rounded-xl p-4 lg:p-5">
     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-3.5">
       <div>
-        <p class="linear-kicker font-mono">72H Muscle Fatigue Heatmap · 10 Standard Zones</p>
+        <p class="linear-kicker font-mono">72H Muscle Fatigue Heatmap · 10 Standard Zones · 2D / 3D</p>
         <h2 class="mt-0.5 text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
           近 72 小时交互式人体肌群疲劳热力图
         </h2>
@@ -140,16 +306,242 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
           <span class="h-2 w-2 rounded-full bg-athletic-crimson" />
           深红 70–100
         </span>
+
+        <div
+          class="inline-flex overflow-hidden rounded-md border border-white/[0.08] bg-linear-panel/90 font-mono text-[11px]"
+          role="group"
+          aria-label="热力图视图切换"
+        >
+          <button
+            type="button"
+            class="px-2.5 py-1 font-medium transition-colors"
+            :aria-pressed="viewMode === '2d'"
+            :class="
+              viewMode === '2d'
+                ? 'bg-linear-accent/25 text-white'
+                : 'text-linear-muted hover:bg-white/[0.05] hover:text-linear-ink'
+            "
+            @click="setViewMode('2d')"
+          >
+            2D
+          </button>
+          <button
+            type="button"
+            class="border-l border-white/[0.08] px-2.5 py-1 font-medium transition-colors"
+            :aria-pressed="viewMode === '3d'"
+            :disabled="is3dDisabled"
+            :title="is3dDisabled ? '当前会话 3D 视图不可用，已回退 2D' : '切换至可旋转 3D 人体视图'"
+            :class="
+              is3dDisabled
+                ? 'cursor-not-allowed text-linear-subtle/60 opacity-60'
+                : viewMode === '3d'
+                  ? 'bg-linear-accent/25 text-white'
+                  : 'text-linear-muted hover:bg-white/[0.05] hover:text-linear-ink'
+            "
+            @click="setViewMode('3d')"
+          >
+            3D
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 72h 恢复推演与今日课表预演沙盘控制条 -->
+    <div
+      class="mt-3.5 rounded-xl border p-3.5 transition-colors"
+      :class="
+        isSimulationActive
+          ? 'border-linear-accent/45 bg-linear-accent/[0.07]'
+          : 'border-white/[0.06] bg-linear-panel/80'
+      "
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <span
+            class="h-2 w-2 rounded-full transition-colors"
+            :class="
+              isSimulationActive
+                ? 'animate-pulse bg-linear-accent-soft'
+                : 'bg-athletic-emerald/80'
+            "
+          />
+          <span class="text-xs font-semibold text-linear-ink">72h 恢复推演与课表预演</span>
+          <span
+            class="rounded border px-1.5 py-0.5 font-mono text-[10px]"
+            :class="
+              isSimulationActive
+                ? 'border-linear-accent/45 bg-linear-accent/[0.16] text-indigo-200'
+                : 'border-white/[0.08] bg-white/[0.03] text-linear-subtle'
+            "
+          >
+            {{ simulationStateText }}
+          </span>
+          <span
+            v-if="isSimulating"
+            class="inline-flex items-center gap-1 font-mono text-[10px] text-linear-accent-soft"
+            role="status"
+            aria-live="polite"
+          >
+            <span
+              class="h-3 w-3 animate-spin rounded-full border border-linear-accent-soft border-t-transparent"
+            />
+            推演计算中
+          </span>
+        </div>
+
+        <div v-if="isSimulationActive" class="flex flex-wrap items-center gap-2">
+          <span
+            class="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono text-[11px] tabular-nums"
+            :class="readinessDeltaBadgeClass"
+          >
+            <span class="text-[10px] opacity-80">准备度</span>
+            <span class="font-semibold">{{ readinessComparisonText }}</span>
+            <span
+              class="rounded border px-1.5 py-0.2 text-[10px]"
+              :class="simulatedReadinessMeta.badgeClass"
+            >
+              {{ simulatedReadinessLabel }}
+            </span>
+          </span>
+          <button
+            type="button"
+            class="rounded-md border border-white/[0.12] bg-white/[0.05] px-2.5 py-1 text-[11px] font-medium text-linear-ink transition hover:border-linear-accent/50 hover:bg-linear-accent/[0.16] hover:text-white"
+            @click="onResetSimulation"
+          >
+            回到此刻
+          </button>
+        </div>
+      </div>
+
+      <div
+        class="mt-3 grid grid-cols-1 items-center gap-3 border-t border-white/[0.06] pt-3 lg:grid-cols-12"
+      >
+        <!-- Timeline Slider & Quick Presets -->
+        <div class="space-y-2 lg:col-span-8">
+          <div class="flex flex-wrap items-center gap-3">
+            <label
+              for="fatigue-timeline-slider"
+              class="shrink-0 font-mono text-[11px] text-linear-muted"
+            >
+              时间轴偏移
+            </label>
+            <input
+              id="fatigue-timeline-slider"
+              type="range"
+              min="0"
+              max="72"
+              step="6"
+              :value="offsetHours"
+              aria-label="72小时疲劳恢复推演时间轴"
+              class="h-1.5 flex-1 cursor-pointer appearance-none rounded-lg bg-white/[0.1] accent-indigo-400"
+              @input="onTimelineSliderInput"
+            />
+            <span
+              class="min-w-[48px] rounded border border-white/[0.08] bg-linear-canvas/80 px-2 py-0.5 text-center font-mono text-xs font-semibold tabular-nums text-linear-ink"
+            >
+              {{ formatSimulationOffsetLabel(offsetHours) }}
+            </span>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button
+              v-for="preset in SIMULATION_TIMELINE_PRESETS"
+              :key="preset"
+              type="button"
+              class="rounded-md border px-2.5 py-1 font-mono text-[11px] transition-colors"
+              :aria-pressed="offsetHours === preset"
+              :class="
+                offsetHours === preset
+                  ? 'border-linear-accent/60 bg-linear-accent/25 font-semibold text-white'
+                  : 'border-white/[0.08] bg-linear-surface text-linear-muted hover:border-white/[0.16] hover:text-linear-ink'
+              "
+              @click="onSelectPreset(preset)"
+            >
+              {{ formatSimulationOffsetLabel(preset) }}
+            </button>
+          </div>
+        </div>
+
+        <!-- Today's Plan Virtual Load Preview Toggle -->
+        <div
+          class="flex flex-col justify-center gap-1.5 rounded-lg border border-white/[0.06] bg-linear-surface/80 px-3 py-2 lg:col-span-4"
+        >
+          <div class="flex items-center justify-between gap-2.5">
+            <div class="min-w-0">
+              <p class="text-xs font-medium text-linear-ink">预演今日课表负荷</p>
+              <p class="truncate text-[10px] text-linear-subtle">
+                {{
+                  previewAvailability.enabled
+                    ? previewTodayPlan && previewApplied
+                      ? '已虚拟叠加今日课表（只读，不写库）'
+                      : '模拟完成今日课表后的瞬时与衰减负荷'
+                    : previewAvailability.disabledReason
+                }}
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              :aria-checked="previewTodayPlan"
+              :disabled="!previewAvailability.enabled"
+              :title="
+                previewAvailability.enabled
+                  ? '切换虚拟叠加今日课表负荷'
+                  : (previewAvailability.disabledReason ?? '当前不可预演')
+              "
+              class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-linear-accent"
+              :class="
+                !previewAvailability.enabled
+                  ? 'cursor-not-allowed border-white/[0.06] bg-white/[0.04] opacity-45'
+                  : previewTodayPlan
+                    ? 'cursor-pointer border-linear-accent/70 bg-linear-accent/70'
+                    : 'cursor-pointer border-white/[0.14] bg-white/[0.08] hover:border-white/[0.24]'
+              "
+              @click="onTogglePreviewPlan"
+            >
+              <span
+                class="inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform"
+                :class="previewTodayPlan ? 'translate-x-4' : 'translate-x-0.5'"
+              />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div
+        v-if="simulationError"
+        role="alert"
+        class="mt-2.5 rounded-lg border border-athletic-crimson/35 bg-athletic-crimson/[0.08] px-3 py-1.5 text-[11px] text-rose-200"
+      >
+        {{ simulationError }}
       </div>
     </div>
 
     <div class="mt-4 grid grid-cols-1 gap-5 lg:grid-cols-12">
       <!-- Left: Front & Back SVG Body Stage -->
       <div class="linear-dot-grid relative rounded-xl border border-white/[0.06] p-4 lg:col-span-7">
+        <!-- WebGL / Async Init Fallback Notice -->
+        <div
+          v-if="fallbackNotice"
+          role="alert"
+          class="mb-2 flex items-center justify-between gap-2 rounded-lg border border-athletic-amber/35 bg-athletic-amber/[0.09] px-3 py-1.5 text-[11px] text-amber-100"
+        >
+          <span>{{ fallbackNotice }}</span>
+          <button
+            type="button"
+            aria-label="关闭提示"
+            class="rounded px-1.5 py-0.5 text-amber-200/80 transition hover:bg-white/[0.06] hover:text-white"
+            @click="fallbackNotice = null"
+          >
+            ×
+          </button>
+        </div>
+
         <!-- Floating Hover Tooltip -->
         <div
           v-if="hoveredMuscle"
-          class="pointer-events-none absolute left-3.5 right-3.5 top-3 z-10 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/[0.1] bg-linear-panel/95 px-3 py-1.5 text-xs shadow-linear-elevated backdrop-blur"
+          class="pointer-events-none absolute left-3.5 right-3.5 z-10 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/[0.1] bg-linear-panel/95 px-3 py-1.5 text-xs shadow-linear-elevated backdrop-blur"
+          :class="fallbackNotice ? 'top-[54px]' : 'top-3'"
         >
           <div class="flex items-center gap-2">
             <span
@@ -167,6 +559,13 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
             <span :class="getMuscleVisualTokens(hoveredMuscle.level).textClass">
               疲劳 {{ hoveredMuscle.fatigue_score.toFixed(1) }}
             </span>
+            <span
+              v-if="isSimulationActive"
+              class="rounded border px-1.5 py-0.5 text-[10px]"
+              :class="getSimulationDeltaBadgeClass(hoveredMuscle.fatigue_delta, false)"
+            >
+              {{ formatFatigueDeltaBadge(hoveredMuscle.fatigue_delta) }}
+            </span>
             <span class="text-linear-subtle">
               {{
                 hoveredMuscle.hours_to_green > 0
@@ -177,7 +576,7 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
           </div>
         </div>
 
-        <div class="grid grid-cols-2 gap-3 pt-5">
+        <div v-if="viewMode === '2d'" class="grid grid-cols-2 gap-3 pt-5">
           <!-- FRONT VIEW SVG -->
           <div class="flex flex-col items-center">
             <span
@@ -600,6 +999,17 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
           </div>
         </div>
 
+        <!-- 3D Procedural Body Stage (lazy-loaded) -->
+        <MuscleBody3dStage
+          v-else
+          :muscles="muscles"
+          :selected-muscle-key="selectedMuscleKey"
+          :hovered-muscle-key="hoveredMuscleKey"
+          @hover="onHoverMuscle"
+          @select="onSelectMuscle"
+          @fallback="handle3dFallback"
+        />
+
         <!-- 10-Muscle Quick Selector Strip -->
         <div class="mt-4 border-t border-white/[0.06] pt-3">
           <div class="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
@@ -664,8 +1074,19 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
 
           <!-- Fatigue Score & Threshold Bar -->
           <div class="linear-inset rounded-lg p-3.5">
-            <div class="flex items-baseline justify-between">
-              <span class="text-xs text-linear-muted">当前 72h 残余疲劳值</span>
+            <div class="flex items-baseline justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xs text-linear-muted">
+                  {{ isSimulationActive ? '推演 72h 残余疲劳值' : '当前 72h 残余疲劳值' }}
+                </span>
+                <span
+                  v-if="isSimulationActive"
+                  class="rounded border px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums"
+                  :class="getSimulationDeltaBadgeClass(selectedMuscle.fatigue_delta, false)"
+                >
+                  较此刻 {{ formatFatigueDeltaBadge(selectedMuscle.fatigue_delta) }}
+                </span>
+              </div>
               <span
                 class="font-mono text-2xl font-semibold tabular-nums"
                 :class="selectedTokens.textClass"

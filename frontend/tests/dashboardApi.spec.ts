@@ -84,6 +84,58 @@ describe('Dashboard & Plans API services and Sandbox store switching', () => {
     expect(heatmap.window_hours).toBe(72)
   })
 
+  it('passes offset_hours and preview_today_plan query params in getFatigueHeatmap', async () => {
+    const calls: string[] = []
+    const mockFetch = (async (input: string | URL | Request) => {
+      calls.push(String(input))
+      const body: Partial<FatigueHeatmapResponse> = {
+        persona_key: 'overtrained_alert',
+        window_hours: 72,
+        readiness_score: 42.0,
+        readiness_level: 'overtrained',
+        offset_hours: 48,
+        preview_today_plan: true,
+        preview_applied: true,
+        simulated_readiness_score: 68.5,
+        simulated_readiness_level: 'moderate',
+        simulated_readiness_label: '适度疲劳',
+        readiness_delta: 26.5,
+        muscles: [],
+      }
+      return new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }) as typeof fetch
+
+    const simulated = await getFatigueHeatmap('overtrained_alert', {
+      baseUrl: 'http://localhost:8000',
+      fetchImpl: mockFetch,
+      offsetHours: 48,
+      previewTodayPlan: true,
+    })
+
+    expect(calls[0]).toBe(
+      'http://localhost:8000/api/v1/dashboard/fatigue-heatmap?persona_key=overtrained_alert&offset_hours=48&preview_today_plan=true',
+    )
+    expect(simulated.offset_hours).toBe(48)
+    expect(simulated.preview_today_plan).toBe(true)
+    expect(simulated.preview_applied).toBe(true)
+    expect(simulated.simulated_readiness_score).toBe(68.5)
+    expect(simulated.simulated_readiness_label).toBe('适度疲劳')
+    expect(simulated.readiness_delta).toBe(26.5)
+
+    await getFatigueHeatmap('normal_trainee', {
+      baseUrl: 'http://localhost:8000',
+      fetchImpl: mockFetch,
+      offsetHours: 0,
+      previewTodayPlan: false,
+    })
+    expect(calls[1]).toBe(
+      'http://localhost:8000/api/v1/dashboard/fatigue-heatmap?persona_key=normal_trainee&offset_hours=0&preview_today_plan=false',
+    )
+  })
+
   it('calls plan adaptation, adopt, discard, and weekly endpoints with exact contract payloads', async () => {
     const mockFetch = (async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input)

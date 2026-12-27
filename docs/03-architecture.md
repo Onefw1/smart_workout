@@ -38,7 +38,7 @@ flowchart TB
 
         subgraph VisionLayer["端侧视觉推理与生物力学层 (src/vision)"]
             VisionAdapter["浏览器视觉适配层\nMediaPipe Pose Landmarker (WASM)\n摄像头/预录沙盒视频源切换\nCanvas 变色骨骼与角度扇形 / 离屏抓拍 / Web Speech API"]
-            PureVision["纯 TS 生物力学算法核心 (零 DOM/BOM 依赖)\n33关键点向量夹角 / 深蹲&俯卧撑状态机\n6条实时错误规则 / 单次评分 / 语音防抖冷却控制器"]
+            PureVision["纯 TS 生物力学算法核心 (零 DOM/BOM 依赖)\n33关键点向量夹角 / 6 类计次动作策略注册表与状态机\n14 条实时错误规则 / 单次评分 / 语音防抖冷却控制器"]
             SandboxAssets["静态本地资产 (public/)\nmediapipe WASM与模型 / sandbox 预录测试视频流"]
         end
     end
@@ -94,9 +94,10 @@ flowchart TB
 | 模块目录 | 职责与核心文件 | 约束说明 |
 | :--- | :--- | :--- |
 | `frontend/src/pages/` | 4 个一级页面：`DashboardPage.vue`、`TrainerPage.vue`、`SessionReviewPage.vue`、`AnalyticsPlanPage.vue` | 仅负责视图装配、状态订阅与事件分发；禁止直接写裸 `fetch` 或生物力学公式 |
-| `frontend/src/components/` | `TopSandboxBar.vue`、`MuscleHeatmapSvg.vue`、`PlanDiffModal.vue`、`RepTimelineChart.vue`、`DualTrackTrendChart.vue`、`AuditLogAccordion.vue` | 纯展示/受控交互组件；统一样式遵循暗黑运动科技主题（WCAG AA `≥ 4.5:1`） |
+| `frontend/src/components/` | **布局**：`AppShell.vue`、`SideNavRail.vue`、`TopSandboxBar.vue`<br>**Dashboard**：`ReadinessKpiStrip.vue`、`MuscleHeatmapSvg.vue`、`StateCapsuleSelector.vue`、`PlanDiffCard.vue`<br>**复盘/趋势/课表**：`RepTimelineChart.vue`、`DualTrackTrendChart.vue`、`WeeklyPlanGrid.vue`、`AuditLogAccordion.vue`<br>**通用输入**：`NumericStepperInput.vue` + 纯 TS 控制器 `numericStepper.ts`<br>**纯 TS 格式化**：`dashboardFormatters.ts`、`reviewFormatters.ts`、`analyticsFormatters.ts` | 纯展示/受控交互组件；统一样式遵循暗黑运动科技主题（WCAG AA `≥ 4.5:1`） |
+| `frontend/src/components/heatmap3d/` | **纯 TS 数据与规则**：`muscleBody3dLayout.ts`（程序化底模与 10 肌群图元常量布局）、`muscleBody3dMapping.ts`（网格命名、三色材质样式、红区呼吸与最短路径方位角插值）<br>**three.js 适配层**：`muscleBody3dScene.ts`（`MuscleBody3dScene` 渲染、Raycaster 拾取、OrbitControls 与资源释放）<br>**Vue 适配层**：`MuscleBody3dStage.vue`（canvas 挂载、WebGL 检测回退、指针事件节流与生命周期） | 仅由 `MuscleHeatmapSvg.vue` 通过 `defineAsyncComponent` 动态懒加载并拆分为独立 chunk；纯 TS 文件严禁导入 `three`、Vue 或 DOM/BOM；不使用外部模型素材 |
 | `frontend/src/vision/` | **纯算法**：`types.ts`、`geometry.ts`、`exerciseRegistry.ts`、`squatStateMachine.ts`、`pushupStateMachine.ts`、`bicepCurlStateMachine.ts`、`shoulderPressStateMachine.ts`、`lungeStateMachine.ts`、`gluteBridgeStateMachine.ts`、`scoring.ts`、`repAggregator.ts`、`speechCooldown.ts`<br>**浏览器适配**：`poseRunner.ts`、`skeletonRenderer.ts`、`snapshotCapture.ts`、`speechSpeaker.ts` | 纯算法文件严禁导入 DOM/BOM/Vue/Pinia/MediaPipe 实例；所有时间戳显式传参 |
-| `frontend/src/services/` | `httpClient.ts`、`types.ts`、`sandboxApi.ts`、`dashboardApi.ts`、`plansApi.ts`、`sessionsApi.ts`、`analyticsApi.ts` | 字段名与枚举 100% 对齐 `docs/contracts/api-schema.yaml` |
+| `frontend/src/services/` | `httpClient.ts`、`types.ts`、`systemApi.ts`、`sandboxApi.ts`、`dashboardApi.ts`、`plansApi.ts`、`sessionsApi.ts`、`analyticsApi.ts` | 字段名与枚举 100% 对齐 `docs/contracts/api-schema.yaml` |
 | `frontend/src/stores/` | `sandboxStore.ts`（当前角色、角色列表、重置状态）、`trainerStore.ts`（预选动作、最近归档会话 ID） | 管理跨页面共享状态与沙盒角色联动刷新 |
 
 ---
@@ -332,9 +333,9 @@ erDiagram
 | `duration_ms` | `INTEGER` | NOT NULL | `CHECK (duration_ms > 0)` | 单次动作总耗时（毫秒） |
 | `eccentric_ms` | `INTEGER` | NOT NULL | `CHECK (eccentric_ms >= 0)` | 单次离心下降阶段耗时（毫秒） |
 | `min_primary_angle_deg` | `DOUBLE PRECISION` | NOT NULL | — | 关键主关节极值角（下蹲/俯卧撑/弯举/弓箭步取最小角；过头推举/臀桥取顶峰最大角） |
-| `max_trunk_lean_deg` | `DOUBLE PRECISION` | NULL | — | 深蹲最大躯干前倾角（俯卧撑为 `NULL`） |
-| `min_body_line_angle_deg` | `DOUBLE PRECISION` | NULL | — | 俯卧撑最小身体直线角（深蹲为 `NULL`） |
-| `min_knee_ankle_ratio` | `DOUBLE PRECISION` | NULL | — | 深蹲最小膝踝水平间距比（侧视/俯卧撑为 `NULL`） |
+| `max_trunk_lean_deg` | `DOUBLE PRECISION` | NULL | — | 最大躯干倾角（`squat` 前倾、`bicep_curl` 摆动、`shoulder_press` 后仰/侧倾、`lunge` 前倾；`pushup` / `glute_bridge` 为 `NULL`） |
+| `min_body_line_angle_deg` | `DOUBLE PRECISION` | NULL | — | 最小身体直线角（仅 `pushup`，其余动作为 `NULL`） |
+| `min_knee_ankle_ratio` | `DOUBLE PRECISION` | NULL | — | 最小膝踝水平间距比（仅 `squat` 正面/斜正面视角；侧视或其余动作为 `NULL`） |
 | `error_codes` | `JSON` | NOT NULL | — | 本次触发的 `FormErrorCode[]` 数组 |
 | `angle_deviations` | `JSON` | NOT NULL | — | 角度偏差对照数组（`AngleDeviation[]`） |
 | `is_anomalous` | `BOOLEAN` | NOT NULL | DEFAULT `false` | 是否触发任意错误码（时间轴标红点依据） |

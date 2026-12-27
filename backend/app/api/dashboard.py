@@ -27,6 +27,12 @@ def get_dashboard_overview(
 )
 def get_fatigue_heatmap(
     persona_key: PersonaKey | None = Query(default=None),
+    offset_hours: int = Query(default=0, ge=0, le=72),
+    preview_today_plan: bool = Query(default=False),
     service: DashboardService = Depends(get_dashboard_service),
 ) -> FatigueHeatmapResponse:
-    return service.get_fatigue_heatmap(persona_key=persona_key)
+    return service.get_fatigue_heatmap(
+        persona_key=persona_key,
+        offset_hours=offset_hours,
+        preview_today_plan=preview_today_plan,
+    )

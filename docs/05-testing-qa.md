@@ -22,6 +22,10 @@
 | `FR-01` | `AC-01-2` | `backend/tests/integration/test_sandbox_api.py::test_sandbox_reset_restores_seed_snapshot` + `frontend/tests/dashboardApi.spec.ts` | `Pytest Integration` + `Vitest Unit` | `已完成（重置 SLA ≤ 1000ms、双角色种子快照原子还原及前端重置全页刷新通过）` |
 | `FR-02` | `AC-02-1` | `backend/tests/unit/test_fatigue_engine.py::test_72h_exponential_decay_and_color_boundaries` + `frontend/tests/dashboardFormatters.spec.ts` | `Pytest Unit` + `Vitest Unit` | `已完成（72h 指数衰减误差 ≤0.01、超窗归零、[0,100] 钳位、绿/琥珀/深红边界及前端映射通过）` |
 | `FR-02` | `AC-02-2` | `backend/tests/integration/test_dashboard_api.py::test_heatmap_returns_10_muscles_consistent_levels` + `frontend/tests/dashboardFormatters.spec.ts` + 浏览器沙盒核验清单 `M-01` | `Pytest Integration` + `Vitest Unit` + `Manual/Sandbox` | `已完成闭环（后端 10 肌群接口及前端前后视图 SVG 热力图交互面板已完成；人工视感核验见 M-01）` |
+| `FR-02` | `AC-02-3` | `frontend/tests/heatmap3d/muscleBody3dLayout.spec.ts` + `frontend/tests/heatmap3d/muscleBody3dMapping.spec.ts` | `Vitest Unit (纯 Node)` | `已完成（10 肌群 3D 布局/前后分布/对称性、网格名解析、三色材质映射、红区呼吸与方位角最短路径插值及纯度/懒加载静态守卫单测）` |
+| `FR-02` | `AC-02-4` | `frontend/src/components/heatmap3d/MuscleBody3dStage.vue` + `frontend/src/components/MuscleHeatmapSvg.vue` + 浏览器沙盒核验清单 `M-13` | `Manual/Sandbox` | `已实现（双角色 3D 交互、WebGL 不可用/初始化失败自动回退 2D 提示及离页上下文销毁；实机浏览器核验见 M-13）` |
+| `FR-02` | `AC-02-5` | `backend/tests/unit/test_fatigue_engine.py::test_timeline_simulation_monotonic_decay_and_plan_preview` + `frontend/tests/dashboardFormatters.spec.ts` | `Pytest Unit` + `Vitest Unit` | `已完成（0/24/48/72h 单调衰减与准备度回升、今日课表虚拟负荷叠加与 48h 组合推演确定性、休息/已完成不生效及前端推演差值格式化单测通过）` |
+| `FR-02` | `AC-02-6` | `backend/tests/integration/test_dashboard_api.py::test_fatigue_heatmap_simulation_params_validation_and_zero_db_side_effect` + `frontend/tests/apiContract.spec.ts` + `frontend/tests/dashboardApi.spec.ts` + 浏览器沙盒核验清单 `M-14` | `Pytest Integration` + `Vitest Unit` + `Manual/Sandbox` | `已完成闭环（推演查询参数合法/越界 422 校验、休息日 preview_applied=False、零 DB 写入副作用及前端 2D/3D 共享推演控制条已实现并通过自动化测试；实机交互核验见 M-14）` |
 | `FR-03` | `AC-03-1` | `backend/tests/unit/test_plan_rules_engine.py::test_capsule_constraints_single_and_combined` + `test_knee_discomfort_and_red_shoulders_with_6_vision_exercises` + `frontend/tests/dashboardFormatters.spec.ts` + `frontend/tests/dashboardApi.spec.ts` | `Pytest Unit` + `Vitest Unit` | `已完成（time_15min、knee_discomfort、poor_sleep 及 6 动作伤病/红区安全替换规则引擎全量通过）` |
 | `FR-03`, `NFR-02` | `AC-03-2` | `backend/tests/integration/test_plan_adaptation_api.py::test_llm_fault_injection_4_scenarios_fallback_under_3_2s` + `frontend/tests/dashboardFormatters.spec.ts` + `frontend/tests/dashboardApi.spec.ts` | `Pytest Integration (Mock LLM)` + `Vitest Unit` | `已完成（4 类故障注入与无 Key 降级均在 ≤ 3.2s 内无感返回 HTTP 200 rule_fallback）` |
 | `FR-03` | `AC-03-3` | `backend/tests/integration/test_plan_adaptation_api.py::test_guardrail_blocks_red_zone_llm_hallucination` + `backend/tests/unit/test_plan_rules_engine.py::test_guardrail_repairs_red_zone_llm_hallucination` | `Pytest Integration (Mock LLM)` + `Pytest Unit` | `已完成（红区肌群高负荷 LLM 幻觉 100% 拦截修正并附加安全护栏依据标签）` |
@@ -35,6 +39,7 @@
 | `FR-06` | `AC-06-4` | `frontend/tests/vision/shoulderPressStateMachine.spec.ts::counts_7_reps_detects_lockout_and_trunk_lean_errors_zero_false_positive_with_jitter` + `aborts_micro_press_and_debounces_2_frame_lean_glitch_and_resets_after_tracking_loss` | `Vitest Unit (纯 Node)` | `已完成（过头推举 0 误差计数、顶部未推直与躯干后仰/侧倾 100% 检出、架位抖动与毛刺 0 误报）` |
 | `FR-06` | `AC-06-5` | `frontend/tests/vision/lungeStateMachine.spec.ts::counts_7_reps_detects_depth_and_lean_errors_zero_false_positive_with_jitter` + `aborts_micro_lunge_and_debounces_2_frame_trunk_lean_glitch` | `Vitest Unit (纯 Node)` | `已完成（弓箭步蹲 0 误差计数、前侧下蹲深度不足与躯干前倾 100% 检出、站立抖动 0 误报）` |
 | `FR-06` | `AC-06-6` | `frontend/tests/vision/gluteBridgeStateMachine.spec.ts::counts_8_reps_detects_extension_and_incomplete_reset_zero_false_positive_with_jitter` + `aborts_micro_pelvic_tilt_and_resets_after_tracking_loss` | `Vitest Unit (纯 Node)` | `已完成（仰卧臀桥 0 误差计数、顶峰髋伸不足与下放未复位提前反弹 100% 检出、仰卧抖动 0 误报）` |
+| `FR-06` | `AC-06-7` | `frontend/tests/numericStepper.spec.ts` | `Vitest Unit (纯 Node)` | `已完成（NumericStepperInput 纯 TS 控制器直接输入、暂空不弹回、blur/Enter 精度归一化与边界钳制、非法值回退及双主题模板守卫通过）` |
 | `FR-07` | `AC-07-1` | `frontend/tests/vision/speechCooldown.spec.ts::enforces_4000ms_cooldown_and_graceful_muted_fallback` | `Vitest Unit (纯 Node)` | `已完成（4000 ms 冷却窗口精准放行 2 次及静音/无 API 零异常 Toast 降级单测通过）` |
 | `FR-07` | `AC-07-2` | `frontend/src/vision/speechSpeaker.ts` + `frontend/src/pages/TrainerPage.vue` + 浏览器沙盒核验清单 `M-05` | `Manual/Sandbox` | `已完成闭环（Web Speech API 中文纠偏、cancel() 防积压与静音降级已实现；浏览器发声核验见 M-05）` |
 | `FR-08` | `AC-08-1` | `backend/tests/integration/test_sessions_api.py::test_create_session_persists_snapshots_and_increases_fatigue` + `test_create_sessions_for_4_new_exercises_and_update_heatmap_fatigue` + `backend/tests/unit/test_session_diagnosis_engine.py::test_session_fatigue_stimuli_and_diagnosis_for_4_new_exercises` + `backend/tests/integration/test_dashboard_api.py::test_archived_session_immediately_updates_heatmap_fatigue` + `frontend/tests/sessionsApi.spec.ts` | `Pytest Integration` + `Pytest Unit` + `Vitest Unit` | `已完成（全部 6 类视觉动作会话归档、异常抓拍回读及 72h 热力图肌群疲劳增量联动全量通过）` |
@@ -85,12 +90,18 @@
 6. **Session Review 与 Analytics & Plan 图表配置及接口单测（`sessionReview.spec.ts`, `analyticsPlan.spec.ts`）**：
    - 校验 Session Review ECharts 双纵轴时间轴配置（拐点珊瑚红竖向标注线、异常红点着色、初始焦点选中策略及角度偏差格式化）；
    - 校验 Analytics & Plan 6 周双轨趋势图配置（近 4 周实线 + 未来 2 周虚线、`W0` 分界线、过劳/平台期标注及 4 种指标切换模式）以及 `getAnalyticsTrends` / `getPlanAuditLogs` 契约请求封装。
+7. **3D 热力图布局与映射纯算法单测（`tests/heatmap3d/muscleBody3dLayout.spec.ts`, `tests/heatmap3d/muscleBody3dMapping.spec.ts`）**：
+   - 校验 10 个标准肌群的 3D 图元覆盖、网格名全局唯一与双向解析、前/后视图 `z` 半空间分布与左右对称性；
+   - 校验 `resolveMuscleMaterialStyle` 9 组状态颜色与 `getMuscleVisualTokens` 一致及视觉参数单调递增、红区呼吸周期与 `reducedMotion` 降级、相机方位角跨 `±π` 最短路径插值收敛；
+   - 通过静态源码守卫确认纯 TS 模块零 `three`/Vue/DOM/BOM 引用、`MuscleHeatmapSvg.vue` 懒加载 `MuscleBody3dStage.vue` 且页面层不静态导入 `three`。
+8. **通用可编辑数字步进组件纯算法单测（`tests/numericStepper.spec.ts`，对应 `AC-06-7`）**：
+   - 校验整数/小数精度推断与 `inputmode`、编辑态允许暂时清空而不强制弹回、`blur`/`Enter` 过滤单位字符与 `[min, max]` 钳制、空值/非法值回退原合法值、`- / +` 边界禁用及双主题样式契约。
 
 ### 2.2 后端 Pytest 分层测试策略
 
 #### 层级 A：纯领域引擎单元测试（`backend/tests/unit/`，零 DB、零 FastAPI、零网络）
 
-- **`test_fatigue_engine.py`（`AC-02-1`）**：显式注入固定 `now = datetime(2026, 12, 26, 12, 0, tzinfo=timezone.utc)`，测试 `0h / 24h / 48h / 72h / 80h` 衰减单调性与理论值误差 `≤ 0.01`，测试边界向量 `[0, 39, 39.99, 40, 69, 69.99, 70, 100, 130]` 的钳位与三色分级 100% 准确。
+- **`test_fatigue_engine.py`（`AC-02-1`, `AC-02-5`）**：显式注入固定 `now = datetime(2026, 12, 26, 12, 0, tzinfo=timezone.utc)`，测试 `0h / 24h / 48h / 72h / 80h` 衰减单调性与理论值误差 `≤ 0.01`，测试边界向量 `[0, 39, 39.99, 40, 69, 69.99, 70, 100, 130]` 的钳位与三色分级 100% 准确；同时验证时间轴推演 `offset_hours = 0/24/48/72` 疲劳单调衰减与准备度回升、`preview_today_plan=True` 叠加今日课表虚拟负荷后目标肌群 `fatigue_delta > 0`、“课表预演 + 48h 衰减”组合推演确定性以及 `rest`/`completed` 状态 `preview_applied=False`。
 - **`test_plan_rules_engine.py`（`AC-03-1`）**：构造基准 35 分钟课表（含深蹲、箭步蹲、俯卧撑、平板支撑），参数化验证 `["time_15min"]`、`["knee_discomfort"]`、`["poor_sleep"]` 及 `["time_15min", "knee_discomfort"]` 组合，严格断言时长上限、高膝压清零、容量降幅 `[20%, 40%]` 与推理标签非空。
 - **`test_session_diagnosis_engine.py`（`AC-09-1`）**：按 `AC-09-1` 精确构造序列 A（稳定 -> `None`）、序列 B（连续掉分 -> `6`, `consecutive_score_drop`）、序列 C（耗时 +40% 且得分 70 -> `5`, `duration_spike_low_score`），断言误差 = 0。
 - **`test_analytics_engine.py`（`AC-11-1`）**：构造数据集 1（健康渐进 -> 0 预警）、数据集 2（连续 2 周 `±2.5%` -> 触发 `plateau`）、数据集 3（`ACWR = 1.48` 以及连续 3 天 `< 50` 且下滑 10 分双分支 -> 触发 `overtraining`），并重复调用数据集 1 两次断言输出 JSON 字节级一致。
@@ -114,9 +125,12 @@
 - **P95 延迟 SLA 测试（`AC-NFR-02`）**：对 `/dashboard/overview`、`/dashboard/fatigue-heatmap`、`/sessions/{id}`、`/analytics/trends`、`/analytics/audit-logs` 各连续请求 20 次，计算第 95 百分位耗时断言 `≤ 200 ms` 且状态码全部 `200`。
 - **Alembic 迁移与方言兼容性测试（`AC-NFR-04`）**：在空白 SQLite 路径执行 `alembic upgrade head` 与种子脚本，同时静态检查迁移脚本不含 SQLite 专有 `AUTOINCREMENT` 或非标准列类型。
 
-### 2.3 人工/沙盒端到端验收清单（`M-01` ~ `M-12`）
+### 2.3 人工/沙盒端到端验收清单（`M-01` ~ `M-14`）
 
-针对浏览器视觉渲染、摄像头轨道释放、Web Speech 发声、ECharts 交互与桌面响应式排版等强感官指标，每次里程碑交付前在 Chrome/Edge 稳定版按 `M-01` ~ `M-12` 顺序逐项勾选（对应 `docs/02-acceptance-criteria.md` 中全部 `[Manual/Sandbox]` 项）。
+针对浏览器视觉渲染、摄像头轨道释放、Web Speech 发声、ECharts 交互、3D WebGL 视图与桌面响应式排版等强感官指标，每次里程碑交付前在 Chrome/Edge 稳定版按 `M-01` ~ `M-14` 顺序逐项勾选（对应 `docs/02-acceptance-criteria.md` 中全部 `[Manual/Sandbox]` 项）。
+
+- `M-13`（对应 `AC-02-4`）：在 `normal_trainee` 与 `overtrained_alert` 两个角色下分别切至 Dashboard 热力图 `3D` 视图，依次悬停与点击 `quads` / `chest` / `lower_back`，确认详情面板与 10 肌群快捷条实时同步且相机自动转向对应正/背面；使用 Chrome `--disable-webgl` 验证禁用 WebGL 时自动回退 2D SVG 并显示琥珀色提示、零白屏；在 3D 视图下切换至其他页面确认控制台无 WebGL 上下文泄漏告警。
+- `M-14`（对应 `AC-02-6`）：在 Dashboard 热力图模块拖动 `0h ~ 72h` 时间轴滑块并点击 `此刻 / +12h / +24h / +48h / +72h` 快捷刻度与 `预演今日课表负荷` 开关，确认 2D 与 3D 人体热力图实时同步变色、推演态显示准备度对照（如 `42.0 → 68.5 (+26.5)`）与选中肌群 `fatigue_delta` 徽章；点击 `回到此刻` 及切换沙盒角色/重置演示数据时自动复位至 `0h / 未预演`。
 
 ### 2.4 反作弊与质量门禁铁律（`AGENTS.md §6.2`）
 

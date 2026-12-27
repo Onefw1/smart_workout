@@ -2,19 +2,27 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
+  SIMULATION_TIMELINE_PRESETS,
   STATE_CAPSULE_DEFINITIONS,
   computeReadinessRingOffset,
   computeWeeklyVolumeSummary,
   formatConstraintLabel,
   formatExercisePrescription,
   formatFallbackReason,
+  formatFatigueDeltaBadge,
+  formatReadinessComparison,
   formatRelativeStimulusTime,
+  formatSignedDecimal,
   formatSignedDelta,
+  formatSimulationOffsetLabel,
+  formatSimulationStateText,
   getDiffChangeMeta,
   getMuscleActionGuidance,
   getMuscleVisualTokens,
+  getPlanPreviewAvailability,
   getPlanStatusLabel,
   getReadinessVisualMeta,
+  getSimulationDeltaBadgeClass,
   selectDefaultMuscleKey,
   toggleConstraintSelection,
 } from '@/components/dashboardFormatters'
@@ -37,6 +45,7 @@ function makeMuscle(overrides: Partial<MuscleFatigueItem> = {}): MuscleFatigueIt
     display_name: '股四头肌',
     view_side: 'front',
     fatigue_score: 25.5,
+    fatigue_delta: 0.0,
     level: 'green',
     level_label: '低疲劳/已恢复',
     hours_to_green: 0,
@@ -253,7 +262,7 @@ describe('Dashboard formatters and pure interaction helpers', () => {
     )
   })
 
-  it('renders all 10 standard muscle zones in MuscleHeatmapSvg.vue (AC-02-2)', () => {
+  it('renders all 10 standard muscle zones and simulation controls in MuscleHeatmapSvg.vue (AC-02-2, AC-02-6)', () => {
     const svgComponentPath = resolve(__dirname, '../src/components/MuscleHeatmapSvg.vue')
     const source = readFileSync(svgComponentPath, 'utf-8')
     for (const muscleKey of MUSCLE_GROUP_KEYS) {
@@ -261,5 +270,66 @@ describe('Dashboard formatters and pure interaction helpers', () => {
         `data-muscle-key="${muscleKey}"`,
       )
     }
+    expect(source).toContain('72h 恢复推演与课表预演')
+    expect(source).toContain('预演今日课表负荷')
+    expect(source).toContain('回到此刻')
+    expect(source).toContain('fatigue-timeline-slider')
+  })
+
+  it('formats 72h simulation labels, readiness comparison, fatigue delta badges, and preview availability (AC-02-5)', () => {
+    expect([...SIMULATION_TIMELINE_PRESETS]).toEqual([0, 12, 24, 48, 72])
+    expect(formatSimulationOffsetLabel(0)).toBe('此刻')
+    expect(formatSimulationOffsetLabel(24)).toBe('+24h')
+    expect(formatSimulationOffsetLabel(72)).toBe('+72h')
+
+    expect(formatSimulationStateText(0, false, false)).toBe('实时状态（此刻）')
+    expect(formatSimulationStateText(24, false, false)).toBe('推演态 · +24h 后恢复预测')
+    expect(formatSimulationStateText(0, true, true)).toBe('推演态 · 预演今日课表后此刻')
+    expect(formatSimulationStateText(48, true, true)).toBe('推演态 · 预演今日课表 +48h 后')
+    expect(formatSimulationStateText(0, true, false)).toBe('推演态 · 今日课表无需叠加负荷')
+
+    expect(formatSignedDecimal(26.5, 1)).toBe('+26.5')
+    expect(formatSignedDecimal(-14.24, 1)).toBe('-14.2')
+    expect(formatSignedDecimal(-0.0, 1)).toBe('0.0')
+
+    expect(formatReadinessComparison(42.0, 68.5, 26.5)).toBe('42.0 → 68.5 (+26.5)')
+    expect(formatReadinessComparison(86.0, 61.2, -24.8)).toBe('86.0 → 61.2 (-24.8)')
+    expect(formatFatigueDeltaBadge(18.75)).toBe('+18.8')
+    expect(formatFatigueDeltaBadge(-22.34)).toBe('-22.3')
+    expect(formatFatigueDeltaBadge(0)).toBe('0.0')
+
+    expect(getSimulationDeltaBadgeClass(12.5, true)).toContain('emerald')
+    expect(getSimulationDeltaBadgeClass(-12.5, true)).toContain('crimson')
+    expect(getSimulationDeltaBadgeClass(-12.5, false)).toContain('emerald')
+    expect(getSimulationDeltaBadgeClass(12.5, false)).toContain('crimson')
+    expect(getSimulationDeltaBadgeClass(0, true)).toContain('text-linear-muted')
+
+    const activeDay: WorkoutPlanDay = {
+      plan_id: 10,
+      plan_date: '2026-12-26',
+      day_of_week: 6,
+      day_label: '周六',
+      title: '全身综合',
+      status: 'scheduled_today',
+      estimated_duration_min: 35,
+      total_volume_score: 260,
+      target_muscles: ['quads', 'glutes'],
+      exercises: [makeExercise()],
+      can_launch_trainer: true,
+      default_vision_exercise: 'squat',
+    }
+    expect(getPlanPreviewAvailability(activeDay)).toEqual({
+      enabled: true,
+      disabledReason: null,
+    })
+    expect(getPlanPreviewAvailability({ ...activeDay, status: 'rest', exercises: [] })).toEqual({
+      enabled: false,
+      disabledReason: '今日为休息日，无可预演的训练负荷',
+    })
+    expect(getPlanPreviewAvailability({ ...activeDay, status: 'completed' })).toEqual({
+      enabled: false,
+      disabledReason: '今日课表已完成，负荷已计入 72h 实测数据',
+    })
+    expect(getPlanPreviewAvailability(null).enabled).toBe(false)
   })
 })
