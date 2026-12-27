@@ -98,7 +98,7 @@ onMounted(() => {
           Cycle Analytics, Forecast &amp; Audit Trail · FR-11 / FR-12
         </p>
         <h2 class="mt-0.5 text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
-          Analytics &amp; Plan 周期趋势与追溯
+          周期趋势 · 周课表与审计追溯
         </h2>
       </div>
       <span

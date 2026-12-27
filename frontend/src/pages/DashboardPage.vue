@@ -27,12 +27,19 @@ import type {
   StateConstraintKey,
   WeeklyPlanResponse,
 } from '@/services/types'
+import { useProfileStore } from '@/stores/profileStore'
 import { useSandboxStore } from '@/stores/sandboxStore'
 import { useTrainerStore } from '@/stores/trainerStore'
 
 const router = useRouter()
+const profileStore = useProfileStore()
 const sandboxStore = useSandboxStore()
 const trainerStore = useTrainerStore()
+
+const inheritedConstraints = computed<StateConstraintKey[]>(() => {
+  const profile = profileStore.getProfile(sandboxStore.activePersonaKey)
+  return profile?.derived_constraints ?? []
+})
 
 const overview = ref<DashboardOverviewResponse | null>(null)
 const heatmap = ref<FatigueHeatmapResponse | null>(null)
@@ -195,6 +202,7 @@ async function loadDashboardData(preserveMuscleSelection = false): Promise<void>
       getDashboardOverview(personaKey),
       getFatigueHeatmap(personaKey, heatmapOptions),
       getWeeklyPlan(personaKey).catch(() => null),
+      profileStore.fetchProfile(personaKey),
     ])
 
     if (seq !== dashboardRequestSeq) {
@@ -481,7 +489,7 @@ onBeforeUnmount(() => {
             <div
               class="flex flex-wrap items-start justify-between gap-2 border-b border-white/[0.06] pb-3"
             >
-              <div>
+              <div class="min-w-0">
                 <p class="linear-kicker font-mono">
                   Today's Workout · {{ overview.today_plan.plan_date }}
                 </p>
@@ -489,12 +497,20 @@ onBeforeUnmount(() => {
                   {{ overview.today_plan.title }}
                 </h2>
               </div>
-              <span
-                class="rounded-md border px-2 py-0.5 text-[11px] font-medium"
-                :class="todayPlanStatusClass"
-              >
-                {{ getPlanStatusLabel(overview.today_plan.status) }}
-              </span>
+              <div class="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+                <RouterLink
+                  to="/plan"
+                  class="rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-1 text-[11px] font-medium text-linear-muted transition hover:border-linear-accent/45 hover:text-indigo-200"
+                >
+                  规划整周课表 →
+                </RouterLink>
+                <span
+                  class="rounded-md border px-2 py-0.5 text-[11px] font-medium"
+                  :class="todayPlanStatusClass"
+                >
+                  {{ getPlanStatusLabel(overview.today_plan.status) }}
+                </span>
+              </div>
             </div>
 
             <div class="grid grid-cols-3 gap-2">
@@ -583,6 +599,7 @@ onBeforeUnmount(() => {
         <div class="linear-card space-y-4 rounded-xl p-4 xl:col-span-7">
           <StateCapsuleSelector
             :selected-constraints="selectedConstraints"
+            :derived-constraints="inheritedConstraints"
             :custom-note="customNote"
             :is-adapting="isAdapting"
             :has-active-proposal="Boolean(activeProposal)"

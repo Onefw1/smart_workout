@@ -6,6 +6,9 @@ import {
   formatFallbackReason,
 } from '@/components/dashboardFormatters'
 import {
+  PRIMARY_GOAL_LABELS,
+  WEEKLY_CUSTOM_GOAL_MAX_LENGTH,
+  buildWeeklyCustomGoalPayload,
   classifyGuardrailNotes,
   getWeeklyDayActionMeta,
   summarizeWeeklyPlanProposal,
@@ -17,6 +20,7 @@ import {
 } from '@/services/plansApi'
 import type {
   PersonaKey,
+  PrimaryGoal,
   WeeklyPlanDayDiff,
   WeeklyPlanGenerateRequest,
   WeeklyPlanGenerateResponse,
@@ -32,6 +36,7 @@ const props = defineProps<{
     search_provider_configured: boolean
     primary_goal: string
   } | null
+  profileDirty?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -40,7 +45,7 @@ const emit = defineEmits<{
 }>()
 
 const enableOnlineSearch = ref(true)
-const customGoalInput = ref(props.profile?.custom_goal_note ?? '')
+const customGoalInput = ref('')
 const pastedUrl1 = ref('')
 const pastedUrl2 = ref('')
 const pastedUrl3 = ref('')
@@ -55,6 +60,26 @@ const isDiscarding = ref(false)
 const actionError = ref<string | null>(null)
 const actionFeedback = ref<string | null>(null)
 const finalizedStatus = ref<'adopted' | 'discarded' | null>(null)
+
+const profileGoalNote = computed(() => (props.profile?.custom_goal_note ?? '').trim())
+
+const profileGoalLabel = computed(() => {
+  const goal = props.profile?.primary_goal
+  if (!goal) {
+    return '未设置'
+  }
+  return PRIMARY_GOAL_LABELS[goal as PrimaryGoal] ?? goal
+})
+
+const hasTemporaryPreference = computed(() => customGoalInput.value.trim().length > 0)
+
+const composedCustomGoal = computed(() =>
+  buildWeeklyCustomGoalPayload(props.profile?.custom_goal_note ?? null, customGoalInput.value),
+)
+
+const effectiveGoalPreview = computed(() => composedCustomGoal.value ?? profileGoalNote.value)
+
+const effectiveGoalLength = computed(() => effectiveGoalPreview.value.length)
 
 const collectedUrls = computed(() =>
   [pastedUrl1.value, pastedUrl2.value, pastedUrl3.value]
@@ -158,7 +183,7 @@ watch(
   () => props.personaKey,
   () => {
     resetAll()
-    customGoalInput.value = props.profile?.custom_goal_note ?? ''
+    customGoalInput.value = ''
     pastedUrl1.value = ''
     pastedUrl2.value = ''
     pastedUrl3.value = ''
@@ -184,8 +209,10 @@ async function onGenerate(): Promise<void> {
     generateError.value = urlValidationError.value
     return
   }
-  if (customGoalInput.value.length > 300) {
-    generateError.value = '自定义补充目标不能超过 300 字'
+  if (effectiveGoalLength.value > WEEKLY_CUSTOM_GOAL_MAX_LENGTH) {
+    generateError.value =
+      `合并后的目标说明（画像自定义目标 + 本次临时偏好）共 ${effectiveGoalLength.value} 字，` +
+      `超过 ${WEEKLY_CUSTOM_GOAL_MAX_LENGTH} 字上限，请精简临时偏好`
     return
   }
   if (pastedNoteText.value.length > 4000) {
@@ -195,7 +222,8 @@ async function onGenerate(): Promise<void> {
 
   const payload: WeeklyPlanGenerateRequest = {
     persona_key: props.personaKey,
-    custom_goal_input: customGoalInput.value.trim() ? customGoalInput.value.trim() : null,
+    // Blank temporary preference -> null so backend auto-inherits the saved profile goal note.
+    custom_goal_input: composedCustomGoal.value,
     enable_online_search: enableOnlineSearch.value,
     pasted_note_urls: collectedUrls.value,
     pasted_note_text: pastedNoteText.value.trim() ? pastedNoteText.value.trim() : null,
@@ -318,21 +346,53 @@ function diffCardClass(diff: WeeklyPlanDayDiff): string {
           <span class="font-mono text-[10px] text-linear-subtle">{{ searchProviderHint }}</span>
         </div>
 
-        <!-- Custom goal input -->
+        <!-- Inherited profile goal summary -->
+        <div
+          class="rounded-lg border border-athletic-emerald/25 bg-athletic-emerald/[0.04] px-3 py-2.5 text-[11px] leading-relaxed"
+          data-testid="profile-goal-inheritance-summary"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-medium text-emerald-200">将沿用上方画像目标</span>
+            <span class="font-mono text-[10px] text-linear-subtle">
+              主目标 · {{ profileGoalLabel }}
+            </span>
+          </div>
+          <p v-if="profileGoalNote" class="mt-1 text-linear-muted">
+            画像自定义目标说明：<span class="text-linear-ink">{{ profileGoalNote }}</span>
+          </p>
+          <p v-else class="mt-1 text-linear-muted">
+            上方画像未填写自定义目标说明，将按主目标与长期保护约束编排。
+          </p>
+          <p v-if="hasTemporaryPreference" class="mt-1 text-amber-200/90">
+            本次临时追加偏好：{{ customGoalInput.trim() }}
+          </p>
+        </div>
+
+        <!-- Temporary preference input (narrowed semantics, never overlaps profile goal) -->
         <label class="block space-y-1.5">
           <span class="flex items-center justify-between text-[11px] text-linear-muted">
-            <span>自定义补充目标（可选，留空沿用画像目标说明）</span>
-            <span class="font-mono text-[10px] text-linear-subtle">
-              {{ customGoalInput.length }} / 300
+            <span>本次临时追加偏好（选填，留空自动沿用上方画像目标）</span>
+            <span
+              class="font-mono text-[10px]"
+              :class="
+                effectiveGoalLength > WEEKLY_CUSTOM_GOAL_MAX_LENGTH
+                  ? 'text-rose-300'
+                  : 'text-linear-subtle'
+              "
+            >
+              {{ effectiveGoalLength }} / {{ WEEKLY_CUSTOM_GOAL_MAX_LENGTH }}
             </span>
           </span>
           <input
             v-model="customGoalInput"
             type="text"
-            maxlength="300"
-            placeholder="例如：本周想重点强化臀腿与核心，避免跳跃扰民，每晚 40 分钟内完成"
+            :maxlength="WEEKLY_CUSTOM_GOAL_MAX_LENGTH"
+            placeholder="仅填本次临时偏好，例如：本周想重点强化臀腿与核心，避免跳跃扰民"
             class="w-full rounded-lg border border-white/[0.08] bg-linear-canvas px-3 py-2 text-xs text-linear-ink placeholder-linear-subtle transition-colors focus:border-linear-accent/70 focus:outline-none"
           />
+          <span class="block text-[10px] leading-relaxed text-linear-subtle">
+            留空时由后端自动沿用上方已保存的个人画像目标；若填写则作为本次临时追加偏好与画像目标合并使用，不会改写画像。
+          </span>
         </label>
 
         <!-- Pasted URLs + text -->
@@ -392,14 +452,23 @@ function diffCardClass(diff: WeeklyPlanDayDiff): string {
               全链路零中断：检索与 SSR 解析总超时 ≤ 4.0s，LLM 提纯 ≤ 8.0s，异常自动回退确定性规则引擎与精选攻略库。
             </p>
           </div>
-          <button
-            type="button"
-            :disabled="isGenerating || isAdopting || isDiscarding"
-            class="linear-btn-primary shrink-0 rounded-lg px-4 py-2 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-45"
-            @click="onGenerate"
-          >
-            {{ isGenerating ? '四阶段流水线执行中...' : '生成 7 天专属计划' }}
-          </button>
+          <div class="flex shrink-0 flex-wrap items-center justify-end gap-2">
+            <span
+              v-if="profileDirty"
+              role="alert"
+              class="rounded-md border border-athletic-amber/35 bg-athletic-amber/[0.08] px-2.5 py-1.5 text-[11px] font-medium leading-snug text-amber-200"
+            >
+              上方个人画像有未保存修改，建议先保存画像再生成
+            </span>
+            <button
+              type="button"
+              :disabled="isGenerating || isAdopting || isDiscarding"
+              class="linear-btn-primary shrink-0 rounded-lg px-4 py-2 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-45"
+              @click="onGenerate"
+            >
+              {{ isGenerating ? '四阶段流水线执行中...' : '生成 7 天专属计划' }}
+            </button>
+          </div>
         </div>
       </div>
 

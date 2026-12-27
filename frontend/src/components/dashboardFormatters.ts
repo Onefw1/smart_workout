@@ -319,6 +319,13 @@ export function getMuscleActionGuidance(
   }
 }
 
+export function isProfileInheritedConstraint(
+  key: StateConstraintKey,
+  derivedConstraints: readonly StateConstraintKey[] | null | undefined,
+): boolean {
+  return Boolean(derivedConstraints && derivedConstraints.includes(key))
+}
+
 export function toggleConstraintSelection(
   current: readonly StateConstraintKey[],
   key: StateConstraintKey,

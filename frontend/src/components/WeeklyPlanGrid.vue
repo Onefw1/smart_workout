@@ -38,9 +38,17 @@ function getLaunchExerciseLabel(code: VisionExerciseCode | null): string {
           本周训练课表视图（周一至周日）
         </h3>
       </div>
-      <span class="text-xs text-linear-subtle">
-        今日待练/已调优卡片支持一键跳转 AI Trainer 预选视觉纠偏动作
-      </span>
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-xs text-linear-subtle">
+          今日待练/已调优卡片支持一键跳转 AI Trainer 预选视觉纠偏动作
+        </span>
+        <RouterLink
+          to="/plan"
+          class="rounded-md border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 text-[11px] font-medium text-linear-muted transition hover:border-linear-accent/45 hover:text-indigo-200"
+        >
+          AI 重新规划整周 →
+        </RouterLink>
+      </div>
     </div>
 
     <div class="mt-4 grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-7">

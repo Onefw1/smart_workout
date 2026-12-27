@@ -14,6 +14,8 @@ const profileStore = useProfileStore()
 const sandboxStore = useSandboxStore()
 
 const pageFeedback = ref<string | null>(null)
+const feedbackKind = ref<'profile_saved' | 'plan_adopted' | 'plan_discarded' | null>(null)
+const profileDirty = ref(false)
 
 const activeProfile = computed<UserProfileResponse | null>(
   () => profileStore.profileByPersona[sandboxStore.activePersonaKey] ?? null,
@@ -23,23 +25,31 @@ async function loadProfile(): Promise<void> {
   await profileStore.fetchProfile(sandboxStore.activePersonaKey)
 }
 
+function onProfileDirtyChange(dirty: boolean): void {
+  profileDirty.value = dirty
+}
+
 function onProfileSaved(updated: UserProfileResponse): void {
   profileStore.applyProfile(updated)
+  profileDirty.value = false
+  feedbackKind.value = 'profile_saved'
   pageFeedback.value =
     `画像已保存 · 顶栏角色头像已同步 · BMI ${formatBmiValue(updated.bmi)}（${updated.bmi_category}）· ` +
     `长期保护约束 ${updated.derived_constraints.length} 项已在微调与周计划中生效`
 }
 
 function onPlanAdopted(response: WeeklyPlanProposalAdoptResponse): void {
+  feedbackKind.value = 'plan_adopted'
   pageFeedback.value =
     `已采纳整周计划草案 #${response.proposal_id}：更新 ${response.updated_days_count} 天，` +
     `保留已完成历史天 ${response.preserved_completed_days} 天，审计记录 #${response.audit_revision_id} 已写入，` +
-    'Dashboard 与 Analytics & Plan 已同步。'
-  // Notify other pages (Dashboard / Analytics & Plan) to reload their plan context.
+    'Dashboard 与周期趋势（周课表与审计）已同步。'
+  // Notify other pages (Dashboard / 周期趋势) to reload their plan context.
   sandboxStore.revisionTick += 1
 }
 
 function onPlanDiscarded(): void {
+  feedbackKind.value = 'plan_discarded'
   pageFeedback.value = '已放弃整周计划草案，原周课表与审计日志保持零变更。'
 }
 
@@ -47,6 +57,8 @@ watch(
   [() => sandboxStore.activePersonaKey, () => sandboxStore.resetTick],
   () => {
     pageFeedback.value = null
+    feedbackKind.value = null
+    profileDirty.value = false
     void loadProfile()
   },
 )
@@ -67,7 +79,7 @@ onMounted(() => {
           Profile Archive &amp; Weekly Plan Generator · FR-13 / FR-14
         </p>
         <h2 class="mt-0.5 text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
-          Profile &amp; Plan 画像与计划工作台
+          Profile &amp; Weekly Plan 个人画像与周计划工作台
         </h2>
       </div>
       <div class="flex flex-wrap items-center gap-2">
@@ -99,10 +111,30 @@ onMounted(() => {
     <!-- Global page feedback -->
     <div
       v-if="pageFeedback"
-      class="flex items-center gap-2 rounded-xl border border-athletic-emerald/30 bg-athletic-emerald/[0.07] px-4 py-2.5 text-xs text-emerald-100"
+      class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-athletic-emerald/30 bg-athletic-emerald/[0.07] px-4 py-2.5 text-xs text-emerald-100"
     >
-      <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-athletic-emerald" />
-      <span>{{ pageFeedback }}</span>
+      <div class="flex min-w-0 flex-1 items-center gap-2">
+        <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-athletic-emerald" />
+        <span>{{ pageFeedback }}</span>
+      </div>
+      <div
+        v-if="feedbackKind === 'plan_adopted'"
+        class="flex flex-wrap items-center gap-2"
+        data-testid="plan-adopted-next-links"
+      >
+        <RouterLink
+          to="/"
+          class="rounded-md border border-athletic-emerald/40 bg-athletic-emerald/15 px-2.5 py-1 text-[11px] font-medium text-emerald-100 transition hover:bg-athletic-emerald/25"
+        >
+          前往 Dashboard 查看今日课表
+        </RouterLink>
+        <RouterLink
+          to="/analytics"
+          class="rounded-md border border-white/[0.12] bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-linear-ink transition hover:border-white/[0.2] hover:bg-white/[0.08]"
+        >
+          前往周期趋势查看周课表与审计
+        </RouterLink>
+      </div>
     </div>
 
     <!-- Error State -->
@@ -133,6 +165,7 @@ onMounted(() => {
         :persona-key="sandboxStore.activePersonaKey"
         :profile="activeProfile"
         @saved="onProfileSaved"
+        @dirty-change="onProfileDirtyChange"
       />
 
       <!-- Downstream: XHS guide extraction + 7-day plan generation -->
@@ -140,6 +173,7 @@ onMounted(() => {
         :key="`generator-${sandboxStore.activePersonaKey}-${sandboxStore.resetTick}`"
         :persona-key="sandboxStore.activePersonaKey"
         :profile="activeProfile"
+        :profile-dirty="profileDirty"
         @adopted="onPlanAdopted"
         @discarded="onPlanDiscarded"
       />

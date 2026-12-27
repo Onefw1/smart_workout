@@ -21,6 +21,7 @@ import {
   formatBmiValue,
   getBmiCategoryStyle,
   getLongTermConstraintMeta,
+  isProfileDirty,
   resolveAvatarImageSrc,
   toggleEquipmentSelection,
   toggleInjurySelection,
@@ -45,6 +46,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   saved: [profile: UserProfileResponse]
+  'dirty-change': [dirty: boolean]
 }>()
 
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -105,6 +107,32 @@ const localDerivedConstraints = computed(() =>
 )
 
 const customGoalLength = computed(() => customGoalNote.value.length)
+
+const draftSnapshot = computed(() => ({
+  display_name: displayName.value,
+  avatar_data: avatarData.value,
+  gender: gender.value,
+  age: age.value,
+  height_cm: heightCm.value,
+  weight_kg: weightKg.value,
+  fitness_level: fitnessLevel.value,
+  primary_goal: primaryGoal.value,
+  custom_goal_note: customGoalNote.value,
+  weekly_training_days: weeklyTrainingDays.value,
+  session_duration_min: sessionDurationMin.value,
+  available_equipment: availableEquipment.value,
+  chronic_injuries: chronicInjuries.value,
+}))
+
+const isDirty = computed(() => isProfileDirty(props.profile, draftSnapshot.value))
+
+watch(
+  isDirty,
+  (dirty) => {
+    emit('dirty-change', dirty)
+  },
+  { immediate: true },
+)
 
 function selectPreset(presetId: string): void {
   avatarData.value = presetId
@@ -644,6 +672,9 @@ async function onSave(): Promise<void> {
       <div class="min-w-0 flex-1 space-y-1">
         <p v-if="saveError" class="text-xs text-rose-300">{{ saveError }}</p>
         <p v-else-if="savedFeedback" class="text-xs text-emerald-300">{{ savedFeedback }}</p>
+        <p v-else-if="isDirty" class="text-xs text-amber-200">
+          当前个人画像有未保存修改：保存后顶栏头像、长期保护约束与周计划生成才会同步生效。
+        </p>
         <p v-else class="text-xs text-linear-subtle">
           保存后顶栏当前角色头像与全站长期保护约束将立即同步。
         </p>

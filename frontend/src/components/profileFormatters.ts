@@ -632,6 +632,73 @@ export function deriveLongTermConstraints(
   return constraints
 }
 
+export const WEEKLY_CUSTOM_GOAL_MAX_LENGTH = 300
+
+export interface ProfileEditableSnapshot {
+  display_name: string
+  avatar_data: string | null
+  gender: ProfileGender
+  age: number
+  height_cm: number
+  weight_kg: number
+  fitness_level: FitnessLevel
+  primary_goal: PrimaryGoal
+  custom_goal_note: string | null
+  weekly_training_days: number
+  session_duration_min: number
+  available_equipment: readonly EquipmentKey[]
+  chronic_injuries: readonly ChronicInjuryKey[]
+}
+
+function sameOrderedStringArray(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((item, idx) => item === b[idx])
+}
+
+/**
+ * Compare the editable profile form snapshot against the persisted profile so
+ * the /plan page can warn before generating a weekly plan with unsaved edits.
+ */
+export function isProfileDirty(
+  persisted: ProfileEditableSnapshot,
+  draft: ProfileEditableSnapshot,
+): boolean {
+  return (
+    draft.display_name !== persisted.display_name ||
+    (draft.avatar_data ?? null) !== (persisted.avatar_data ?? null) ||
+    draft.gender !== persisted.gender ||
+    draft.age !== persisted.age ||
+    draft.height_cm !== persisted.height_cm ||
+    draft.weight_kg !== persisted.weight_kg ||
+    draft.fitness_level !== persisted.fitness_level ||
+    draft.primary_goal !== persisted.primary_goal ||
+    (draft.custom_goal_note ?? '') !== (persisted.custom_goal_note ?? '') ||
+    draft.weekly_training_days !== persisted.weekly_training_days ||
+    draft.session_duration_min !== persisted.session_duration_min ||
+    !sameOrderedStringArray(draft.available_equipment, persisted.available_equipment) ||
+    !sameOrderedStringArray(draft.chronic_injuries, persisted.chronic_injuries)
+  )
+}
+
+/**
+ * Weekly plan generator "temporary preference" input semantics:
+ * - blank input -> null so backend auto-inherits the saved profile goal note;
+ * - non-blank input -> merge with saved profile custom goal note as an add-on.
+ */
+export function buildWeeklyCustomGoalPayload(
+  profileGoalNote: string | null | undefined,
+  temporaryPreference: string,
+): string | null {
+  const extra = temporaryPreference.trim()
+  if (!extra) {
+    return null
+  }
+  const base = (profileGoalNote ?? '').trim()
+  if (!base) {
+    return extra
+  }
+  return `${base}；补充偏好：${extra}`
+}
+
 export function toggleEquipmentSelection(
   current: readonly EquipmentKey[],
   key: EquipmentKey,

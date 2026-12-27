@@ -1,14 +1,26 @@
 <script setup lang="ts">
-import { STATE_CAPSULE_DEFINITIONS } from '@/components/dashboardFormatters'
+import { computed } from 'vue'
+import {
+  STATE_CAPSULE_DEFINITIONS,
+  isProfileInheritedConstraint,
+} from '@/components/dashboardFormatters'
+import { getLongTermConstraintMeta } from '@/components/profileFormatters'
 import type { StateConstraintKey } from '@/services/types'
 
-const props = defineProps<{
-  selectedConstraints: StateConstraintKey[]
-  customNote: string
-  isAdapting: boolean
-  hasActiveProposal: boolean
-  disabled?: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    selectedConstraints: StateConstraintKey[]
+    customNote: string
+    isAdapting: boolean
+    hasActiveProposal: boolean
+    derivedConstraints?: StateConstraintKey[]
+    disabled?: boolean
+  }>(),
+  {
+    derivedConstraints: () => [],
+    disabled: false,
+  },
+)
 
 const emit = defineEmits<{
   'toggle-constraint': [key: StateConstraintKey]
@@ -17,8 +29,18 @@ const emit = defineEmits<{
   'reset-selection': []
 }>()
 
+const inheritedConstraints = computed<StateConstraintKey[]>(() => props.derivedConstraints ?? [])
+
+const inheritedSummary = computed(() =>
+  inheritedConstraints.value.map((key) => getLongTermConstraintMeta(key).label).join('、'),
+)
+
 function isSelected(key: StateConstraintKey): boolean {
   return props.selectedConstraints.includes(key)
+}
+
+function isInherited(key: StateConstraintKey): boolean {
+  return isProfileInheritedConstraint(key, inheritedConstraints.value)
 }
 
 function onCustomInput(event: Event): void {
@@ -51,6 +73,27 @@ function onCustomInput(event: Event): void {
       </button>
     </div>
 
+    <!-- Profile-derived long-term protection strip -->
+    <div
+      class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-athletic-emerald/25 bg-athletic-emerald/[0.05] px-3 py-2"
+      data-testid="inherited-profile-constraints"
+    >
+      <div class="flex min-w-0 flex-wrap items-center gap-1.5 text-[11px]">
+        <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-athletic-emerald" />
+        <span class="font-medium text-emerald-200">已自动继承个人画像长期保护</span>
+        <span v-if="inheritedConstraints.length > 0" class="text-linear-muted">
+          · {{ inheritedConstraints.length }} 项常驻底线：{{ inheritedSummary }}
+        </span>
+        <span v-else class="text-linear-muted"> · 当前画像未设置长期保护约束</span>
+      </div>
+      <RouterLink
+        to="/plan"
+        class="shrink-0 rounded-md border border-athletic-emerald/30 bg-white/[0.02] px-2 py-0.5 text-[11px] font-medium text-emerald-200 transition hover:border-athletic-emerald/55 hover:bg-athletic-emerald/[0.1]"
+      >
+        前往 /plan 修改画像 →
+      </RouterLink>
+    </div>
+
     <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
       <button
         v-for="capsule in STATE_CAPSULE_DEFINITIONS"
@@ -62,7 +105,9 @@ function onCustomInput(event: Event): void {
         :class="
           isSelected(capsule.key)
             ? 'border-linear-accent/65 bg-linear-accent/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
-            : 'border-white/[0.07] bg-linear-panel hover:border-white/[0.14] hover:bg-linear-elevated'
+            : isInherited(capsule.key)
+              ? 'border-athletic-emerald/30 bg-athletic-emerald/[0.035] hover:border-athletic-emerald/50 hover:bg-athletic-emerald/[0.07]'
+              : 'border-white/[0.07] bg-linear-panel hover:border-white/[0.14] hover:bg-linear-elevated'
         "
         @click="emit('toggle-constraint', capsule.key)"
       >
@@ -76,24 +121,41 @@ function onCustomInput(event: Event): void {
               :class="
                 isSelected(capsule.key)
                   ? 'bg-linear-accent-soft'
-                  : 'bg-white/20 group-hover:bg-white/40'
+                  : isInherited(capsule.key)
+                    ? 'bg-athletic-emerald'
+                    : 'bg-white/20 group-hover:bg-white/40'
               "
             />
             {{ capsule.label }}
           </span>
-          <span
-            class="rounded border px-1.5 py-0.5 text-[10px] font-medium"
-            :class="
-              isSelected(capsule.key)
-                ? 'border-linear-accent/45 bg-linear-accent/20 text-indigo-100'
-                : 'border-white/[0.07] bg-white/[0.03] text-linear-subtle'
-            "
-          >
-            {{ isSelected(capsule.key) ? '已启用' : capsule.badge }}
+          <span class="flex shrink-0 flex-wrap items-center justify-end gap-1">
+            <span
+              v-if="isInherited(capsule.key)"
+              class="rounded border border-athletic-emerald/40 bg-athletic-emerald/[0.1] px-1.5 py-0.5 text-[10px] font-medium text-emerald-200"
+              title="来自个人画像长期保护约束，长期常驻生效"
+            >
+              画像常驻
+            </span>
+            <span
+              class="rounded border px-1.5 py-0.5 text-[10px] font-medium"
+              :class="
+                isSelected(capsule.key)
+                  ? 'border-linear-accent/45 bg-linear-accent/20 text-indigo-100'
+                  : 'border-white/[0.07] bg-white/[0.03] text-linear-subtle'
+              "
+            >
+              {{ isSelected(capsule.key) ? '已启用' : capsule.badge }}
+            </span>
           </span>
         </div>
         <p class="mt-1.5 text-[11px] leading-relaxed text-linear-muted">
           {{ capsule.shortHint }}
+        </p>
+        <p
+          v-if="isInherited(capsule.key)"
+          class="mt-1 text-[10px] leading-snug text-emerald-300/80"
+        >
+          长期保护底线 · 由个人画像自动继承，区别于今日临时胶囊
         </p>
       </button>
     </div>
@@ -108,7 +170,7 @@ function onCustomInput(event: Event): void {
         maxlength="200"
         :value="customNote"
         :disabled="disabled || isAdapting"
-        placeholder="可选补充状态说明（例如：左膝下楼轻微酸胀，优先核心与上肢恢复）"
+        placeholder="可选补充今日临时状态说明（例如：左膝下楼轻微酸胀，优先核心与上肢恢复）"
         class="w-full flex-1 rounded-lg border border-white/[0.08] bg-linear-canvas px-3 py-2 text-xs text-linear-ink placeholder-linear-subtle transition-colors focus:border-linear-accent/70 focus:outline-none disabled:opacity-55"
         @input="onCustomInput"
       />

@@ -40,8 +40,8 @@ export const router = createRouter({
       name: 'analytics',
       component: AnalyticsPlanPage,
       meta: {
-        title: 'Analytics & Plan 周期趋势与追溯',
-        shortLabel: 'Analytics & Plan',
+        title: '周期趋势 · 周课表与审计追溯',
+        shortLabel: 'Trends & Audit',
       },
     },
     {
@@ -49,8 +49,8 @@ export const router = createRouter({
       name: 'profile-plan',
       component: ProfilePlanPage,
       meta: {
-        title: 'Profile & Plan 画像与计划',
-        shortLabel: 'Profile & Plan',
+        title: '个人画像与周计划工作台',
+        shortLabel: 'Profile & Weekly Plan',
       },
     },
   ],
