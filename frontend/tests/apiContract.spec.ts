@@ -4,11 +4,16 @@ import yaml from 'js-yaml'
 import { describe, expect, it } from 'vitest'
 import { ApiClientError, apiRequest } from '@/services/httpClient'
 import {
+  BMI_CATEGORIES,
+  CHRONIC_INJURY_KEYS,
   DIFF_CHANGE_TYPES,
+  EQUIPMENT_KEYS,
   ERROR_CODES,
   FALLBACK_REASONS,
   FATIGUE_LEVELS,
+  FITNESS_LEVELS,
   FORM_ERROR_CODES,
+  GUIDE_SOURCE_TYPES,
   INFLECTION_REASONS,
   INPUT_SOURCES,
   KNEE_LOAD_LEVELS,
@@ -16,38 +21,64 @@ import {
   MUSCLE_VIEW_SIDES,
   ORCHESTRATION_SOURCES,
   PERSONA_KEYS,
+  PIPELINE_STAGE_KEYS,
+  PIPELINE_STAGE_STATUSES,
   PLAN_DAY_STATUSES,
   PLAN_EXERCISE_CODES,
+  PRIMARY_GOALS,
+  PROFILE_GENDERS,
   READINESS_LEVELS,
   REVISION_STATUSES,
   RISK_ALERT_SEVERITIES,
   RISK_ALERT_TYPES,
   STATE_CONSTRAINT_KEYS,
   VISION_EXERCISE_CODES,
+  WEEKLY_DAY_ACTIONS,
 } from '@/services/types'
+
+interface OpenApiParameter {
+  name?: string
+  in?: string
+  schema?: {
+    type?: string
+    minimum?: number
+    maximum?: number
+    default?: unknown
+    maxItems?: number
+    maxLength?: number
+  }
+}
+
+interface OpenApiOperation {
+  operationId?: string
+  parameters?: OpenApiParameter[]
+  requestBody?: {
+    required?: boolean
+    content?: Record<string, { schema?: { $ref?: string } }>
+  }
+  responses?: Record<string, unknown>
+}
+
+interface OpenApiSchema {
+  enum?: string[]
+  required?: string[]
+  properties?: Record<string, Record<string, unknown>>
+  minItems?: number
+  maxItems?: number
+  items?: { $ref?: string }
+}
 
 interface OpenApiSpec {
   paths: Record<
     string,
     {
-      get?: {
-        parameters?: Array<{
-          name?: string
-          in?: string
-          schema?: { type?: string; minimum?: number; maximum?: number; default?: unknown }
-        }>
-      }
+      get?: OpenApiOperation
+      put?: OpenApiOperation
+      post?: OpenApiOperation
     }
   >
   components: {
-    schemas: Record<
-      string,
-      {
-        enum?: string[]
-        required?: string[]
-        properties?: Record<string, unknown>
-      }
-    >
+    schemas: Record<string, OpenApiSchema>
   }
 }
 
@@ -77,6 +108,14 @@ describe('API contract alignment (api-schema.yaml)', () => {
       ['InflectionReason', INFLECTION_REASONS],
       ['RiskAlertType', RISK_ALERT_TYPES],
       ['RiskAlertSeverity', RISK_ALERT_SEVERITIES],
+      ['ProfileGender', PROFILE_GENDERS],
+      ['FitnessLevel', FITNESS_LEVELS],
+      ['PrimaryGoal', PRIMARY_GOALS],
+      ['EquipmentKey', EQUIPMENT_KEYS],
+      ['ChronicInjuryKey', CHRONIC_INJURY_KEYS],
+      ['GuideSourceType', GUIDE_SOURCE_TYPES],
+      ['PipelineStageStatus', PIPELINE_STAGE_STATUSES],
+      ['WeeklyDayAction', WEEKLY_DAY_ACTIONS],
       ['ErrorCode', ERROR_CODES],
     ]
 
@@ -141,6 +180,102 @@ describe('API contract alignment (api-schema.yaml)', () => {
       expect(target?.properties).toHaveProperty('rpe_score')
       expect(target?.properties).toHaveProperty('rpe_calibration_factor')
     }
+  })
+
+  it('defines v1.3.0 profile, avatar and weekly plan generation contract fields and routes', () => {
+    const schemaPath = resolve(__dirname, '../../docs/contracts/api-schema.yaml')
+    const spec = yaml.load(readFileSync(schemaPath, 'utf-8')) as OpenApiSpec
+    const schemas = spec.components.schemas
+
+    // Inline BmiCategory enum on UserProfileResponse.bmi_category
+    const profileResp = schemas.UserProfileResponse
+    expect(profileResp?.properties?.bmi_category?.enum).toEqual([...BMI_CATEGORIES])
+    for (const field of [
+      'persona_key',
+      'display_name',
+      'avatar_data',
+      'gender',
+      'age',
+      'height_cm',
+      'weight_kg',
+      'bmi',
+      'bmi_category',
+      'fitness_level',
+      'primary_goal',
+      'custom_goal_note',
+      'weekly_training_days',
+      'session_duration_min',
+      'available_equipment',
+      'chronic_injuries',
+      'derived_constraints',
+      'search_provider_configured',
+      'updated_at',
+    ]) {
+      expect(profileResp?.required, `UserProfileResponse missing ${field}`).toContain(field)
+      expect(profileResp?.properties, `UserProfileResponse missing property ${field}`).toHaveProperty(field)
+    }
+
+    const profileUpdate = schemas.UserProfileUpdateRequest
+    for (const field of ['display_name', 'gender', 'age', 'height_cm', 'weight_kg', 'fitness_level']) {
+      expect(profileUpdate?.required).toContain(field)
+    }
+    expect(profileUpdate?.properties).toHaveProperty('avatar_data')
+    expect(profileUpdate?.properties).toHaveProperty('custom_goal_note')
+
+    const generateReq = schemas.WeeklyPlanGenerateRequest
+    expect(generateReq?.properties).toHaveProperty('enable_online_search')
+    expect(generateReq?.properties?.pasted_note_urls?.maxItems).toBe(3)
+    expect(generateReq?.properties?.pasted_note_text?.maxLength).toBe(4000)
+    expect(generateReq?.properties?.custom_goal_input?.maxLength).toBe(300)
+
+    const generateResp = schemas.WeeklyPlanGenerateResponse
+    for (const field of [
+      'proposal_id',
+      'orchestration_source',
+      'fallback_reason',
+      'pipeline_stages',
+      'source_guides',
+      'extracted_insights',
+      'before_week',
+      'after_week',
+      'day_diffs',
+      'preserved_completed_days',
+      'latency_ms',
+    ]) {
+      expect(generateResp?.required, `WeeklyPlanGenerateResponse missing ${field}`).toContain(field)
+      expect(generateResp?.properties).toHaveProperty(field)
+    }
+    expect(generateResp?.properties?.pipeline_stages?.minItems).toBe(4)
+    expect(generateResp?.properties?.day_diffs?.minItems).toBe(7)
+    expect(schemas.PipelineStageTrace?.properties?.stage_key?.enum).toEqual([...PIPELINE_STAGE_KEYS])
+
+    const adoptResp = schemas.WeeklyPlanProposalAdoptResponse
+    for (const field of [
+      'proposal_id',
+      'status',
+      'adopted_at',
+      'updated_days_count',
+      'preserved_completed_days',
+      'audit_revision_id',
+      'weekly_plan',
+    ]) {
+      expect(adoptResp?.required).toContain(field)
+    }
+    const discardResp = schemas.WeeklyPlanProposalDiscardResponse
+    for (const field of ['proposal_id', 'status', 'message']) {
+      expect(discardResp?.required).toContain(field)
+    }
+
+    // Routes
+    expect(spec.paths['/api/v1/profile']?.get?.operationId).toBe('getUserProfile')
+    expect(spec.paths['/api/v1/profile']?.put?.operationId).toBe('updateUserProfile')
+    expect(spec.paths['/api/v1/plans/generate-weekly']?.post?.operationId).toBe('generateWeeklyPlan')
+    expect(spec.paths['/api/v1/plans/weekly-proposals/{proposal_id}/adopt']?.post?.operationId).toBe(
+      'adoptWeeklyPlanProposal',
+    )
+    expect(spec.paths['/api/v1/plans/weekly-proposals/{proposal_id}/discard']?.post?.operationId).toBe(
+      'discardWeeklyPlanProposal',
+    )
   })
 
   it('parses successful responses and ErrorResponse envelopes in httpClient', async () => {

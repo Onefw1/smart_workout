@@ -6,6 +6,10 @@ import type {
   PlanAdaptResponse,
   PlanRevisionAdoptResponse,
   PlanRevisionDiscardResponse,
+  WeeklyPlanGenerateRequest,
+  WeeklyPlanGenerateResponse,
+  WeeklyPlanProposalAdoptResponse,
+  WeeklyPlanProposalDiscardResponse,
   WeeklyPlanResponse,
 } from './types'
 
@@ -56,4 +60,47 @@ export function getWeeklyPlan(
     ...overrides,
     query: personaKey ? { persona_key: personaKey } : undefined,
   })
+}
+
+export function generateWeeklyPlan(
+  payload: WeeklyPlanGenerateRequest,
+  overrides: ApiCallOverrides = {},
+): Promise<WeeklyPlanGenerateResponse> {
+  return apiRequest<WeeklyPlanGenerateResponse>('/api/v1/plans/generate-weekly', {
+    ...overrides,
+    method: 'POST',
+    body: payload,
+  })
+}
+
+export function adoptWeeklyPlanProposal(
+  proposalId: number,
+  personaKey: PersonaKey,
+  overrides: ApiCallOverrides = {},
+): Promise<WeeklyPlanProposalAdoptResponse> {
+  const payload: PersonaActionRequest = { persona_key: personaKey }
+  return apiRequest<WeeklyPlanProposalAdoptResponse>(
+    `/api/v1/plans/weekly-proposals/${proposalId}/adopt`,
+    {
+      ...overrides,
+      method: 'POST',
+      body: payload,
+    },
+  )
+}
+
+export function discardWeeklyPlanProposal(
+  proposalId: number,
+  personaKey: PersonaKey,
+  overrides: ApiCallOverrides = {},
+): Promise<WeeklyPlanProposalDiscardResponse> {
+  const payload: PersonaActionRequest = { persona_key: personaKey }
+  return apiRequest<WeeklyPlanProposalDiscardResponse>(
+    `/api/v1/plans/weekly-proposals/${proposalId}/discard`,
+    {
+      ...overrides,
+      method: 'POST',
+      body: payload,
+    },
+  )
 }

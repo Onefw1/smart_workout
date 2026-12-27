@@ -247,6 +247,7 @@ describe('Dashboard formatters and pure interaction helpers', () => {
     for (const reason of FALLBACK_REASONS) {
       expect(formatFallbackReason(reason)).toContain('规则引擎')
     }
+    expect(formatFallbackReason('timeout', 8.0)).toContain('8.0s')
     for (const changeType of DIFF_CHANGE_TYPES) {
       expect(getDiffChangeMeta(changeType).label.length).toBeGreaterThan(0)
     }

@@ -3,6 +3,7 @@ import DashboardPage from '@/pages/DashboardPage.vue'
 import TrainerPage from '@/pages/TrainerPage.vue'
 import SessionReviewPage from '@/pages/SessionReviewPage.vue'
 import AnalyticsPlanPage from '@/pages/AnalyticsPlanPage.vue'
+import ProfilePlanPage from '@/pages/ProfilePlanPage.vue'
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -41,6 +42,15 @@ export const router = createRouter({
       meta: {
         title: 'Analytics & Plan 周期趋势与追溯',
         shortLabel: 'Analytics & Plan',
+      },
+    },
+    {
+      path: '/plan',
+      name: 'profile-plan',
+      component: ProfilePlanPage,
+      meta: {
+        title: 'Profile & Plan 画像与计划',
+        shortLabel: 'Profile & Plan',
       },
     },
   ],

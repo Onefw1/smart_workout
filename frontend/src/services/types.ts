@@ -127,6 +127,49 @@ export type RiskAlertType = (typeof RISK_ALERT_TYPES)[number]
 export const RISK_ALERT_SEVERITIES = ['warning', 'critical'] as const
 export type RiskAlertSeverity = (typeof RISK_ALERT_SEVERITIES)[number]
 
+export const PROFILE_GENDERS = ['male', 'female', 'other', 'prefer_not_to_say'] as const
+export type ProfileGender = (typeof PROFILE_GENDERS)[number]
+
+export const FITNESS_LEVELS = ['beginner', 'intermediate', 'advanced'] as const
+export type FitnessLevel = (typeof FITNESS_LEVELS)[number]
+
+export const PRIMARY_GOALS = [
+  'fat_loss',
+  'muscle_gain',
+  'posture_correction',
+  'core_strength',
+  'recovery_wellness',
+] as const
+export type PrimaryGoal = (typeof PRIMARY_GOALS)[number]
+
+export const EQUIPMENT_KEYS = [
+  'bodyweight',
+  'dumbbells',
+  'resistance_band',
+  'yoga_mat',
+] as const
+export type EquipmentKey = (typeof EQUIPMENT_KEYS)[number]
+
+export const CHRONIC_INJURY_KEYS = ['knee', 'shoulder', 'lower_back'] as const
+export type ChronicInjuryKey = (typeof CHRONIC_INJURY_KEYS)[number]
+
+export const GUIDE_SOURCE_TYPES = [
+  'xhs_ssr_live',
+  'search_snippet',
+  'user_pasted',
+  'curated_fallback',
+] as const
+export type GuideSourceType = (typeof GUIDE_SOURCE_TYPES)[number]
+
+export const PIPELINE_STAGE_STATUSES = ['ok', 'degraded', 'skipped'] as const
+export type PipelineStageStatus = (typeof PIPELINE_STAGE_STATUSES)[number]
+
+export const WEEKLY_DAY_ACTIONS = ['preserved_completed', 'updated', 'unchanged'] as const
+export type WeeklyDayAction = (typeof WEEKLY_DAY_ACTIONS)[number]
+
+export const BMI_CATEGORIES = ['偏瘦', '正常', '超重', '肥胖'] as const
+export type BmiCategory = (typeof BMI_CATEGORIES)[number]
+
 export const ERROR_CODES = [
   'VALIDATION_ERROR',
   'INVALID_PERSONA',
@@ -538,4 +581,145 @@ export interface AuditLogListResponse {
   persona_key: PersonaKey
   total: number
   items: AuditLogItem[]
+}
+
+// ---------- User Profile & Avatar (FR-13) ----------
+export interface UserProfileResponse {
+  persona_key: PersonaKey
+  display_name: string
+  avatar_data: string | null
+  gender: ProfileGender
+  age: number
+  height_cm: number
+  weight_kg: number
+  bmi: number
+  bmi_category: BmiCategory
+  fitness_level: FitnessLevel
+  primary_goal: PrimaryGoal
+  custom_goal_note: string | null
+  weekly_training_days: number
+  session_duration_min: number
+  available_equipment: EquipmentKey[]
+  chronic_injuries: ChronicInjuryKey[]
+  derived_constraints: StateConstraintKey[]
+  search_provider_configured: boolean
+  updated_at: string
+}
+
+export interface UserProfileUpdateRequest {
+  persona_key?: PersonaKey
+  display_name: string
+  avatar_data?: string | null
+  gender: ProfileGender
+  age: number
+  height_cm: number
+  weight_kg: number
+  fitness_level: FitnessLevel
+  primary_goal: PrimaryGoal
+  custom_goal_note?: string | null
+  weekly_training_days: number
+  session_duration_min: number
+  available_equipment: EquipmentKey[]
+  chronic_injuries: ChronicInjuryKey[]
+}
+
+// ---------- XHS Guide Extraction & Weekly Plan Generation (FR-14) ----------
+export interface WeeklyPlanGenerateRequest {
+  persona_key?: PersonaKey
+  custom_goal_input?: string | null
+  enable_online_search: boolean
+  pasted_note_urls: string[]
+  pasted_note_text?: string | null
+}
+
+export const PIPELINE_STAGE_KEYS = [
+  'discover',
+  'ssr_parse',
+  'llm_synthesize',
+  'align_guardrail',
+] as const
+export type PipelineStageKey = (typeof PIPELINE_STAGE_KEYS)[number]
+
+export interface PipelineStageTrace {
+  stage_key: PipelineStageKey
+  label: string
+  status: PipelineStageStatus
+  duration_ms: number
+  detail: string
+}
+
+export interface GuideSourceItem {
+  guide_id: string
+  title: string
+  source_type: GuideSourceType
+  url: string | null
+  author_label: string
+  excerpt: string
+  key_points: string[]
+}
+
+export interface ExerciseAlignmentItem {
+  raw_name: string
+  matched_code: PlanExerciseCode | null
+  standard_name: string | null
+  vision_supported: boolean
+  target_muscles: MuscleGroupKey[]
+  alignment_note: string
+}
+
+export interface WeeklyExtractedInsights {
+  split_summary: string
+  search_query: string
+  key_takeaways: string[]
+  pitfalls: string[]
+  exercise_alignments: ExerciseAlignmentItem[]
+}
+
+export interface WeeklyPlanDayDiff {
+  plan_date: string
+  day_of_week: number
+  day_label: string
+  day_action: WeeklyDayAction
+  before_title: string
+  after_title: string
+  before_duration_min: number
+  after_duration_min: number
+  summary: string
+}
+
+export interface WeeklyPlanGenerateResponse {
+  proposal_id: number
+  persona_key: PersonaKey
+  status: RevisionStatus
+  orchestration_source: OrchestrationSource
+  fallback_reason: FallbackReason | null
+  is_fallback: boolean
+  guardrail_triggered: boolean
+  guardrail_notes: string[]
+  pipeline_stages: PipelineStageTrace[]
+  source_guides: GuideSourceItem[]
+  extracted_insights: WeeklyExtractedInsights
+  before_week: WorkoutPlanDay[]
+  after_week: WorkoutPlanDay[]
+  day_diffs: WeeklyPlanDayDiff[]
+  preserved_completed_days: number
+  latency_ms: number
+  created_at: string
+}
+
+export interface WeeklyPlanProposalAdoptResponse {
+  proposal_id: number
+  persona_key: PersonaKey
+  status: 'adopted'
+  adopted_at: string
+  updated_days_count: number
+  preserved_completed_days: number
+  audit_revision_id: number
+  weekly_plan: WeeklyPlanResponse
+}
+
+export interface WeeklyPlanProposalDiscardResponse {
+  proposal_id: number
+  status: 'discarded'
+  message: string
 }

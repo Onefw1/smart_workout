@@ -1,11 +1,29 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { resolveAvatarImageSrc } from '@/components/profileFormatters'
+import { useProfileStore } from '@/stores/profileStore'
 import { useSandboxStore } from '@/stores/sandboxStore'
 import type { PersonaKey } from '@/services/types'
 
 const route = useRoute()
 const sandboxStore = useSandboxStore()
+const profileStore = useProfileStore()
+
+const activeProfile = computed(
+  () => profileStore.profileByPersona[sandboxStore.activePersonaKey] ?? null,
+)
+const activeAvatarSrc = computed(() =>
+  resolveAvatarImageSrc(activeProfile.value?.avatar_data ?? null),
+)
+
+watch(
+  [() => sandboxStore.activePersonaKey, () => sandboxStore.revisionTick],
+  ([personaKey]) => {
+    void profileStore.fetchProfile(personaKey)
+  },
+  { immediate: true },
+)
 
 const pageTitle = computed(() => String(route.meta.title ?? 'smart-fitness-coach'))
 const shortLabel = computed(() => String(route.meta.shortLabel ?? 'Workspace'))
@@ -62,6 +80,22 @@ function onResetSandbox(): void {
 
     <!-- Right Controls -->
     <div class="flex flex-wrap items-center gap-2">
+      <!-- Active Persona Avatar (synced with profile archive) -->
+      <div
+        v-if="sandboxStore.activePersona"
+        class="flex items-center gap-1.5 rounded-lg border border-white/[0.07] bg-linear-canvas px-1.5 py-1"
+        :title="`当前激活角色头像 · ${activeProfile?.display_name ?? sandboxStore.activePersona.display_name}`"
+      >
+        <img
+          :src="activeAvatarSrc"
+          :alt="`${activeProfile?.display_name ?? sandboxStore.activePersona.display_name} 头像`"
+          class="h-6 w-6 shrink-0 rounded-md border border-white/[0.1] object-cover"
+        />
+        <span class="hidden max-w-[120px] truncate text-[11px] font-medium text-linear-muted xl:inline">
+          {{ activeProfile?.display_name ?? sandboxStore.activePersona.display_name }}
+        </span>
+      </div>
+
       <!-- Segmented Persona Switcher -->
       <div
         class="inline-flex items-center rounded-lg border border-white/[0.07] bg-linear-canvas p-0.5"

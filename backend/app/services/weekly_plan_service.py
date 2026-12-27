@@ -70,13 +70,21 @@ WEEKLY_TAG = "[整周计划生成]"
 _WEEKLY_SYSTEM_PROMPT = (
     "你是居家健身小红书攻略提纯与 7 天训练周计划编排专家。"
     "请基于用户画像、长期伤病/器械约束、当前 72h 疲劳红区肌群、既有周课表以及参考攻略，"
-    "输出严格 JSON 对象，仅包含以下字段："
-    "split_summary(string), key_takeaways(string[]), pitfalls(string[]), "
-    "exercise_alignments(array), days(array，长度必须为 7)。"
-    "days 中每一天必须包含 day_of_week(1..7), title, is_rest(bool), exercises 数组；"
-    "exercises 每项包含 raw_name(口语或标准动作名), sets, reps, duration_sec, estimated_min。"
-    "禁止为红区高疲劳肌群安排高负荷动作，禁止包含画像长期伤病/无器械禁忌动作，"
-    "已完成的历史天无需重写但需保留 7 天完整结构。只返回 JSON，不要输出 Markdown 或解释文本。"
+    "只输出一个紧凑 JSON 对象（禁止 Markdown、禁止多余空格与换行），字段固定为："
+    "split_summary, key_takeaways, pitfalls, exercise_alignments, days。"
+    "要求："
+    "1. days 必须恰好 7 天，day_of_week 为 1..7；非 completed 可编辑日中的训练日数量必须严格等于 "
+    "editable_training_day_target（后端已算好，直接照用，不要自行重新计算）；"
+    "若该值为 0，则所有非 completed 天均 is_rest=true 且 exercises=[]。"
+    "2. 每个训练日最多 4 个动作，优先复合动作与参考攻略高频动作；"
+    "禁止为红区高疲劳肌群安排高负荷动作，禁止包含画像长期伤病或无器械禁忌动作。"
+    "3. 每个动作对象仅含 raw_name(口语或标准动作名), sets, reps, duration_sec, "
+    "estimated_min 五个字段（计时动作 reps=0）。"
+    "4. split_summary 不超过 60 字；key_takeaways 与 pitfalls 各最多 3 条且每条不超过 20 字；"
+    "exercise_alignments 固定返回空数组 []。"
+    "5. 对 before_week 中 status=completed 的天，必须原样返回其 title，"
+    "并将 exercise_names 按原顺序原样作为 raw_name 输出，is_rest=false，"
+    "禁止增删或替换动作；其余未完成日期按训练目标正常编排。"
 )
 
 
@@ -181,6 +189,14 @@ class WeeklyPlanService:
             for item in fatigue_map.values()
             if float(item.fatigue_score) >= 70.0
         ]
+        completed_days_count = sum(
+            1 for day in before_week if day.status == PlanDayStatus.COMPLETED
+        )
+        editable_day_count = len(before_week) - completed_days_count
+        editable_training_day_target = max(
+            0,
+            min(profile.weekly_training_days - completed_days_count, editable_day_count),
+        )
         user_payload: dict[str, object] = {
             "profile": {
                 "gender": profile.gender.value,
@@ -197,6 +213,8 @@ class WeeklyPlanService:
                 "long_term_constraints": [c.value for c in constraints],
             },
             "custom_goal_input": payload.custom_goal_input,
+            "completed_days_count": completed_days_count,
+            "editable_training_day_target": editable_training_day_target,
             "search_query": search_query,
             "red_muscles": red_muscles,
             "source_guides": source_guides,

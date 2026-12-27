@@ -18,6 +18,7 @@ export const useSandboxStore = defineStore('sandbox', () => {
   const lastFeedback = ref<string | null>(null)
   const errorMessage = ref<string | null>(null)
   const revisionTick = ref(0)
+  const resetTick = ref(0)
 
   const activePersona = computed<PersonaProfile | null>(() => {
     return (
@@ -90,6 +91,7 @@ export const useSandboxStore = defineStore('sandbox', () => {
       const res = await resetSandboxPersona(activePersonaKey.value)
       await refreshPersonas()
       revisionTick.value += 1
+      resetTick.value += 1
       lastFeedback.value = `已重置演示数据（${res.elapsed_ms} ms），准备度已还原至 ${res.restored_readiness_score} 分`
     } catch (err) {
       errorMessage.value = err instanceof Error ? err.message : '重置演示数据失败。'
@@ -114,6 +116,7 @@ export const useSandboxStore = defineStore('sandbox', () => {
     lastFeedback,
     errorMessage,
     revisionTick,
+    resetTick,
     initialize,
     refreshPersonas,
     selectPersona,

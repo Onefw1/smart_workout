@@ -332,12 +332,12 @@ export function toggleConstraintSelection(
   return STATE_CONSTRAINT_KEYS.filter((item) => nextSet.has(item))
 }
 
-export function formatFallbackReason(reason: FallbackReason | null): string {
+export function formatFallbackReason(reason: FallbackReason | null, timeoutSeconds = 3.0): string {
   switch (reason) {
     case 'api_key_missing':
       return '当前处于本地无密钥模式（Rule Fallback），由确定性规则引擎瞬时生成安全课表'
     case 'timeout':
-      return '上游大模型响应超时（> 3.0s），已无缝切换至确定性规则引擎兜底'
+      return `上游大模型响应超时（> ${timeoutSeconds.toFixed(1)}s），已无缝切换至确定性规则引擎兜底`
     case 'http_error':
       return '上游大模型返回异常状态码，已无缝切换至确定性规则引擎兜底'
     case 'network_error':

@@ -28,6 +28,9 @@ def isolated_db_url(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generato
     monkeypatch.setenv("DATABASE_URL", db_url)
     monkeypatch.setenv("LLM_API_KEY", "")
     monkeypatch.setenv("LLM_ENABLED", "true")
+    monkeypatch.setenv("SEARCH_PROVIDER", "none")
+    monkeypatch.setenv("SEARCH_API_KEY", "")
+    monkeypatch.setenv("XHS_COOKIE", "")
     monkeypatch.setenv("AUTO_SEED_DEMO_DATA", "true")
 
     get_settings.cache_clear()
