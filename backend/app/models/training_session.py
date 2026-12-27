@@ -29,7 +29,8 @@ class TrainingSession(Base):
     __tablename__ = "training_sessions"
     __table_args__ = (
         CheckConstraint(
-            "exercise_code IN ('squat', 'pushup')",
+            "exercise_code IN ('squat', 'pushup', 'bicep_curl', 'shoulder_press', "
+            "'lunge', 'glute_bridge')",
             name="ck_training_sessions_exercise_code",
         ),
         CheckConstraint(

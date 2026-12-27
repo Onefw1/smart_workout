@@ -5,7 +5,8 @@ import {
   formatExercisePrescription,
   getPlanStatusLabel,
 } from '@/components/dashboardFormatters'
-import type { WeeklyPlanResponse, WorkoutPlanDay } from '@/services/types'
+import type { VisionExerciseCode, WeeklyPlanResponse, WorkoutPlanDay } from '@/services/types'
+import { getExerciseStrategy } from '@/vision'
 
 defineProps<{
   weeklyPlan: WeeklyPlanResponse
@@ -17,6 +18,10 @@ const emit = defineEmits<{
 
 function isTodayCard(day: WorkoutPlanDay): boolean {
   return day.status === 'scheduled_today' || day.status === 'adjusted'
+}
+
+function getLaunchExerciseLabel(code: VisionExerciseCode | null): string {
+  return code ? getExerciseStrategy(code).shortName : '视觉训练'
 }
 </script>
 
@@ -127,7 +132,7 @@ function isTodayCard(day: WorkoutPlanDay): boolean {
             class="linear-btn-primary w-full rounded-md px-2.5 py-1.5 text-[11px] font-medium"
             @click="emit('launch-trainer', day)"
           >
-            一键开练 ({{ day.default_vision_exercise === 'pushup' ? '俯卧撑' : '深蹲' }})
+            一键开练 ({{ getLaunchExerciseLabel(day.default_vision_exercise) }})
           </button>
         </div>
       </div>

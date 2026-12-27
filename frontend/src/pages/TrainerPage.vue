@@ -5,7 +5,13 @@ import { createTrainingSession } from '@/services/sessionsApi'
 import type { VisionExerciseCode } from '@/services/types'
 import { useSandboxStore } from '@/stores/sandboxStore'
 import { useTrainerStore } from '@/stores/trainerStore'
-import { FORM_ERROR_METADATA, MAX_SNAPSHOTS_PER_SESSION, type ExercisePhase } from '@/vision'
+import {
+  EXERCISE_STRATEGY_LIST,
+  FORM_ERROR_METADATA,
+  MAX_SNAPSHOTS_PER_SESSION,
+  getExerciseStrategy,
+  isVisionExerciseCode,
+} from '@/vision'
 import {
   PoseWorkoutRunner,
   type CoachingToastItem,
@@ -48,6 +54,7 @@ const telemetry = ref<LiveTelemetrySnapshot>({
   activeErrors: [],
   primaryAngleDeg: null,
   secondaryAngleDeg: null,
+  tertiaryMetricValue: null,
   kneeAnkleRatio: null,
   activeSide: null,
   currentFps: 0,
@@ -70,12 +77,9 @@ const telemetry = ref<LiveTelemetrySnapshot>({
 
 let runner: PoseWorkoutRunner | null = null
 
-const PHASE_STEPS: ReadonlyArray<{ key: ExercisePhase; label: string; subLabel: string }> = [
-  { key: 'IDLE', label: 'IDLE', subLabel: '起始待机' },
-  { key: 'DESCENDING', label: 'DESCENDING', subLabel: '离心下降' },
-  { key: 'BOTTOM', label: 'BOTTOM', subLabel: '波谷极值' },
-  { key: 'ASCENDING', label: 'ASCENDING', subLabel: '向心回升' },
-]
+const activeStrategy = computed(() => getExerciseStrategy(exerciseCode.value))
+const activePhaseSteps = computed(() => activeStrategy.value.phaseSteps)
+const activeMetricsDisplay = computed(() => activeStrategy.value.metricsDisplay)
 
 const ringRadius = 64
 const ringCircumference = 2 * Math.PI * ringRadius
@@ -95,22 +99,26 @@ const formattedElapsed = computed(() => {
 })
 
 const activePhaseIndex = computed(() => {
-  const idx = PHASE_STEPS.findIndex((s) => s.key === telemetry.value.phase)
+  const idx = activePhaseSteps.value.findIndex((s) => s.key === telemetry.value.phase)
   return idx >= 0 ? idx : 0
 })
 
-const primaryMetricLabel = computed(() =>
-  exerciseCode.value === 'squat' ? '实时膝关节角' : '实时肘关节角',
-)
-const primaryMetricTarget = computed(() =>
-  exerciseCode.value === 'squat' ? '波谷 ≤ 105°' : '波谷 ≤ 100°',
-)
-const secondaryMetricLabel = computed(() =>
-  exerciseCode.value === 'squat' ? '躯干前倾角' : '身体直线角',
-)
-const secondaryMetricTarget = computed(() =>
-  exerciseCode.value === 'squat' ? '标准 ≤ 45°' : '标准 ≥ 160°',
-)
+const tertiaryFormattedValue = computed(() => {
+  const mode = activeMetricsDisplay.value.tertiaryMode
+  if (mode === 'ratio') {
+    return telemetry.value.tertiaryMetricValue !== null
+      ? telemetry.value.tertiaryMetricValue.toFixed(2)
+      : '侧视忽略'
+  }
+  if (mode === 'angle') {
+    return telemetry.value.tertiaryMetricValue !== null
+      ? `${Math.round(telemetry.value.tertiaryMetricValue)}°`
+      : '--'
+  }
+  return telemetry.value.sessionSummary.validReps > 0
+    ? telemetry.value.sessionSummary.overallScore.toFixed(1)
+    : '--'
+})
 
 const recentCompletedReps = computed(() => [...telemetry.value.completedReps].reverse())
 
@@ -132,11 +140,14 @@ function handleToggleVoice(): void {
 async function switchExercise(nextExercise: VisionExerciseCode): Promise<void> {
   if (exerciseCode.value === nextExercise) return
   exerciseCode.value = nextExercise
+  const nextStrategy = getExerciseStrategy(nextExercise)
+  targetReps.value = nextStrategy.defaultTargetReps
   trainerStore.setExercisePreset(nextExercise, targetReps.value, trainerStore.linkedWorkoutPlanId)
   toastList.value = []
   submitError.value = null
 
   if (!runner) return
+  runner.setTargetReps(targetReps.value)
   runner.setExercise(nextExercise)
   if (sourceMode.value === 'sandbox_preset') {
     await runner.startSandboxPresetSource(nextExercise)
@@ -238,10 +249,11 @@ watch(
 )
 
 onMounted(async () => {
-  // Support deep link from weekly plan / dashboard: /trainer?exercise=pushup&reps=10
+  // Support deep link from weekly plan / dashboard: /trainer?exercise=bicep_curl&reps=10
   const queryExercise = route.query.exercise
-  if (queryExercise === 'squat' || queryExercise === 'pushup') {
+  if (isVisionExerciseCode(queryExercise)) {
     exerciseCode.value = queryExercise
+    targetReps.value = getExerciseStrategy(queryExercise).defaultTargetReps
   }
   const queryReps = Number(route.query.reps)
   if (Number.isInteger(queryReps) && queryReps >= 1 && queryReps <= 30) {
@@ -285,126 +297,150 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="mx-auto max-w-[1480px] space-y-4">
-    <!-- Top Control Strip -->
-    <div
-      class="linear-card flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3"
-    >
-      <div class="flex flex-wrap items-center gap-2.5">
-        <!-- Exercise Selector -->
-        <div
-          class="inline-flex rounded-lg border border-white/[0.07] bg-linear-canvas p-0.5"
-          role="group"
-          aria-label="训练动作切换"
-        >
-          <button
-            type="button"
-            class="rounded-md px-3 py-1 text-xs font-medium transition"
-            :class="
-              exerciseCode === 'squat'
-                ? 'bg-linear-hover text-linear-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] ring-1 ring-white/[0.1]'
-                : 'text-linear-muted hover:text-linear-ink'
-            "
-            @click="switchExercise('squat')"
+    <!-- Top Control Strip: 6-Exercise Strategy Registry Selector + Controls -->
+    <div class="linear-card space-y-3 rounded-xl px-4 py-3.5">
+      <div class="flex flex-wrap items-center justify-between gap-2.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="linear-kicker font-mono">AI Vision Exercise Library · 6 Movements</span>
+          <span
+            class="rounded-md border border-linear-accent/35 bg-linear-accent/[0.1] px-2 py-0.5 text-[11px] font-medium text-indigo-200"
           >
-            自重深蹲 (Squat)
-          </button>
-          <button
-            type="button"
-            class="rounded-md px-3 py-1 text-xs font-medium transition"
-            :class="
-              exerciseCode === 'pushup'
-                ? 'bg-linear-hover text-linear-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] ring-1 ring-white/[0.1]'
-                : 'text-linear-muted hover:text-linear-ink'
-            "
-            @click="switchExercise('pushup')"
-          >
-            标准俯卧撑 (Pushup)
-          </button>
-        </div>
-
-        <!-- Target Reps Stepper -->
-        <div
-          class="flex items-center gap-2 rounded-lg border border-white/[0.07] bg-linear-panel px-2.5 py-1 text-xs text-linear-ink"
-        >
-          <span class="text-linear-subtle">目标次数</span>
-          <button
-            type="button"
-            class="flex h-5 w-5 items-center justify-center rounded border border-white/[0.08] bg-white/[0.04] text-linear-ink transition hover:bg-white/[0.1]"
-            aria-label="减少目标次数"
-            @click="adjustTargetReps(-1)"
-          >
-            −
-          </button>
-          <span class="w-6 text-center font-mono text-xs font-semibold tabular-nums text-white">
-            {{ targetReps }}
+            推荐机位：{{ activeStrategy.recommendedViewLabel }}
           </span>
+        </div>
+
+        <!-- Target Reps Stepper & Input Source Switcher -->
+        <div class="flex flex-wrap items-center gap-2">
+          <div
+            class="flex items-center gap-2 rounded-lg border border-white/[0.07] bg-linear-panel px-2.5 py-1 text-xs text-linear-ink"
+          >
+            <span class="text-linear-subtle">目标次数</span>
+            <button
+              type="button"
+              class="flex h-5 w-5 items-center justify-center rounded border border-white/[0.08] bg-white/[0.04] text-linear-ink transition hover:bg-white/[0.1]"
+              aria-label="减少目标次数"
+              @click="adjustTargetReps(-1)"
+            >
+              −
+            </button>
+            <span class="w-6 text-center font-mono text-xs font-semibold tabular-nums text-white">
+              {{ targetReps }}
+            </span>
+            <button
+              type="button"
+              class="flex h-5 w-5 items-center justify-center rounded border border-white/[0.08] bg-white/[0.04] text-linear-ink transition hover:bg-white/[0.1]"
+              aria-label="增加目标次数"
+              @click="adjustTargetReps(1)"
+            >
+              +
+            </button>
+          </div>
+
+          <div
+            class="inline-flex rounded-lg border border-white/[0.07] bg-linear-canvas p-0.5"
+            role="group"
+            aria-label="视频输入源切换"
+          >
+            <button
+              type="button"
+              class="rounded-md px-2.5 py-1 text-xs font-medium transition"
+              :class="
+                sourceMode === 'sandbox_preset'
+                  ? 'bg-linear-accent/20 text-indigo-100 ring-1 ring-linear-accent/45'
+                  : 'text-linear-muted hover:text-linear-ink'
+              "
+              @click="switchToSandboxPreset"
+            >
+              沙盒预录视频流
+            </button>
+            <button
+              type="button"
+              class="rounded-md px-2.5 py-1 text-xs font-medium transition"
+              :class="
+                sourceMode === 'camera'
+                  ? 'bg-linear-accent/20 text-indigo-100 ring-1 ring-linear-accent/45'
+                  : 'text-linear-muted hover:text-linear-ink'
+              "
+              @click="switchToCamera"
+            >
+              实时摄像头流
+            </button>
+          </div>
+
+          <input
+            ref="fileInputRef"
+            type="file"
+            accept="video/*"
+            class="hidden"
+            @change="handleLocalVideoChange"
+          />
           <button
             type="button"
-            class="flex h-5 w-5 items-center justify-center rounded border border-white/[0.08] bg-white/[0.04] text-linear-ink transition hover:bg-white/[0.1]"
-            aria-label="增加目标次数"
-            @click="adjustTargetReps(1)"
+            class="linear-btn-ghost rounded-md px-2.5 py-1.5 text-xs font-medium"
+            @click="triggerLocalVideoPicker"
           >
-            +
+            {{ uploadedFileName ? `本地视频: ${uploadedFileName.slice(0, 14)}` : '上传本地视频' }}
+          </button>
+
+          <button
+            type="button"
+            class="linear-btn-ghost rounded-md px-2.5 py-1.5 text-xs font-medium"
+            @click="handleResetSet"
+          >
+            重置本组
           </button>
         </div>
       </div>
 
-      <!-- Input Source Switcher -->
-      <div class="flex flex-wrap items-center gap-2">
-        <div
-          class="inline-flex rounded-lg border border-white/[0.07] bg-linear-canvas p-0.5"
-          role="group"
-          aria-label="视频输入源切换"
-        >
-          <button
-            type="button"
-            class="rounded-md px-2.5 py-1 text-xs font-medium transition"
-            :class="
-              sourceMode === 'sandbox_preset'
-                ? 'bg-linear-accent/20 text-indigo-100 ring-1 ring-linear-accent/45'
-                : 'text-linear-muted hover:text-linear-ink'
-            "
-            @click="switchToSandboxPreset"
-          >
-            沙盒预录视频流
-          </button>
-          <button
-            type="button"
-            class="rounded-md px-2.5 py-1 text-xs font-medium transition"
-            :class="
-              sourceMode === 'camera'
-                ? 'bg-linear-accent/20 text-indigo-100 ring-1 ring-linear-accent/45'
-                : 'text-linear-muted hover:text-linear-ink'
-            "
-            @click="switchToCamera"
-          >
-            实时摄像头流
-          </button>
-        </div>
-
-        <input
-          ref="fileInputRef"
-          type="file"
-          accept="video/*"
-          class="hidden"
-          @change="handleLocalVideoChange"
-        />
+      <!-- 6-Movement Strategy Selector Grid -->
+      <div
+        class="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6"
+        role="group"
+        aria-label="训练动作切换"
+      >
         <button
+          v-for="item in EXERCISE_STRATEGY_LIST"
+          :key="item.code"
           type="button"
-          class="linear-btn-ghost rounded-md px-2.5 py-1.5 text-xs font-medium"
-          @click="triggerLocalVideoPicker"
+          :aria-pressed="exerciseCode === item.code"
+          class="flex flex-col justify-between rounded-lg border px-3 py-2 text-left transition"
+          :class="
+            exerciseCode === item.code
+              ? 'border-linear-accent/60 bg-linear-accent/[0.14] text-linear-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
+              : 'border-white/[0.06] bg-linear-panel text-linear-muted hover:border-white/[0.12] hover:bg-linear-hover hover:text-linear-ink'
+          "
+          @click="switchExercise(item.code)"
         >
-          {{ uploadedFileName ? `本地视频: ${uploadedFileName.slice(0, 14)}` : '上传本地视频' }}
-        </button>
+          <div class="flex items-center justify-between gap-1.5">
+            <span class="truncate text-xs font-semibold text-linear-ink">{{ item.name }}</span>
+            <span
+              class="shrink-0 rounded border px-1.5 py-0.5 text-[10px]"
+              :class="
+                exerciseCode === item.code
+                  ? 'border-linear-accent/45 bg-linear-canvas/70 text-indigo-200'
+                  : 'border-white/[0.07] bg-linear-canvas/60 text-linear-subtle'
+              "
+            >
+              {{ item.recommendedView === 'side' ? '侧面' : '正面/斜侧' }}
+            </span>
+          </div>
 
-        <button
-          type="button"
-          class="linear-btn-ghost rounded-md px-2.5 py-1.5 text-xs font-medium"
-          @click="handleResetSet"
-        >
-          重置本组
+          <div class="mt-1.5 flex flex-wrap gap-1">
+            <span
+              v-for="tag in item.targetMuscleTags.slice(0, 2)"
+              :key="tag"
+              class="rounded border border-white/[0.06] bg-white/[0.03] px-1.5 py-0.5 text-[10px] text-linear-muted"
+            >
+              {{ tag }}
+            </span>
+          </div>
         </button>
       </div>
+
+      <p class="text-[11px] text-linear-subtle">
+        <span class="font-medium text-linear-muted">{{ activeStrategy.name }}机位提示：</span>
+        {{ activeStrategy.cameraHint }}
+      </p>
     </div>
 
     <!-- Error Notice for Submission -->
@@ -537,12 +573,14 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <!-- Live Biomechanics Metrics Row -->
+        <!-- Live Biomechanics Metrics Row (Registry-Driven) -->
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div class="linear-card rounded-xl px-4 py-3">
             <div class="flex items-center justify-between text-xs text-linear-muted">
-              <span>{{ primaryMetricLabel }}</span>
-              <span class="font-mono text-[11px] text-linear-subtle">{{ primaryMetricTarget }}</span>
+              <span>{{ activeMetricsDisplay.primaryLabel }}</span>
+              <span class="font-mono text-[11px] text-linear-subtle">
+                {{ activeMetricsDisplay.primaryTarget }}
+              </span>
             </div>
             <p class="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-linear-ink">
               {{
@@ -555,8 +593,10 @@ onBeforeUnmount(() => {
 
           <div class="linear-card rounded-xl px-4 py-3">
             <div class="flex items-center justify-between text-xs text-linear-muted">
-              <span>{{ secondaryMetricLabel }}</span>
-              <span class="font-mono text-[11px] text-linear-subtle">{{ secondaryMetricTarget }}</span>
+              <span>{{ activeMetricsDisplay.secondaryLabel }}</span>
+              <span class="font-mono text-[11px] text-linear-subtle">
+                {{ activeMetricsDisplay.secondaryTarget }}
+              </span>
             </div>
             <p class="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-linear-ink">
               {{
@@ -569,24 +609,13 @@ onBeforeUnmount(() => {
 
           <div class="linear-card rounded-xl px-4 py-3">
             <div class="flex items-center justify-between text-xs text-linear-muted">
-              <span>{{ exerciseCode === 'squat' ? '膝踝水平间距比' : '本组实时均分' }}</span>
+              <span>{{ activeMetricsDisplay.tertiaryLabel }}</span>
               <span class="font-mono text-[11px] text-linear-subtle">
-                {{ exerciseCode === 'squat' ? '正面 ≥ 0.78' : '满分 100' }}
+                {{ activeMetricsDisplay.tertiaryTarget }}
               </span>
             </div>
             <p class="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-linear-ink">
-              <template v-if="exerciseCode === 'squat'">
-                {{
-                  telemetry.kneeAnkleRatio !== null ? telemetry.kneeAnkleRatio.toFixed(2) : '侧视忽略'
-                }}
-              </template>
-              <template v-else>
-                {{
-                  telemetry.sessionSummary.validReps > 0
-                    ? `${telemetry.sessionSummary.overallScore.toFixed(1)}`
-                    : '--'
-                }}
-              </template>
+              {{ tertiaryFormattedValue }}
             </p>
           </div>
         </div>
@@ -720,7 +749,7 @@ onBeforeUnmount(() => {
             </div>
             <div class="grid grid-cols-4 gap-1.5">
               <div
-                v-for="(step, idx) in PHASE_STEPS"
+                v-for="(step, idx) in activePhaseSteps"
                 :key="step.key"
                 class="rounded-md border px-2 py-1.5 text-center transition"
                 :class="

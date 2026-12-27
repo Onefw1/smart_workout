@@ -303,6 +303,105 @@ export function computeBodyLineAngle(landmarks: readonly NormalizedLandmark[]): 
 }
 
 /**
+ * Lead (active/front) knee angle for lunge:
+ * When both knees pass VISIBILITY_BOTH (0.65), picks the more flexed knee min(theta_L, theta_R)
+ * so the active front leg is tracked cleanly without dilution by the rear leg.
+ * Otherwise falls back to the higher-visibility valid side (>= 0.50).
+ */
+export function computeLeadKneeAngle(landmarks: readonly NormalizedLandmark[]): PairedAngleResult {
+  const left = evaluateTriplet(landmarks, [
+    POSE_LANDMARK_INDEX.LEFT_HIP,
+    POSE_LANDMARK_INDEX.LEFT_KNEE,
+    POSE_LANDMARK_INDEX.LEFT_ANKLE,
+  ])
+  const right = evaluateTriplet(landmarks, [
+    POSE_LANDMARK_INDEX.RIGHT_HIP,
+    POSE_LANDMARK_INDEX.RIGHT_KNEE,
+    POSE_LANDMARK_INDEX.RIGHT_ANKLE,
+  ])
+
+  const leftBothReady = left.minVis >= VISIBILITY_BOTH && left.angleDeg !== null
+  const rightBothReady = right.minVis >= VISIBILITY_BOTH && right.angleDeg !== null
+  if (leftBothReady && rightBothReady && left.angleDeg !== null && right.angleDeg !== null) {
+    if (left.angleDeg <= right.angleDeg) {
+      return {
+        angleDeg: left.angleDeg,
+        activeSide: 'left',
+        leftAngleDeg: left.angleDeg,
+        rightAngleDeg: right.angleDeg,
+      }
+    }
+    return {
+      angleDeg: right.angleDeg,
+      activeSide: 'right',
+      leftAngleDeg: left.angleDeg,
+      rightAngleDeg: right.angleDeg,
+    }
+  }
+
+  return computeKneeAngle(landmarks)
+}
+
+function evaluateUpperArmDrift(
+  landmarks: readonly NormalizedLandmark[],
+  shoulderIdx: number,
+  elbowIdx: number,
+): { angleDeg: number | null; minVis: number; avgVis: number } {
+  const s = landmarks[shoulderIdx]
+  const e = landmarks[elbowIdx]
+  if (!isValidLandmark(s) || !isValidLandmark(e)) {
+    return { angleDeg: null, minVis: 0, avgVis: 0 }
+  }
+  const minVis = Math.min(s.visibility, e.visibility)
+  const avgVis = (s.visibility + e.visibility) / 2
+  const dx = e.x - s.x
+  const dy = e.y - s.y
+  const norm = Math.hypot(dx, dy)
+  if (norm < VECTOR_EPSILON) {
+    return { angleDeg: null, minVis, avgVis }
+  }
+  // Angle between upper-arm vector (shoulder -> elbow) and vertical downward (0, +1)
+  const cosTheta = clamp(dy / norm, -1.0, 1.0)
+  return {
+    angleDeg: Math.acos(cosTheta) * (180 / Math.PI),
+    minVis,
+    avgVis,
+  }
+}
+
+/**
+ * Upper-arm vertical drift angle for bicep curl elbow swing detection.
+ * When both arms pass VISIBILITY_BOTH, returns the larger drift angle so single-arm swing is caught.
+ */
+export function computeUpperArmDriftAngle(landmarks: readonly NormalizedLandmark[]): number | null {
+  const left = evaluateUpperArmDrift(
+    landmarks,
+    POSE_LANDMARK_INDEX.LEFT_SHOULDER,
+    POSE_LANDMARK_INDEX.LEFT_ELBOW,
+  )
+  const right = evaluateUpperArmDrift(
+    landmarks,
+    POSE_LANDMARK_INDEX.RIGHT_SHOULDER,
+    POSE_LANDMARK_INDEX.RIGHT_ELBOW,
+  )
+
+  const leftBoth = left.minVis >= VISIBILITY_BOTH && left.angleDeg !== null
+  const rightBoth = right.minVis >= VISIBILITY_BOTH && right.angleDeg !== null
+  if (leftBoth && rightBoth && left.angleDeg !== null && right.angleDeg !== null) {
+    return Math.max(left.angleDeg, right.angleDeg)
+  }
+
+  const leftValid = left.minVis >= VISIBILITY_MIN && left.angleDeg !== null
+  const rightValid = right.minVis >= VISIBILITY_MIN && right.angleDeg !== null
+  if (leftValid && rightValid) {
+    return left.avgVis >= right.avgVis ? left.angleDeg : right.angleDeg
+  }
+  if (leftValid) return left.angleDeg
+  if (rightValid) return right.angleDeg
+  return null
+}
+
+/**
  * 3-frame sliding median filter (median3) for single-frame spike suppression
  * with zero attenuation on >= 2 consecutive valley frames.
  */

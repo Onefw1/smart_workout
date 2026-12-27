@@ -17,6 +17,7 @@ import {
 import type {
   ExerciseFrameOutput,
   ExercisePhase,
+  ExerciseStateMachine,
   FormErrorCode,
   NormalizedLandmark,
   PushupFrameMetrics,
@@ -47,7 +48,8 @@ export interface PushupStateMachineOptions {
   maxSnapshotsPerSession?: number
 }
 
-export class PushupStateMachine {
+export class PushupStateMachine implements ExerciseStateMachine<PushupFrameMetrics> {
+  readonly exerciseCode = 'pushup' as const
   private phase: ExercisePhase = 'IDLE'
   private readonly elbowFilter = new Median3Filter()
   private readonly aggregator: RepMetricsAggregator
@@ -140,6 +142,10 @@ export class PushupStateMachine {
         repCount: this.aggregator.repCount,
         trackingLost: true,
         metrics: {
+          primaryAngleDeg: this.elbowFilter.current(),
+          rawPrimaryAngleDeg: null,
+          secondaryAngleDeg: bodyLineAngleDeg,
+          tertiaryMetricValue: null,
           rawElbowAngleDeg: null,
           filteredElbowAngleDeg: this.elbowFilter.current(),
           bodyLineAngleDeg,
@@ -331,6 +337,10 @@ export class PushupStateMachine {
       repCount: this.aggregator.repCount,
       trackingLost: false,
       metrics: {
+        primaryAngleDeg: filteredElbowAngleDeg,
+        rawPrimaryAngleDeg: rawElbowAngleDeg,
+        secondaryAngleDeg: bodyLineAngleDeg,
+        tertiaryMetricValue: null,
         rawElbowAngleDeg,
         filteredElbowAngleDeg,
         bodyLineAngleDeg,

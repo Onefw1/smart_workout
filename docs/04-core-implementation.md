@@ -1,6 +1,6 @@
 # 04 — 核心功能实现规范 (`smart-fitness-coach`)
 
-- **文档版本**：v1.0（算法冻结版）
+- **文档版本**：v1.1（6 动作视觉策略注册表与算法冻结版）
 - **上游事实来源**：
   - [AGENTS.md](../AGENTS.md)
   - [01-requirements.md](./01-requirements.md)
@@ -13,28 +13,30 @@
 
 ## 1. 端侧视觉推理与生物力学状态机（`frontend/src/vision/`）
 
-> **零 DOM 耦合红线（`AGENTS.md §3.1`）**：本节 1.1–1.5 所述全部逻辑必须实现为纯 TypeScript 模块（`geometry.ts`、`squatStateMachine.ts`、`pushupStateMachine.ts`、`scoring.ts`、`speechCooldown.ts`），仅依赖纯坐标接口 `NormalizedLandmark { x: number; y: number; z: number; visibility: number }` 与调用方显式传入的 `timestampMs: number`，严禁引用任何浏览器 DOM/BOM、Vue/Pinia 或 MediaPipe 运行时实例。
+> **零 DOM 耦合红线（`AGENTS.md §3.1`）**：本节 1.1–1.9 所述全部逻辑必须实现为纯 TypeScript 模块（`types.ts`、`geometry.ts`、`exerciseRegistry.ts`、`squatStateMachine.ts`、`pushupStateMachine.ts`、`bicepCurlStateMachine.ts`、`shoulderPressStateMachine.ts`、`lungeStateMachine.ts`、`gluteBridgeStateMachine.ts`、`scoring.ts`、`repAggregator.ts`、`speechCooldown.ts`），仅依赖纯坐标接口 `NormalizedLandmark { x: number; y: number; z: number; visibility: number }` 与调用方显式传入的 `timestampMs: number`，严禁引用任何浏览器 DOM/BOM、Vue/Pinia 或 MediaPipe 运行时实例。
+>
+> **策略模式 + 动作注册表（`exerciseRegistry.ts`）**：6 个计次动作全部注册为统一契约 `ExerciseStrategyDefinition`，声明动作元数据（中文名、目标肌群标签、推荐拍摄视角）、阶段进度条文案、Canvas 动态角度扇形关键点三元组与错误高亮映射，以及纯逻辑状态机工厂 `createStateMachine()`，彻底消除工作台、渲染器与推理循环中的分散 `if/else`。
 
 ### 1.1 MediaPipe Pose 33 关键点精确索引与关节夹角公式
 
 MediaPipe Pose Landmarker 输出 33 个归一化关键点，坐标系约定为图像平面左上角为原点 $(0, 0)$，$+x$ 向右，$+y$ 向下，$x, y \in [0, 1]$，可见度置信度 $v \in [0, 1]$。
 
-#### 精确关键点索引表
+#### 精确关键点索引表（覆盖 6 类视觉动作）
 
-| MediaPipe 索引号 | 标准关键点名称 | 深蹲（`squat`）用途 | 俯卧撑（`pushup`）用途 |
+| MediaPipe 索引号 | 标准关键点名称 | 下肢/核心动作（`squat`/`lunge`/`glute_bridge`）用途 | 上肢动作（`pushup`/`bicep_curl`/`shoulder_press`）用途 |
 | :---: | :--- | :--- | :--- |
-| `11` | `LEFT_SHOULDER` | 躯干前倾角（肩中点）、左髋角 | 左肘角、左身体直线角 |
-| `12` | `RIGHT_SHOULDER` | 躯干前倾角（肩中点）、右髋角 | 右肘角、右身体直线角 |
-| `13` | `LEFT_ELBOW` | 骨骼渲染 | 左肘角顶点 |
-| `14` | `RIGHT_ELBOW` | 骨骼渲染 | 右肘角顶点 |
+| `11` | `LEFT_SHOULDER` | 躯干前倾角（肩中点）、左髋角（`glute_bridge` 主角） | 左肘角起点、左身体直线角、左上臂偏移角起点 |
+| `12` | `RIGHT_SHOULDER` | 躯干前倾角（肩中点）、右髋角（`glute_bridge` 主角） | 右肘角起点、右身体直线角、右上臂偏移角起点 |
+| `13` | `LEFT_ELBOW` | 骨骼渲染 | 左肘角顶点、左上臂偏移角远端点 |
+| `14` | `RIGHT_ELBOW` | 骨骼渲染 | 右肘角顶点、右上臂偏移角远端点 |
 | `15` | `LEFT_WRIST` | 骨骼渲染 | 左肘角远端点 |
 | `16` | `RIGHT_WRIST` | 骨骼渲染 | 右肘角远端点 |
-| `23` | `LEFT_HIP` | 左膝角起点、躯干前倾角（髋中点）、正面视角宽幅门控 | 左身体直线角顶点 |
-| `24` | `RIGHT_HIP` | 右膝角起点、躯干前倾角（髋中点）、正面视角宽幅门控 | 右身体直线角顶点 |
-| `25` | `LEFT_KNEE` | 左膝角顶点、膝盖内扣水平间距 | 骨骼渲染 |
-| `26` | `RIGHT_KNEE` | 右膝角顶点、膝盖内扣水平间距 | 骨骼渲染 |
-| `27` | `LEFT_ANKLE` | 左膝角远端点、膝盖内扣水平间距 | 左身体直线角远端点 |
-| `28` | `RIGHT_ANKLE` | 右膝角远端点、膝盖内扣水平间距 | 右身体直线角远端点 |
+| `23` | `LEFT_HIP` | 左膝角起点、躯干前倾角、左髋角顶点（`glute_bridge`） | 左身体直线角顶点、躯干垂直度基准（`bicep_curl`/`shoulder_press`） |
+| `24` | `RIGHT_HIP` | 右膝角起点、躯干前倾角、右髋角顶点（`glute_bridge`） | 右身体直线角顶点、躯干垂直度基准（`bicep_curl`/`shoulder_press`） |
+| `25` | `LEFT_KNEE` | 左膝角顶点（`squat`/`lunge`）、左髋角远端点（`glute_bridge`）、内扣间距 | 骨骼渲染 |
+| `26` | `RIGHT_KNEE` | 右膝角顶点（`squat`/`lunge`）、右髋角远端点（`glute_bridge`）、内扣间距 | 骨骼渲染 |
+| `27` | `LEFT_ANKLE` | 左膝角远端点（`squat`/`lunge`）、内扣间距 | 左身体直线角远端点 |
+| `28` | `RIGHT_ANKLE` | 右膝角远端点（`squat`/`lunge`）、内扣间距 | 右身体直线角远端点 |
 
 #### 向量点积法关节夹角计算公式（2D 图像平面）
 
@@ -64,8 +66,13 @@ $$\theta(A, B, C) = \arccos\!\left(\operatorname{clamp}\!\left(\frac{\vec{u} \cd
   4. **膝踝水平间距比（$R_{\text{ka}}$，正面/斜正面视角检测内扣）**：
      激活门控：索引 `23, 24, 25, 26, 27, 28` 最小可见度 `≥ 0.50` 且双髋水平宽 $|x_{23} - x_{24}| \ge 0.08$ 且双踝水平宽 $|x_{27} - x_{28}| \ge 0.06$：
      $$R_{\text{ka}} = \frac{|x_{25} - x_{26}|}{|x_{27} - x_{28}|}$$
-  5. **肘关节角（$\theta_{\text{elbow}}$）**：$\theta(\text{SHOULDER}, \text{ELBOW}, \text{WRIST})$，索引 `(11,13,15)` / `(12,14,16)`。撑起约 $165^\circ\text{–}180^\circ$，下放波谷 $\le 100^\circ$ 为深度达标。
+  5. **肘关节角（$\theta_{\text{elbow}}$）**：$\theta(\text{SHOULDER}, \text{ELBOW}, \text{WRIST})$，索引 `(11,13,15)` / `(12,14,16)`。俯卧撑撑起约 $165^\circ\text{–}180^\circ$、下放波谷 $\le 100^\circ$；哑铃弯举垂臂约 $160^\circ\text{–}178^\circ$、顶峰收缩 $\le 60^\circ$；过头推举起始架位约 $75^\circ\text{–}95^\circ$、顶部锁定 $\ge 160^\circ$。
   6. **身体直线角（$\theta_{\text{body}}$）**：$\theta(\text{SHOULDER}, \text{HIP}, \text{ANKLE})$，索引 `(11,23,27)` / `(12,24,28)`。核心稳定呈直线约 $170^\circ\text{–}180^\circ$，塌腰或翘臀均导致该角 $< 160^\circ$。
+  7. **上臂垂直偏移角（$\theta_{\text{elbow\_drift}}$，用于哑铃弯举监测肘部前移借力）**：
+     取上臂向量 $\vec{a} = \text{ELBOW} - \text{SHOULDER} = (\Delta x, \Delta y)$（索引 `11->13` / `12->14`）与图像垂直向下单位向量 $\vec{e}_{\text{down}} = (0, 1)$ 夹角（可见度门控策略同成对关节角；双侧均可见时取较大偏移角防止单臂借力漏检）：
+     $$\theta_{\text{elbow\_drift}} = \arccos\!\left(\operatorname{clamp}\!\left(\frac{\Delta y}{\sqrt{\Delta x^2 + \Delta y^2}},\; -1.0,\; 1.0\right)\right) \times \frac{180}{\pi}$$
+  8. **主导/前侧膝关节角（$\theta_{\text{lead\_knee}}$，用于弓箭步蹲）**：
+     基于左右膝角 `(23,25,27)` 与 `(24,26,28)`，当双侧最小可见度均 `≥ 0.65` 时取较弯曲一侧 $\min(\theta_L, \theta_R)$ 以锁定前侧主导发力腿；否则取满足 `≥ 0.50` 的高可见度侧。
 
 ---
 
@@ -117,6 +124,86 @@ $$\theta(A, B, C) = \arccos\!\left(\operatorname{clamp}\!\left(\frac{\vec{u} \cd
 
 ---
 
+### 1.3.1 哑铃弯举（`bicep_curl`）状态转移表与错误规则
+
+核心肌群标签：`肱二头肌 / 前臂 / 三角肌前束`；推荐视角：`正面 / 45° 斜侧面`；主驱动角：$\theta_{\text{elbow}}$（`11-13-15` / `12-14-16`，`median3` 滤波）。
+
+| 当前状态 | 目标状态 | 进入/退出角度与时长阈值 | 防抖连续帧数 | 副作用与计数触发点 |
+| :--- | :--- | :--- | :---: | :--- |
+| `IDLE` | `DESCENDING`（向心上举） | $\theta_{\text{elbow}} < 145^\circ$（过滤垂臂 `160°–178°` 抖动） | `3` 帧 | 记录首帧时刻 `repStartTs`，持续追踪 `minElbow`、`maxElbowDrift`、`maxTrunkLean` |
+| `DESCENDING` | `IDLE`（中止） | 未进入 `BOTTOM` 前回弹至 $\theta_{\text{elbow}} \ge 155^\circ$ | `3` 帧 | 判定为无效微晃，不计数 |
+| `DESCENDING` | `BOTTOM`（弯举顶峰区间） | $\theta_{\text{elbow}} \le 105^\circ$（覆盖标准 `35°–55°` 与幅度不足 `75°–95°`） | `2` 帧 | 持续刷新 `minElbow` 与 `bottomTs` |
+| `BOTTOM` | `ASCENDING`（离心下放） | $\theta_{\text{elbow}} \ge \text{minElbow} + 12^\circ$ | `2` 帧 | 锁定阶段耗时；结算 `BICEP_CURL_INSUFFICIENT_RANGE`（`minElbow > 60°`） |
+| `ASCENDING` | `REP_COMPLETE` | $\theta_{\text{elbow}} \ge 150^\circ$ 且 `(timestampMs - repStartTs) >= 500 ms` | `3` 帧 | **计数触发点**：`repCount += 1`，冻结评分、角度偏差与抓拍信号 |
+| `REP_COMPLETE` | `IDLE` | 无条件瞬态迁移 | `0` 帧 | 重置单次极值缓存 |
+
+| 错误码 (`FormErrorCode`) | 生效阶段 | 精确数学触发条件 | 防抖要求 | 涉事变红骨骼段 | 语音纠偏文案 |
+| :--- | :--- | :--- | :---: | :--- | :--- |
+| `BICEP_CURL_INSUFFICIENT_RANGE` | `BOTTOM -> ASCENDING` 结算 | $\theta_{\text{elbow,min}} > 60^\circ$ | 极值锁定即判定 | 肩-肘-腕（双上肢） | 弯举再抬高一点，充分收缩肱二头肌 |
+| `BICEP_CURL_ELBOW_SWING` | `DESCENDING` / `BOTTOM` / `ASCENDING` | $\theta_{\text{elbow\_drift}} > 30^\circ$ 或 $\theta_{\text{trunk}} > 20^\circ$ | 连续 `3` 帧 | 肩-肘、肩-髋 | 大臂贴紧躯干，不要前移肘部或晃身借力 |
+
+---
+
+### 1.3.2 过头推举（`shoulder_press`）状态转移表与错误规则
+
+核心肌群标签：`三角肌 / 肱三头肌 / 核心稳定`；推荐视角：`正面 / 45° 斜侧面`；主驱动角：$\theta_{\text{elbow}}$（`11-13-15` / `12-14-16`，`median3` 滤波，顶峰型状态机 `IDLE -> ASCENDING -> PEAK -> DESCENDING -> REP_COMPLETE`）。
+
+| 当前状态 | 目标状态 | 进入/退出角度与时长阈值 | 防抖连续帧数 | 副作用与计数触发点 |
+| :--- | :--- | :--- | :---: | :--- |
+| `IDLE` | `ASCENDING`（上推发力） | $\theta_{\text{elbow}} > 105^\circ$（过滤架位 `75°–98°` 抖动） | `3` 帧 | 记录 `repStartTs`，持续追踪 `maxElbow` 与 `maxTrunkLean` |
+| `ASCENDING` | `IDLE`（中止） | 未进入 `PEAK` 前回落至 $\theta_{\text{elbow}} \le 98^\circ$ | `3` 帧 | 判定为无效蓄力晃动，不计数 |
+| `ASCENDING` | `PEAK`（顶峰锁定区间） | $\theta_{\text{elbow}} \ge 130^\circ$（覆盖标准 `165°–178°` 与未推直 `138°–155°`） | `2` 帧 | 持续刷新 `maxElbow` 与 `peakTs` |
+| `PEAK` | `DESCENDING`（离心回落） | $\theta_{\text{elbow}} \le \text{maxElbow} - 12^\circ$ | `2` 帧 | 结算 `SHOULDER_PRESS_INCOMPLETE_LOCKOUT`（`maxElbow < 160°`） |
+| `DESCENDING` | `REP_COMPLETE` | $\theta_{\text{elbow}} \le 100^\circ$ 且 `(timestampMs - repStartTs) >= 500 ms` | `3` 帧 | **计数触发点**：`repCount += 1`，`eccentricMs = timestampMs - peakTs`，主极值角记为 `maxElbow` |
+| `REP_COMPLETE` | `IDLE` | 无条件瞬态迁移 | `0` 帧 | 重置单次极值缓存 |
+
+| 错误码 (`FormErrorCode`) | 生效阶段 | 精确数学触发条件 | 防抖要求 | 涉事变红骨骼段 | 语音纠偏文案 |
+| :--- | :--- | :--- | :---: | :--- | :--- |
+| `SHOULDER_PRESS_INCOMPLETE_LOCKOUT` | `PEAK -> DESCENDING` 结算 | $\theta_{\text{elbow,max}} < 160^\circ$ | 极值锁定即判定 | 肩-肘-腕（双上肢） | 手臂再向上推直一些，顶部充分锁定 |
+| `SHOULDER_PRESS_TRUNK_LEAN` | `ASCENDING` / `PEAK` / `DESCENDING` | $\theta_{\text{trunk}} > 20^\circ$ | 连续 `3` 帧 | 肩-髋（躯干中轴） | 收紧核心与肋骨，不要后仰或侧倾借力 |
+
+---
+
+### 1.3.3 弓箭步蹲（`lunge`）状态转移表与错误规则
+
+核心肌群标签：`股四头肌 / 臀大肌 / 腘绳肌`；推荐视角：`侧面 90°`；主驱动角：$\theta_{\text{lead\_knee}}$（`23-25-27` / `24-26-28`，`median3` 滤波）。
+
+| 当前状态 | 目标状态 | 进入/退出角度与时长阈值 | 防抖连续帧数 | 副作用与计数触发点 |
+| :--- | :--- | :--- | :---: | :--- |
+| `IDLE` | `DESCENDING`（离心下蹲） | $\theta_{\text{lead\_knee}} < 150^\circ$（过滤站立 `162°–178°` 抖动） | `3` 帧 | 记录 `repStartTs`，持续追踪 `minKnee` 与 `maxTrunkLean` |
+| `DESCENDING` | `IDLE`（中止） | 未进入 `BOTTOM` 前回弹至 $\theta_{\text{lead\_knee}} \ge 158^\circ$ | `3` 帧 | 判定为无效微屈，不计数 |
+| `DESCENDING` | `BOTTOM`（波谷区间） | $\theta_{\text{lead\_knee}} \le 132^\circ$（覆盖标准 `85°–98°` 与浅蹲 `115°–126°`） | `2` 帧 | 持续刷新 `minKnee` 与 `bottomTs` |
+| `BOTTOM` | `ASCENDING`（向心站起） | $\theta_{\text{lead\_knee}} \ge \text{minKnee} + 12^\circ$ | `2` 帧 | 锁定 `eccentricMs`；结算 `LUNGE_INSUFFICIENT_DEPTH`（`minKnee > 105°`） |
+| `ASCENDING` | `REP_COMPLETE` | $\theta_{\text{lead\_knee}} \ge 155^\circ$ 且 `(timestampMs - repStartTs) >= 500 ms` | `3` 帧 | **计数触发点**：`repCount += 1`，冻结评分与偏差 |
+| `REP_COMPLETE` | `IDLE` | 无条件瞬态迁移 | `0` 帧 | 重置单次极值缓存 |
+
+| 错误码 (`FormErrorCode`) | 生效阶段 | 精确数学触发条件 | 防抖要求 | 涉事变红骨骼段 | 语音纠偏文案 |
+| :--- | :--- | :--- | :---: | :--- | :--- |
+| `LUNGE_INSUFFICIENT_DEPTH` | `BOTTOM -> ASCENDING` 结算 | $\theta_{\text{lead\_knee,min}} > 105^\circ$ | 极值锁定即判定 | 髋-膝-踝（双下肢） | 弓箭步再蹲深一点，前侧膝角尽量接近九十度 |
+| `LUNGE_EXCESSIVE_LEAN` | `DESCENDING` / `BOTTOM` / `ASCENDING` | $\theta_{\text{trunk}} > 30^\circ$ | 连续 `3` 帧 | 肩-髋（躯干中轴） | 挺直上半身，核心收紧不要向前倾倒 |
+
+---
+
+### 1.3.4 仰卧臀桥（`glute_bridge`）状态转移表与错误规则
+
+核心肌群标签：`臀大肌 / 腘绳肌 / 核心稳定`；推荐视角：`侧面 90°`；主驱动角：$\theta_{\text{hip}}$（`11-23-25` / `12-24-26`，`median3` 滤波，顶峰型状态机 `IDLE -> ASCENDING -> PEAK -> DESCENDING -> REP_COMPLETE`）。
+
+| 当前状态 | 目标状态 | 进入/退出角度与时长阈值 | 防抖连续帧数 | 副作用与计数触发点 |
+| :--- | :--- | :--- | :---: | :--- |
+| `IDLE` | `ASCENDING`（顶髋上抬） | $\theta_{\text{hip}} > 135^\circ$（过滤仰卧 `110°–130°` 抖动） | `3` 帧 | 记录 `repStartTs`，持续追踪 `maxHip` |
+| `ASCENDING` | `IDLE`（中止） | 未进入 `PEAK` 前回落至 $\theta_{\text{hip}} \le 130^\circ$ | `3` 帧 | 判定为无效骨盆微抬，不计数 |
+| `ASCENDING` | `PEAK`（顶峰伸髋区间） | $\theta_{\text{hip}} \ge 148^\circ$（覆盖标准 `168°–178°` 与未伸直 `150°–162°`） | `2` 帧 | 持续刷新 `maxHip` 与 `peakTs` |
+| `PEAK` | `DESCENDING`（离心回落） | $\theta_{\text{hip}} \le \text{maxHip} - 8^\circ$ | `2` 帧 | 结算 `GLUTE_BRIDGE_INCOMPLETE_EXTENSION`（`maxHip < 165°`），启动 `minResetHip` 追踪 |
+| `DESCENDING` | `REP_COMPLETE -> IDLE`（完整复位） | $\theta_{\text{hip}} \le 132^\circ$ 且 `(timestampMs - repStartTs) >= 500 ms` | `3` 帧 | **计数触发点**：`repCount += 1`，无下放未复位错误 |
+| `DESCENDING` | `REP_COMPLETE -> ASCENDING`（提前反弹） | `minResetHip > 132°` 且 `minResetHip <= maxHip - 10°` 时，连续回升至 $\theta_{\text{hip}} \ge \text{minResetHip} + 8^\circ$ 且总时长 `>= 500 ms` | `2` 帧 | 触发 `GLUTE_BRIDGE_INCOMPLETE_RESET` 并结算当前 rep，随即无缝切入下一次 `ASCENDING` 保持零漏计 |
+
+| 错误码 (`FormErrorCode`) | 生效阶段 | 精确数学触发条件 | 防抖要求 | 涉事变红骨骼段 | 语音纠偏文案 |
+| :--- | :--- | :--- | :---: | :--- | :--- |
+| `GLUTE_BRIDGE_INCOMPLETE_EXTENSION` | `PEAK -> DESCENDING` 结算 | $\theta_{\text{hip,max}} < 165^\circ$ | 极值锁定即判定 | 肩-髋-膝（双髋伸展链） | 顶峰时夹紧臀部，将髋部充分顶起伸直 |
+| `GLUTE_BRIDGE_INCOMPLETE_RESET` | `DESCENDING` 提前反弹结算 | $\theta_{\text{hip,reset\_min}} > 132^\circ$ | 反弹连续 `2` 帧 | 肩-髋-膝（双髋伸展链） | 每次下放让臀部充分回落接近地面，再进行下一次顶髋 |
+
+---
+
 ### 1.4 单次动作评分公式（`0–100`）与角度偏差对象生成
 
 每次进入 `REP_COMPLETE` 时，以满分 `100.0` 为起点执行确定性扣分并钳位至 `[0.0, 100.0]`（保留 1 位小数）：
@@ -131,6 +218,22 @@ $$\theta(A, B, C) = \arccos\!\left(\operatorname{clamp}\!\left(\frac{\vec{u} \cd
   - 核心失稳扣分：$P_{\text{core}} = \begin{cases} \min(30,\; 14 + 0.8 \cdot (160 - \theta_{\text{body,min}})), & \theta_{\text{body,min}} < 160^\circ \\ 0.25 \cdot (168 - \theta_{\text{body,min}}), & 160^\circ \le \theta_{\text{body,min}} < 168^\circ \\ 0, & \theta_{\text{body,min}} \ge 168^\circ \end{cases}$
   - 离心过快扣分（$\text{eccentricMs} < 400$）：$P_{\text{ecc}} = \min(20,\; 10 + 0.04 \cdot (400 - \text{eccentricMs}))$
   - $\text{Score}_{\text{pushup}} = \operatorname{round}(\operatorname{clamp}(100 - P_{\text{depth}} - P_{\text{core}} - P_{\text{ecc}},\; 0,\; 100),\; 1)$
+- **哑铃弯举（`bicep_curl`）扣分公式**：
+  - 幅度扣分：$P_{\text{range}} = \begin{cases} \min(35,\; 15 + 0.8 \cdot (\theta_{\text{elbow,min}} - 60)), & \theta_{\text{elbow,min}} > 60^\circ \\ 0.3 \cdot (\theta_{\text{elbow,min}} - 50), & 50^\circ < \theta_{\text{elbow,min}} \le 60^\circ \\ 0, & \theta_{\text{elbow,min}} \le 50^\circ \end{cases}$
+  - 肘移/晃动扣分（令 $\delta_{\text{swing}} = \max(\theta_{\text{drift,max}} - 30,\; \theta_{\text{trunk,max}} - 20,\; 0)$）：若触发 `BICEP_CURL_ELBOW_SWING` 或 $\delta_{\text{swing}} > 0$，$P_{\text{swing}} = \min(30,\; 14 + 0.9 \cdot \delta_{\text{swing}})$；否则若 $\theta_{\text{drift,max}} > 22^\circ$，$P_{\text{swing}} = 0.25 \cdot (\theta_{\text{drift,max}} - 22)$；否则 $0$。
+  - $\text{Score}_{\text{bicep\_curl}} = \operatorname{round}(\operatorname{clamp}(100 - P_{\text{range}} - P_{\text{swing}},\; 0,\; 100),\; 1)$
+- **过头推举（`shoulder_press`）扣分公式**：
+  - 顶部锁定扣分：$P_{\text{lockout}} = \begin{cases} \min(35,\; 15 + 0.8 \cdot (160 - \theta_{\text{elbow,max}})), & \theta_{\text{elbow,max}} < 160^\circ \\ 0.3 \cdot (166 - \theta_{\text{elbow,max}}), & 160^\circ \le \theta_{\text{elbow,max}} < 166^\circ \\ 0, & \theta_{\text{elbow,max}} \ge 166^\circ \end{cases}$
+  - 躯干倾斜扣分：$P_{\text{lean}} = \begin{cases} \min(30,\; 12 + 0.9 \cdot (\theta_{\text{trunk,max}} - 20)), & \theta_{\text{trunk,max}} > 20^\circ \\ 0.25 \cdot (\theta_{\text{trunk,max}} - 14), & 14^\circ < \theta_{\text{trunk,max}} \le 20^\circ \\ 0, & \theta_{\text{trunk,max}} \le 14^\circ \end{cases}$
+  - $\text{Score}_{\text{shoulder\_press}} = \operatorname{round}(\operatorname{clamp}(100 - P_{\text{lockout}} - P_{\text{lean}},\; 0,\; 100),\; 1)$
+- **弓箭步蹲（`lunge`）扣分公式**：
+  - 深度扣分：$P_{\text{depth}} = \begin{cases} \min(35,\; 15 + 0.8 \cdot (\theta_{\text{knee,min}} - 105)), & \theta_{\text{knee,min}} > 105^\circ \\ 0.3 \cdot (\theta_{\text{knee,min}} - 95), & 95^\circ < \theta_{\text{knee,min}} \le 105^\circ \\ 0, & \theta_{\text{knee,min}} \le 95^\circ \end{cases}$
+  - 前倾扣分：$P_{\text{lean}} = \begin{cases} \min(30,\; 12 + 0.9 \cdot (\theta_{\text{trunk,max}} - 30)), & \theta_{\text{trunk,max}} > 30^\circ \\ 0.25 \cdot (\theta_{\text{trunk,max}} - 22), & 22^\circ < \theta_{\text{trunk,max}} \le 30^\circ \\ 0, & \theta_{\text{trunk,max}} \le 22^\circ \end{cases}$
+  - $\text{Score}_{\text{lunge}} = \operatorname{round}(\operatorname{clamp}(100 - P_{\text{depth}} - P_{\text{lean}},\; 0,\; 100),\; 1)$
+- **仰卧臀桥（`glute_bridge`）扣分公式**：
+  - 顶峰伸髋扣分：$P_{\text{ext}} = \begin{cases} \min(35,\; 15 + 0.8 \cdot (165 - \theta_{\text{hip,max}})), & \theta_{\text{hip,max}} < 165^\circ \\ 0.3 \cdot (170 - \theta_{\text{hip,max}}), & 165^\circ \le \theta_{\text{hip,max}} < 170^\circ \\ 0, & \theta_{\text{hip,max}} \ge 170^\circ \end{cases}$
+  - 下放未复位扣分（触发 `GLUTE_BRIDGE_INCOMPLETE_RESET` 时）：$P_{\text{reset}} = \min(25,\; 12 + 0.8 \cdot \max(0,\; \theta_{\text{hip,reset\_min}} - 132))$
+  - $\text{Score}_{\text{glute\_bridge}} = \operatorname{round}(\operatorname{clamp}(100 - P_{\text{ext}} - P_{\text{reset}},\; 0,\; 100),\; 1)$
 - **标准动作验算**：深蹲标准动作（膝角 `85°–92°`、前倾 `20°–30°`、比值 `≥ 0.92`）得分 `100.0 ≥ 85`；浅蹲 `120°` 得分 `100 - (15 + 12) = 73.0`；俯卧撑标准动作（肘角 `75°–88°`、直线角 `172°–179°`、离心 `900 ms`）得分 `100.0 ≥ 85`。完全满足 `AC-06-1`、`AC-06-2`。
 
 ### 1.5 语音播报冷却控制器（`speechCooldown.ts`）
@@ -153,18 +256,22 @@ $$\theta(A, B, C) = \arccos\!\left(\operatorname{clamp}\!\left(\frac{\vec{u} \cd
 
 单次训练会话归档（或历史计划完成）产生 `muscle_fatigue_logs` 时的精确映射系数如下：
 
-| 动作编码 (`exercise_code`) | 基准容量系数 (`base_load`) | 膝关节负荷 (`knee_load`) | 主要肌群 (`primary`, 权重) | 次要肌群 (`secondary`, 权重) |
-| :--- | :--- | :---: | :--- | :--- |
-| `squat`（自重深蹲） | `2.5 / 次` | `high` | `quads: 0.75`, `glutes: 0.55` | `hamstrings: 0.25`, `abs: 0.20`, `lower_back: 0.20` |
-| `pushup`（标准俯卧撑） | `2.4 / 次` | `low` | `chest: 0.75`, `triceps: 0.55` | `shoulders: 0.35`, `abs: 0.25` |
-| `lunge`（交替箭步蹲） | `2.6 / 次` | `high` | `quads: 0.70`, `glutes: 0.65` | `hamstrings: 0.30`, `calves: 0.20` |
-| `glute_bridge`（仰卧臀桥） | `1.6 / 次` | `low` | `glutes: 0.65` | `hamstrings: 0.30`, `abs: 0.15` |
-| `plank`（平板支撑） | `2.5 / 10秒` | `low` | `abs: 0.70` | `shoulders: 0.25`, `lower_back: 0.25` |
-| `band_row`（弹力带划船） | `2.0 / 次` | `low` | `upper_back: 0.75` | `shoulders: 0.30`, `triceps: 0.15` |
-| `bird_dog`（鸟狗式核心） | `1.2 / 次` | `low` | `abs: 0.45`, `lower_back: 0.40` | `glutes: 0.20` |
-| `wall_pushup`（扶墙俯卧撑） | `1.2 / 次` | `low` | `chest: 0.50`, `triceps: 0.35` | `shoulders: 0.20` |
-| `calf_raise`（站姿提踵） | `1.5 / 次` | `low` | `calves: 0.75` | `glutes: 0.10` |
-| `dynamic_stretch`（动态拉伸） | `0.5 / 分钟` | `low` | `hamstrings: 0.10`, `lower_back: 0.10` | `shoulders: 0.10`, `calves: 0.10` |
+| 动作编码 (`exercise_code`) | 基准容量系数 (`base_load`) | 膝关节负荷 (`knee_load`) | 视觉支持 | 主要肌群 (`primary`, 权重) | 次要肌群 (`secondary`, 权重) |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `squat`（自重深蹲） | `2.5 / 次` | `high` | 是 | `quads: 0.75`, `glutes: 0.55` | `hamstrings: 0.25`, `abs: 0.20`, `lower_back: 0.20` |
+| `pushup`（标准俯卧撑） | `2.4 / 次` | `low` | 是 | `chest: 0.75`, `triceps: 0.55` | `shoulders: 0.35`, `abs: 0.25` |
+| `bicep_curl`（哑铃弯举）\* | `1.8 / 次` | `low` | 是 | `upper_back: 0.55`, `shoulders: 0.45` | `triceps: 0.20`, `abs: 0.15` |
+| `shoulder_press`（过头推举） | `2.2 / 次` | `low` | 是 | `shoulders: 0.75`, `triceps: 0.55` | `upper_back: 0.25`, `abs: 0.25` |
+| `lunge`（弓箭步蹲） | `2.6 / 次` | `high` | 是 | `quads: 0.70`, `glutes: 0.65` | `hamstrings: 0.30`, `calves: 0.20` |
+| `glute_bridge`（仰卧臀桥） | `1.6 / 次` | `low` | 是 | `glutes: 0.65` | `hamstrings: 0.30`, `abs: 0.15` |
+| `plank`（平板支撑） | `2.5 / 10秒` | `low` | 否 | `abs: 0.70` | `shoulders: 0.25`, `lower_back: 0.25` |
+| `band_row`（弹力带划船） | `2.0 / 次` | `low` | 否 | `upper_back: 0.75` | `shoulders: 0.30`, `triceps: 0.15` |
+| `bird_dog`（鸟狗式核心） | `1.2 / 次` | `low` | 否 | `abs: 0.45`, `lower_back: 0.40` | `glutes: 0.20` |
+| `wall_pushup`（扶墙俯卧撑） | `1.2 / 次` | `low` | 否 | `chest: 0.50`, `triceps: 0.35` | `shoulders: 0.20` |
+| `calf_raise`（站姿提踵） | `1.5 / 次` | `low` | 否 | `calves: 0.75` | `glutes: 0.10` |
+| `dynamic_stretch`（动态拉伸） | `0.5 / 分钟` | `low` | 否 | `hamstrings: 0.10`, `lower_back: 0.10` | `shoulders: 0.10`, `calves: 0.10` |
+
+> \*注：标准 10 肌群人体热力图未单列肱二头肌/前臂分区，哑铃弯举在 UI 中标注核心肌群为“肱二头肌 / 前臂”，其 72h 疲劳负荷按上肢拉链与肩肘稳定协同机制映射至 `upper_back`（0.55）与 `shoulders`（0.45）主区及 `triceps`（0.20）、`abs`（0.15）次区，确保无缝计入 10 肌群热力图与安全护栏。
 
 - **单组训练会话原始容量与代偿放大系数**：
   $$\text{raw\_volume} = \text{valid\_reps} \times \text{base\_load}$$
@@ -241,12 +348,14 @@ flowchart TD
 
 ```python
 SAFE_REPLACEMENT_MAP: dict[str, list[str]] = {
-    "squat": ["glute_bridge", "plank", "band_row", "dynamic_stretch"],
-    "lunge": ["glute_bridge", "calf_raise", "plank", "dynamic_stretch"],
-    "pushup": ["band_row", "plank", "wall_pushup", "dynamic_stretch"],
-    "glute_bridge": ["plank", "band_row", "dynamic_stretch"],
-    "plank": ["bird_dog", "dynamic_stretch"],
-    "band_row": ["plank", "dynamic_stretch"],
+    "squat": ["glute_bridge", "shoulder_press", "bicep_curl", "band_row", "plank", "dynamic_stretch"],
+    "lunge": ["glute_bridge", "bicep_curl", "calf_raise", "band_row", "plank", "dynamic_stretch"],
+    "pushup": ["bicep_curl", "band_row", "plank", "wall_pushup", "dynamic_stretch"],
+    "bicep_curl": ["glute_bridge", "plank", "wall_pushup", "dynamic_stretch"],
+    "shoulder_press": ["bicep_curl", "glute_bridge", "plank", "dynamic_stretch"],
+    "glute_bridge": ["bicep_curl", "shoulder_press", "band_row", "plank", "dynamic_stretch"],
+    "plank": ["bird_dog", "band_row", "dynamic_stretch"],
+    "band_row": ["bicep_curl", "plank", "dynamic_stretch"],
     "calf_raise": ["plank", "dynamic_stretch"],
 }
 
@@ -355,7 +464,7 @@ def deterministic_fallback_adapt(base_plan, safety_ctx, constraints, fallback_re
         "properties": {
           "exercise_code": {
             "type": "string",
-            "enum": ["squat", "pushup", "lunge", "glute_bridge", "plank", "band_row", "bird_dog", "wall_pushup", "calf_raise", "dynamic_stretch"]
+            "enum": ["squat", "pushup", "bicep_curl", "shoulder_press", "lunge", "glute_bridge", "plank", "band_row", "bird_dog", "wall_pushup", "calf_raise", "dynamic_stretch"]
           },
           "sets": { "type": "integer", "minimum": 1, "maximum": 6 },
           "reps": { "type": "integer", "minimum": 0, "maximum": 40 },

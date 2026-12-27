@@ -83,11 +83,22 @@ class SnapshotLimitExceededError(AppError):
 
 class UnsupportedExerciseForVisionError(AppError):
     def __init__(self, exercise_code: str) -> None:
+        supported = [
+            "squat",
+            "pushup",
+            "bicep_curl",
+            "shoulder_press",
+            "lunge",
+            "glute_bridge",
+        ]
         super().__init__(
             code=ErrorCode.UNSUPPORTED_EXERCISE_FOR_VISION,
-            message="实时视觉工作台仅支持深蹲 (squat) 与俯卧撑 (pushup)",
+            message=(
+                "实时视觉工作台仅支持 6 类计次动作："
+                "squat / pushup / bicep_curl / shoulder_press / lunge / glute_bridge"
+            ),
             status_code=422,
-            details={"exercise_code": exercise_code, "supported": ["squat", "pushup"]},
+            details={"exercise_code": exercise_code, "supported": supported},
         )
 
 
@@ -136,7 +147,10 @@ def register_exception_handlers(app: FastAPI) -> None:
                 if len(loc) >= 2 and loc[0] == "body" and loc[1] == "exercise_code":
                     return _build_error_json(
                         code=ErrorCode.UNSUPPORTED_EXERCISE_FOR_VISION,
-                        message="实时视觉工作台仅支持深蹲 (squat) 与俯卧撑 (pushup)",
+                        message=(
+                            "实时视觉工作台仅支持 6 类计次动作："
+                            "squat / pushup / bicep_curl / shoulder_press / lunge / glute_bridge"
+                        ),
                         status_code=422,
                         details={"errors": errors},
                     )

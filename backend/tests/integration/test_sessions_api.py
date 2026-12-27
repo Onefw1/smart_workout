@@ -219,12 +219,12 @@ def test_reject_over_5_snapshots_or_over_150kb(api_client: TestClient) -> None:
     assert resp_oversized.status_code == 422
     assert resp_oversized.json()["error"]["code"] == "SNAPSHOT_LIMIT_EXCEEDED"
 
-    # 3. Non-vision exercise code (lunge) -> HTTP 422 UNSUPPORTED_EXERCISE_FOR_VISION
+    # 3. Non-vision exercise code (plank) -> HTTP 422 UNSUPPORTED_EXERCISE_FOR_VISION
     resp_unsupported = api_client.post(
         "/api/v1/sessions",
         json={
             "persona_key": "normal_trainee",
-            "exercise_code": "lunge",
+            "exercise_code": "plank",
             "input_source": "camera",
             "started_at": started_at.isoformat(),
             "ended_at": ended_at.isoformat(),
@@ -297,3 +297,148 @@ def test_session_review_with_and_without_snapshot_reps(api_client: TestClient) -
     )
     assert cross_resp.status_code == 404
     assert cross_resp.json()["error"]["code"] == "RESOURCE_NOT_FOUND"
+
+
+def test_create_sessions_for_4_new_exercises_and_update_heatmap_fatigue(
+    api_client: TestClient,
+) -> None:
+    """Verify submit -> review -> 72h heatmap fatigue closure for all 4 new exercises."""
+    cases = [
+        (
+            "bicep_curl",
+            "哑铃弯举",
+            ["shoulders", "upper_back"],
+            "BICEP_CURL_INSUFFICIENT_RANGE",
+            82.0,
+            "min_elbow_angle",
+            "弯举顶峰最小肘角",
+            "<= 60°",
+            22.0,
+        ),
+        (
+            "shoulder_press",
+            "过头推举",
+            ["shoulders", "triceps"],
+            "SHOULDER_PRESS_INCOMPLETE_LOCKOUT",
+            142.0,
+            "max_elbow_lockout_angle",
+            "顶峰锁定肘关节角",
+            ">= 160°",
+            -18.0,
+        ),
+        (
+            "lunge",
+            "弓箭步蹲",
+            ["quads", "glutes"],
+            "LUNGE_INSUFFICIENT_DEPTH",
+            122.0,
+            "min_knee_angle",
+            "前侧最小膝关节角",
+            "<= 105°",
+            17.0,
+        ),
+        (
+            "glute_bridge",
+            "仰卧臀桥",
+            ["glutes", "hamstrings"],
+            "GLUTE_BRIDGE_INCOMPLETE_EXTENSION",
+            152.0,
+            "max_hip_extension_angle",
+            "顶峰伸髋最大角",
+            ">= 165°",
+            -13.0,
+        ),
+    ]
+
+    for (
+        exercise_code,
+        expected_name,
+        target_muscles,
+        err_code,
+        extremum_deg,
+        metric_key,
+        joint_name,
+        target_range,
+        delta_deg,
+    ) in cases:
+        heatmap_before = api_client.get(
+            "/api/v1/dashboard/fatigue-heatmap",
+            params={"persona_key": "normal_trainee"},
+        )
+        assert heatmap_before.status_code == 200
+        before_scores = {
+            m["muscle_key"]: m["fatigue_score"] for m in heatmap_before.json()["muscles"]
+        }
+
+        ended_at = datetime.now(UTC) - timedelta(seconds=1)
+        started_at = ended_at - timedelta(seconds=18)
+        reps = [
+            {
+                "rep_index": i,
+                "quality_score": 92.0 if i < 6 else 72.0,
+                "duration_ms": 2100,
+                "eccentric_ms": 950,
+                "min_primary_angle_deg": extremum_deg,
+                "max_trunk_lean_deg": 14.0 if exercise_code != "glute_bridge" else None,
+                "min_body_line_angle_deg": None,
+                "min_knee_ankle_ratio": None,
+                "error_codes": [] if i < 6 else [err_code],
+                "angle_deviations": [
+                    {
+                        "metric_key": metric_key,
+                        "joint_name": joint_name,
+                        "measured_deg": extremum_deg,
+                        "target_range": target_range,
+                        "delta_deg": 0.0 if i < 6 else delta_deg,
+                        "unit": "deg",
+                        "is_error": i >= 6,
+                    }
+                ],
+                "snapshot_data_url": _make_jpeg_data_url(1024) if i == 6 else None,
+            }
+            for i in range(1, 7)
+        ]
+
+        create_resp = api_client.post(
+            "/api/v1/sessions",
+            json={
+                "persona_key": "normal_trainee",
+                "workout_plan_id": None,
+                "exercise_code": exercise_code,
+                "input_source": "sandbox_video",
+                "started_at": started_at.isoformat(),
+                "ended_at": ended_at.isoformat(),
+                "total_duration_ms": 18000,
+                "reps": reps,
+            },
+        )
+        assert create_resp.status_code == 201, create_resp.text
+        created = create_resp.json()
+        assert created["exercise_code"] == exercise_code
+        assert created["exercise_name"] == expected_name
+        assert created["error_summary"][err_code] == 1
+
+        detail_resp = api_client.get(
+            f"/api/v1/sessions/{created['session_id']}",
+            params={"persona_key": "normal_trainee"},
+        )
+        assert detail_resp.status_code == 200
+        detail = detail_resp.json()
+        anomalous_rep = detail["reps"][5]
+        assert anomalous_rep["is_anomalous"] is True
+        assert anomalous_rep["has_snapshot"] is True
+        assert anomalous_rep["error_explanations"][0]["error_code"] == err_code
+
+        heatmap_after = api_client.get(
+            "/api/v1/dashboard/fatigue-heatmap",
+            params={"persona_key": "normal_trainee"},
+        )
+        assert heatmap_after.status_code == 200
+        after_scores = {
+            m["muscle_key"]: m["fatigue_score"] for m in heatmap_after.json()["muscles"]
+        }
+        for muscle in target_muscles:
+            assert after_scores[muscle] > before_scores[muscle], (
+                f"Expected {exercise_code} to increase {muscle} fatigue "
+                f"({before_scores[muscle]} -> {after_scores[muscle]})"
+            )

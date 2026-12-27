@@ -107,6 +107,86 @@ def test_session_fatigue_stimuli_squat_and_pushup() -> None:
     assert p_deltas[MuscleGroupKey.TRICEPS] == pytest.approx(14.52)
 
 
+def test_session_fatigue_stimuli_and_diagnosis_for_4_new_exercises() -> None:
+    """Verify fatigue weights & diagnosis for bicep_curl, shoulder_press, lunge, glute_bridge."""
+    # 1. bicep_curl (base_load=1.8): 10 reps @ 90 -> raw=18.0, strain=1.0
+    curl_plan = compute_session_fatigue_stimuli(VisionExerciseCode.BICEP_CURL, 10, 90.0)
+    assert curl_plan.raw_volume == pytest.approx(18.0)
+    curl_deltas = {item.muscle_key: item.initial_fatigue_delta for item in curl_plan.stimuli}
+    assert curl_deltas[MuscleGroupKey.UPPER_BACK] == pytest.approx(9.9)
+    assert curl_deltas[MuscleGroupKey.SHOULDERS] == pytest.approx(8.1)
+    assert curl_deltas[MuscleGroupKey.TRICEPS] == pytest.approx(3.6)
+
+    # 2. shoulder_press (base_load=2.2): 10 reps @ 90 -> raw=22.0, strain=1.0
+    press_plan = compute_session_fatigue_stimuli(VisionExerciseCode.SHOULDER_PRESS, 10, 90.0)
+    assert press_plan.raw_volume == pytest.approx(22.0)
+    press_deltas = {item.muscle_key: item.initial_fatigue_delta for item in press_plan.stimuli}
+    assert press_deltas[MuscleGroupKey.SHOULDERS] == pytest.approx(16.5)
+    assert press_deltas[MuscleGroupKey.TRICEPS] == pytest.approx(12.1)
+
+    # 3. lunge (base_load=2.6): 10 reps @ 90 -> raw=26.0, strain=1.0
+    lunge_plan = compute_session_fatigue_stimuli(VisionExerciseCode.LUNGE, 10, 90.0)
+    assert lunge_plan.raw_volume == pytest.approx(26.0)
+    lunge_deltas = {item.muscle_key: item.initial_fatigue_delta for item in lunge_plan.stimuli}
+    assert lunge_deltas[MuscleGroupKey.QUADS] == pytest.approx(18.2)
+    assert lunge_deltas[MuscleGroupKey.GLUTES] == pytest.approx(16.9)
+    assert lunge_deltas[MuscleGroupKey.HAMSTRINGS] == pytest.approx(7.8)
+
+    # 4. glute_bridge (base_load=1.6): 12 reps @ 90 -> raw=19.2, strain=1.0
+    bridge_plan = compute_session_fatigue_stimuli(VisionExerciseCode.GLUTE_BRIDGE, 12, 90.0)
+    assert bridge_plan.raw_volume == pytest.approx(19.2)
+    bridge_deltas = {item.muscle_key: item.initial_fatigue_delta for item in bridge_plan.stimuli}
+    assert bridge_deltas[MuscleGroupKey.GLUTES] == pytest.approx(12.48)
+    assert bridge_deltas[MuscleGroupKey.HAMSTRINGS] == pytest.approx(5.76)
+
+    # Diagnose all 4 new exercises with their respective form errors
+    diag_cases = [
+        (
+            VisionExerciseCode.BICEP_CURL,
+            "哑铃弯举",
+            (FormErrorCode.BICEP_CURL_INSUFFICIENT_RANGE, FormErrorCode.BICEP_CURL_ELBOW_SWING),
+        ),
+        (
+            VisionExerciseCode.SHOULDER_PRESS,
+            "过头推举",
+            (
+                FormErrorCode.SHOULDER_PRESS_INCOMPLETE_LOCKOUT,
+                FormErrorCode.SHOULDER_PRESS_TRUNK_LEAN,
+            ),
+        ),
+        (
+            VisionExerciseCode.LUNGE,
+            "弓箭步蹲",
+            (FormErrorCode.LUNGE_INSUFFICIENT_DEPTH, FormErrorCode.LUNGE_EXCESSIVE_LEAN),
+        ),
+        (
+            VisionExerciseCode.GLUTE_BRIDGE,
+            "仰卧臀桥",
+            (
+                FormErrorCode.GLUTE_BRIDGE_INCOMPLETE_EXTENSION,
+                FormErrorCode.GLUTE_BRIDGE_INCOMPLETE_RESET,
+            ),
+        ),
+    ]
+    for ex_code, expected_name, err_pair in diag_cases:
+        reps = [
+            RepDiagnosisInput(rep_index=1, quality_score=92.0, duration_ms=2000, error_codes=()),
+            RepDiagnosisInput(rep_index=2, quality_score=90.0, duration_ms=2050, error_codes=()),
+            RepDiagnosisInput(
+                rep_index=3, quality_score=74.0, duration_ms=2200, error_codes=(err_pair[0],)
+            ),
+            RepDiagnosisInput(
+                rep_index=4, quality_score=72.0, duration_ms=2300, error_codes=(err_pair[1],)
+            ),
+        ]
+        res = diagnose_session(ex_code, reps)
+        assert res.exercise_name == expected_name
+        assert res.error_summary[err_pair[0].value] == 1
+        assert res.error_summary[err_pair[1].value] == 1
+        assert res.weakness_summary
+        assert res.next_set_advice
+
+
 def test_snapshot_data_url_validation() -> None:
     small_payload = base64.b64encode(b"\xff\xd8\xff\xe0" + b"0" * 128).decode("ascii")
     valid = validate_snapshot_data_url(f"data:image/jpeg;base64,{small_payload}")

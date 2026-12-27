@@ -16,6 +16,7 @@ import { getSessionReviewDetail, listTrainingSessions } from '@/services/session
 import type { RepMetricDetail, SessionReviewDetail, SessionSummaryItem } from '@/services/types'
 import { useSandboxStore } from '@/stores/sandboxStore'
 import { useTrainerStore } from '@/stores/trainerStore'
+import { getExerciseStrategy } from '@/vision'
 
 const route = useRoute()
 const router = useRouter()
@@ -234,7 +235,7 @@ onMounted(() => {
     >
       <p class="text-sm font-medium text-linear-ink">当前角色暂无历史训练复盘记录</p>
       <p class="mt-1 text-xs text-linear-subtle">
-        前往 AI Trainer 完成一组深蹲或俯卧撑后，系统将自动归档并生成双指标诊断报告。
+        前往 AI Trainer 完成一组视觉纠偏动作后，系统将自动归档并生成双指标诊断报告。
       </p>
     </div>
 
@@ -439,7 +440,7 @@ onMounted(() => {
             <div class="grid grid-cols-2 gap-2 text-xs">
               <div class="linear-subcard rounded-lg px-3 py-2.5">
                 <p class="text-[11px] text-linear-subtle">
-                  {{ activeDetail.exercise_code === 'squat' ? '最小膝关节角' : '最小肘关节角' }}
+                  {{ getExerciseStrategy(activeDetail.exercise_code).metricsDisplay.reviewPrimaryMetricLabel }}
                 </p>
                 <p class="mt-0.5 font-mono text-base font-semibold tabular-nums text-linear-ink">
                   {{ selectedRep.min_primary_angle_deg.toFixed(1) }}°

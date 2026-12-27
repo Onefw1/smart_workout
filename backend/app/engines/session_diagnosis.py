@@ -81,6 +81,49 @@ VISION_EXERCISE_SPECS: dict[VisionExerciseCode, VisionExerciseSpec] = {
             ExerciseMuscleStimulusSpec(MuscleGroupKey.ABS, "secondary", 0.25),
         ),
     ),
+    VisionExerciseCode.BICEP_CURL: VisionExerciseSpec(
+        code=VisionExerciseCode.BICEP_CURL,
+        display_name="哑铃弯举",
+        base_load=1.8,
+        muscles=(
+            ExerciseMuscleStimulusSpec(MuscleGroupKey.UPPER_BACK, "primary", 0.55),
+            ExerciseMuscleStimulusSpec(MuscleGroupKey.SHOULDERS, "primary", 0.45),
+            ExerciseMuscleStimulusSpec(MuscleGroupKey.TRICEPS, "secondary", 0.20),
+            ExerciseMuscleStimulusSpec(MuscleGroupKey.ABS, "secondary", 0.15),
+        ),
+    ),
+    VisionExerciseCode.SHOULDER_PRESS: VisionExerciseSpec(
+        code=VisionExerciseCode.SHOULDER_PRESS,
+        display_name="过头推举",
+        base_load=2.2,
+        muscles=(
+            ExerciseMuscleStimulusSpec(MuscleGroupKey.SHOULDERS, "primary", 0.75),
+            ExerciseMuscleStimulusSpec(MuscleGroupKey.TRICEPS, "primary", 0.55),
+            ExerciseMuscleStimulusSpec(MuscleGroupKey.UPPER_BACK, "secondary", 0.25),
+            ExerciseMuscleStimulusSpec(MuscleGroupKey.ABS, "secondary", 0.25),
+        ),
+    ),
+    VisionExerciseCode.LUNGE: VisionExerciseSpec(
+        code=VisionExerciseCode.LUNGE,
+        display_name="弓箭步蹲",
+        base_load=2.6,
+        muscles=(
+            ExerciseMuscleStimulusSpec(MuscleGroupKey.QUADS, "primary", 0.70),
+            ExerciseMuscleStimulusSpec(MuscleGroupKey.GLUTES, "primary", 0.65),
+            ExerciseMuscleStimulusSpec(MuscleGroupKey.HAMSTRINGS, "secondary", 0.30),
+            ExerciseMuscleStimulusSpec(MuscleGroupKey.CALVES, "secondary", 0.20),
+        ),
+    ),
+    VisionExerciseCode.GLUTE_BRIDGE: VisionExerciseSpec(
+        code=VisionExerciseCode.GLUTE_BRIDGE,
+        display_name="仰卧臀桥",
+        base_load=1.6,
+        muscles=(
+            ExerciseMuscleStimulusSpec(MuscleGroupKey.GLUTES, "primary", 0.65),
+            ExerciseMuscleStimulusSpec(MuscleGroupKey.HAMSTRINGS, "secondary", 0.30),
+            ExerciseMuscleStimulusSpec(MuscleGroupKey.ABS, "secondary", 0.15),
+        ),
+    ),
 }
 
 FORM_ERROR_EXPLANATIONS: dict[FormErrorCode, ErrorExplanationSpec] = {
@@ -119,6 +162,56 @@ FORM_ERROR_EXPLANATIONS: dict[FormErrorCode, ErrorExplanationSpec] = {
         label="离心下放过快",
         biomechanics_cause="下降离心阶段耗时低于 400 ms，依赖重力自由下落易增加肩肘冲击。",
         correction_cue="有意识放慢下放速度，保持至少 1 秒的可控离心节奏。",
+    ),
+    FormErrorCode.BICEP_CURL_INSUFFICIENT_RANGE: ErrorExplanationSpec(
+        error_code=FormErrorCode.BICEP_CURL_INSUFFICIENT_RANGE,
+        label="上举幅度不足",
+        biomechanics_cause="弯举顶峰最小肘角大于 60°，肱二头肌缩短峰位募集不充分。",
+        correction_cue="上举至顶峰时继续屈肘并短暂挤压肱二头肌，确保肘角不大于 60°。",
+    ),
+    FormErrorCode.BICEP_CURL_ELBOW_SWING: ErrorExplanationSpec(
+        error_code=FormErrorCode.BICEP_CURL_ELBOW_SWING,
+        label="肘部前移/借力晃动",
+        biomechanics_cause=(
+            "上臂垂直偏移角超过 30° 或躯干摆动角超过 20°，三角肌前束与惯性代偿明显。"
+        ),
+        correction_cue="双肘轻贴身体两侧固定不动，收紧核心避免后仰晃动借力。",
+    ),
+    FormErrorCode.SHOULDER_PRESS_INCOMPLETE_LOCKOUT: ErrorExplanationSpec(
+        error_code=FormErrorCode.SHOULDER_PRESS_INCOMPLETE_LOCKOUT,
+        label="顶部未推直",
+        biomechanics_cause="推举顶峰最大肘角小于 160°，三角肌中前束与肱三头肌顶峰行程未完成。",
+        correction_cue="保持肩胛下沉稳定，向上充分伸肘至顶峰肘角不小于 160°。",
+    ),
+    FormErrorCode.SHOULDER_PRESS_TRUNK_LEAN: ErrorExplanationSpec(
+        error_code=FormErrorCode.SHOULDER_PRESS_TRUNK_LEAN,
+        label="躯干过度后仰/侧倾",
+        biomechanics_cause="躯干垂直倾角超过 20°，腰椎超伸或单侧代偿易引发下背负荷过大。",
+        correction_cue="夹紧臀部并下压肋骨锁定核心，避免顶髋后仰或身体侧倾。",
+    ),
+    FormErrorCode.LUNGE_INSUFFICIENT_DEPTH: ErrorExplanationSpec(
+        error_code=FormErrorCode.LUNGE_INSUFFICIENT_DEPTH,
+        label="下蹲深度不足",
+        biomechanics_cause="前侧主导膝关节波谷角大于 105°，股四头肌与臀大肌离心拉伸不足。",
+        correction_cue="保持前后脚距稳定，垂直下沉重心直至前侧膝角达到 90°–105°。",
+    ),
+    FormErrorCode.LUNGE_EXCESSIVE_LEAN: ErrorExplanationSpec(
+        error_code=FormErrorCode.LUNGE_EXCESSIVE_LEAN,
+        label="躯干过度前倾",
+        biomechanics_cause="躯干前倾角超过 30°，重心前移导致前侧膝关节剪切力升高。",
+        correction_cue="挺胸抬头保持躯干接近垂直地面，重心均匀落在双腿之间。",
+    ),
+    FormErrorCode.GLUTE_BRIDGE_INCOMPLETE_EXTENSION: ErrorExplanationSpec(
+        error_code=FormErrorCode.GLUTE_BRIDGE_INCOMPLETE_EXTENSION,
+        label="顶峰髋部未充分伸直",
+        biomechanics_cause="顶峰最大肩-髋-膝夹角小于 165°，臀大肌顶峰缩短收缩不充分。",
+        correction_cue="脚跟稳定蹬地发力，顶起髋部使肩-髋-膝尽量呈一条直线（≥ 165°）。",
+    ),
+    FormErrorCode.GLUTE_BRIDGE_INCOMPLETE_RESET: ErrorExplanationSpec(
+        error_code=FormErrorCode.GLUTE_BRIDGE_INCOMPLETE_RESET,
+        label="下放未复位",
+        biomechanics_cause="离心下放阶段最小髋角大于 132° 即提前反弹，有效伸髋行程缩水。",
+        correction_cue="控制节奏将臀部充分下放接近垫面（髋角 ≤ 132°）后再发起下一次顶髋。",
     ),
 }
 

@@ -14,6 +14,14 @@ export const FORM_ERROR_LABELS: Record<FormErrorCode, string> = {
   PUSHUP_INSUFFICIENT_DEPTH: '下放深度不足',
   PUSHUP_HIP_SAG_OR_PIKE: '塌腰/翘臀失稳',
   PUSHUP_FAST_ECCENTRIC: '离心下放过快',
+  BICEP_CURL_INSUFFICIENT_RANGE: '上举幅度不足',
+  BICEP_CURL_ELBOW_SWING: '肘部前移/借力晃动',
+  SHOULDER_PRESS_INCOMPLETE_LOCKOUT: '顶部未推直',
+  SHOULDER_PRESS_TRUNK_LEAN: '躯干过度后仰/侧倾',
+  LUNGE_INSUFFICIENT_DEPTH: '下蹲深度不足',
+  LUNGE_EXCESSIVE_LEAN: '躯干过度前倾',
+  GLUTE_BRIDGE_INCOMPLETE_EXTENSION: '顶峰髋部未充分伸直',
+  GLUTE_BRIDGE_INCOMPLETE_RESET: '下放未复位',
 }
 
 export function formatErrorCodeLabel(code: string): string {

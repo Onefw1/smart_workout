@@ -29,12 +29,21 @@ export type ReadinessLevel = (typeof READINESS_LEVELS)[number]
 export const STATE_CONSTRAINT_KEYS = ['time_15min', 'knee_discomfort', 'poor_sleep'] as const
 export type StateConstraintKey = (typeof STATE_CONSTRAINT_KEYS)[number]
 
-export const VISION_EXERCISE_CODES = ['squat', 'pushup'] as const
+export const VISION_EXERCISE_CODES = [
+  'squat',
+  'pushup',
+  'bicep_curl',
+  'shoulder_press',
+  'lunge',
+  'glute_bridge',
+] as const
 export type VisionExerciseCode = (typeof VISION_EXERCISE_CODES)[number]
 
 export const PLAN_EXERCISE_CODES = [
   'squat',
   'pushup',
+  'bicep_curl',
+  'shoulder_press',
   'lunge',
   'glute_bridge',
   'plank',
@@ -56,6 +65,14 @@ export const FORM_ERROR_CODES = [
   'PUSHUP_INSUFFICIENT_DEPTH',
   'PUSHUP_HIP_SAG_OR_PIKE',
   'PUSHUP_FAST_ECCENTRIC',
+  'BICEP_CURL_INSUFFICIENT_RANGE',
+  'BICEP_CURL_ELBOW_SWING',
+  'SHOULDER_PRESS_INCOMPLETE_LOCKOUT',
+  'SHOULDER_PRESS_TRUNK_LEAN',
+  'LUNGE_INSUFFICIENT_DEPTH',
+  'LUNGE_EXCESSIVE_LEAN',
+  'GLUTE_BRIDGE_INCOMPLETE_EXTENSION',
+  'GLUTE_BRIDGE_INCOMPLETE_RESET',
 ] as const
 export type FormErrorCode = (typeof FORM_ERROR_CODES)[number]
 

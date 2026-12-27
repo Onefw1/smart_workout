@@ -176,3 +176,64 @@ def test_guardrail_repairs_red_zone_llm_hallucination() -> None:
         spec = EXERCISE_CATALOG[ex.exercise_code]
         if spec.intensity_tier != "recovery":
             assert MuscleGroupKey.QUADS not in spec.primary_muscles
+
+
+def test_knee_discomfort_and_red_shoulders_with_6_vision_exercises() -> None:
+    """Verify knee_discomfort & red shoulders safety rules across the 6 vision exercises."""
+    base_plan = _build_35min_base_plan()
+    fatigue_map = _fresh_fatigue_map()
+
+    # 1. knee_discomfort replaces squat & lunge with knee-safe vision exercises
+    ctx_knee = build_safety_context(
+        base_plan,
+        fatigue_map,
+        readiness_score=86.0,
+        constraints=[StateConstraintKey.KNEE_DISCOMFORT],
+    )
+    out_knee = deterministic_fallback_adapt(
+        base_plan, ctx_knee, FallbackReason.API_KEY_MISSING
+    )
+    after_codes = {ex.exercise_code for ex in out_knee.after_plan.exercises}
+    assert PlanExerciseCode.SQUAT not in after_codes
+    assert PlanExerciseCode.LUNGE not in after_codes
+    assert PlanExerciseCode.GLUTE_BRIDGE in after_codes
+    assert any(ex.vision_supported for ex in out_knee.after_plan.exercises)
+    for ex in out_knee.after_plan.exercises:
+        assert ex.knee_load == KneeLoadLevel.LOW
+
+    # 2. Red-zone shoulders (>= 70) must forbid shoulder_press and bicep_curl
+    shoulder_plan = build_plan_snapshot(
+        "肩臂强化日",
+        [
+            make_plan_exercise_item(PlanExerciseCode.SHOULDER_PRESS),
+            make_plan_exercise_item(PlanExerciseCode.BICEP_CURL),
+            make_plan_exercise_item(PlanExerciseCode.GLUTE_BRIDGE),
+        ],
+    )
+    fatigue_map[MuscleGroupKey.SHOULDERS] = MuscleFatigueItem(
+        muscle_key=MuscleGroupKey.SHOULDERS,
+        display_name="三角肌",
+        view_side=MuscleViewSide.FRONT,
+        fatigue_score=78.0,
+        level=FatigueLevel.RED,
+        level_label="高疲劳/禁止超载",
+        hours_to_green=28.0,
+        effective_load_72h=78.0,
+        last_stimulus_source="过头推举 (4组×10次)",
+        last_stimulus_at=datetime(2026, 12, 26, 8, 0, tzinfo=UTC),
+    )
+    ctx_shoulder = build_safety_context(
+        shoulder_plan,
+        fatigue_map,
+        readiness_score=58.0,
+        constraints=[StateConstraintKey.POOR_SLEEP],
+    )
+    assert PlanExerciseCode.SHOULDER_PRESS in ctx_shoulder.forbidden_exercises
+    assert PlanExerciseCode.BICEP_CURL in ctx_shoulder.forbidden_exercises
+    out_shoulder = deterministic_fallback_adapt(
+        shoulder_plan, ctx_shoulder, FallbackReason.API_KEY_MISSING
+    )
+    for ex in out_shoulder.after_plan.exercises:
+        spec = EXERCISE_CATALOG[ex.exercise_code]
+        if spec.intensity_tier != "recovery":
+            assert MuscleGroupKey.SHOULDERS not in spec.primary_muscles

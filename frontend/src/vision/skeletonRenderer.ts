@@ -4,6 +4,7 @@
 import {
   POSE_LANDMARK_INDEX,
   calculateAngle2D,
+  getExerciseStrategy,
   type ActiveBodySide,
   type FormErrorCode,
   type NormalizedLandmark,
@@ -207,153 +208,42 @@ export function renderPoseOverlay(
   const baseScale = Math.max(0.75, Math.min(1.6, width / 640))
   const sectorRadius = Math.round(28 * baseScale)
 
-  // 1. Dynamic angle sectors under joints for clarity
+  // 1. Registry-driven dynamic angle sectors rendered under joints for clarity
   const drawLeft = activeSide === 'left' || activeSide === 'both' || activeSide === null
-  const drawRight = activeSide === 'right' || activeSide === 'both'
+  const strategy = getExerciseStrategy(exerciseCode)
 
-  if (exerciseCode === 'squat') {
-    const kneeErr =
-      activeErrors.includes('SQUAT_INSUFFICIENT_DEPTH') ||
-      activeErrors.includes('SQUAT_KNEE_VALGUS')
-    const hipErr = activeErrors.includes('SQUAT_EXCESSIVE_LEAN')
+  for (const sector of strategy.angleSectors) {
+    const isSectorError = sector.errorCodes.some((code) => activeErrors.includes(code))
+    const radius = Math.round(sectorRadius * sector.radiusScale)
 
     if (drawLeft) {
       drawTripletSectorIfVisible(
         ctx,
         landmarks,
-        [
-          POSE_LANDMARK_INDEX.LEFT_HIP,
-          POSE_LANDMARK_INDEX.LEFT_KNEE,
-          POSE_LANDMARK_INDEX.LEFT_ANKLE,
-        ],
+        sector.leftTriplet,
         width,
         height,
         mirrorX,
-        sectorRadius,
-        kneeErr,
-        '膝',
-      )
-      drawTripletSectorIfVisible(
-        ctx,
-        landmarks,
-        [
-          POSE_LANDMARK_INDEX.LEFT_SHOULDER,
-          POSE_LANDMARK_INDEX.LEFT_HIP,
-          POSE_LANDMARK_INDEX.LEFT_KNEE,
-        ],
-        width,
-        height,
-        mirrorX,
-        Math.round(sectorRadius * 0.9),
-        hipErr,
-        '髋',
+        radius,
+        isSectorError,
+        sector.labelPrefix,
       )
     }
-    if (drawRight) {
-      drawTripletSectorIfVisible(
-        ctx,
-        landmarks,
-        [
-          POSE_LANDMARK_INDEX.RIGHT_HIP,
-          POSE_LANDMARK_INDEX.RIGHT_KNEE,
-          POSE_LANDMARK_INDEX.RIGHT_ANKLE,
-        ],
-        width,
-        height,
-        mirrorX,
-        sectorRadius,
-        kneeErr,
-        '膝',
-      )
-      if (activeSide === 'right') {
-        drawTripletSectorIfVisible(
-          ctx,
-          landmarks,
-          [
-            POSE_LANDMARK_INDEX.RIGHT_SHOULDER,
-            POSE_LANDMARK_INDEX.RIGHT_HIP,
-            POSE_LANDMARK_INDEX.RIGHT_KNEE,
-          ],
-          width,
-          height,
-          mirrorX,
-          Math.round(sectorRadius * 0.9),
-          hipErr,
-          '髋',
-        )
-      }
-    }
-  } else {
-    const elbowErr =
-      activeErrors.includes('PUSHUP_INSUFFICIENT_DEPTH') ||
-      activeErrors.includes('PUSHUP_FAST_ECCENTRIC')
-    const bodyErr = activeErrors.includes('PUSHUP_HIP_SAG_OR_PIKE')
 
-    if (drawLeft) {
+    const shouldDrawRight =
+      activeSide === 'right' || (activeSide === 'both' && sector.drawRightWhenBoth)
+    if (shouldDrawRight) {
       drawTripletSectorIfVisible(
         ctx,
         landmarks,
-        [
-          POSE_LANDMARK_INDEX.LEFT_SHOULDER,
-          POSE_LANDMARK_INDEX.LEFT_ELBOW,
-          POSE_LANDMARK_INDEX.LEFT_WRIST,
-        ],
+        sector.rightTriplet,
         width,
         height,
         mirrorX,
-        sectorRadius,
-        elbowErr,
-        '肘',
+        radius,
+        isSectorError,
+        sector.labelPrefix,
       )
-      drawTripletSectorIfVisible(
-        ctx,
-        landmarks,
-        [
-          POSE_LANDMARK_INDEX.LEFT_SHOULDER,
-          POSE_LANDMARK_INDEX.LEFT_HIP,
-          POSE_LANDMARK_INDEX.LEFT_ANKLE,
-        ],
-        width,
-        height,
-        mirrorX,
-        Math.round(sectorRadius * 0.95),
-        bodyErr,
-        '髋',
-      )
-    }
-    if (drawRight) {
-      drawTripletSectorIfVisible(
-        ctx,
-        landmarks,
-        [
-          POSE_LANDMARK_INDEX.RIGHT_SHOULDER,
-          POSE_LANDMARK_INDEX.RIGHT_ELBOW,
-          POSE_LANDMARK_INDEX.RIGHT_WRIST,
-        ],
-        width,
-        height,
-        mirrorX,
-        sectorRadius,
-        elbowErr,
-        '肘',
-      )
-      if (activeSide === 'right') {
-        drawTripletSectorIfVisible(
-          ctx,
-          landmarks,
-          [
-            POSE_LANDMARK_INDEX.RIGHT_SHOULDER,
-            POSE_LANDMARK_INDEX.RIGHT_HIP,
-            POSE_LANDMARK_INDEX.RIGHT_ANKLE,
-          ],
-          width,
-          height,
-          mirrorX,
-          Math.round(sectorRadius * 0.95),
-          bodyErr,
-          '髋',
-        )
-      }
     }
   }
 

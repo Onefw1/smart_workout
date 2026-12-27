@@ -19,6 +19,7 @@ import {
 import type {
   ExerciseFrameOutput,
   ExercisePhase,
+  ExerciseStateMachine,
   FormErrorCode,
   NormalizedLandmark,
   RepCompletedEvent,
@@ -50,7 +51,8 @@ export interface SquatStateMachineOptions {
   maxSnapshotsPerSession?: number
 }
 
-export class SquatStateMachine {
+export class SquatStateMachine implements ExerciseStateMachine<SquatFrameMetrics> {
+  readonly exerciseCode = 'squat' as const
   private phase: ExercisePhase = 'IDLE'
   private readonly kneeFilter = new Median3Filter()
   private readonly aggregator: RepMetricsAggregator
@@ -146,6 +148,10 @@ export class SquatStateMachine {
         repCount: this.aggregator.repCount,
         trackingLost: true,
         metrics: {
+          primaryAngleDeg: this.kneeFilter.current(),
+          rawPrimaryAngleDeg: null,
+          secondaryAngleDeg: trunkLeanAngleDeg,
+          tertiaryMetricValue: kneeAnkleRatio,
           rawKneeAngleDeg: null,
           filteredKneeAngleDeg: this.kneeFilter.current(),
           hipAngleDeg: hipResult.angleDeg,
@@ -347,6 +353,10 @@ export class SquatStateMachine {
       repCount: this.aggregator.repCount,
       trackingLost: false,
       metrics: {
+        primaryAngleDeg: filteredKneeAngleDeg,
+        rawPrimaryAngleDeg: rawKneeAngleDeg,
+        secondaryAngleDeg: trunkLeanAngleDeg,
+        tertiaryMetricValue: kneeAnkleRatio,
         rawKneeAngleDeg,
         filteredKneeAngleDeg,
         hipAngleDeg: hipResult.angleDeg,

@@ -1,11 +1,19 @@
-// Pure TypeScript Rep metrics aggregator and snapshot signal controller.
+// Pure TypeScript Rep metrics aggregator and snapshot signal controller for all 6 exercises.
 // Strictly aligned with docs/04-core-implementation.md §1.2-1.4 & §4.1.
 
 import { roundTo } from './geometry'
 import {
+  buildBicepCurlAngleDeviations,
+  buildGluteBridgeAngleDeviations,
+  buildLungeAngleDeviations,
   buildPushupAngleDeviations,
+  buildShoulderPressAngleDeviations,
   buildSquatAngleDeviations,
+  computeBicepCurlRepScore,
+  computeGluteBridgeRepScore,
+  computeLungeRepScore,
   computePushupRepScore,
+  computeShoulderPressRepScore,
   computeSquatRepScore,
 } from './scoring'
 import {
@@ -29,6 +37,14 @@ const CANONICAL_ERROR_ORDER: readonly FormErrorCode[] = [
   'PUSHUP_INSUFFICIENT_DEPTH',
   'PUSHUP_HIP_SAG_OR_PIKE',
   'PUSHUP_FAST_ECCENTRIC',
+  'BICEP_CURL_INSUFFICIENT_RANGE',
+  'BICEP_CURL_ELBOW_SWING',
+  'SHOULDER_PRESS_INCOMPLETE_LOCKOUT',
+  'SHOULDER_PRESS_TRUNK_LEAN',
+  'LUNGE_INSUFFICIENT_DEPTH',
+  'LUNGE_EXCESSIVE_LEAN',
+  'GLUTE_BRIDGE_INCOMPLETE_EXTENSION',
+  'GLUTE_BRIDGE_INCOMPLETE_RESET',
 ]
 
 const SNAPSHOT_ACTION_PRIORITY: Readonly<Record<SnapshotTriggerAction, number>> = {
@@ -37,6 +53,119 @@ const SNAPSHOT_ACTION_PRIORITY: Readonly<Record<SnapshotTriggerAction, number>> 
   promote_bottom_candidate: 2,
   capture_error_worst_frame: 3,
   commit_rep_snapshot: 4,
+}
+
+export type ExtremumMode = 'min' | 'max'
+
+interface AggregatedRepExtremes {
+  primaryExtremumDeg: number
+  maxTrunkLeanDeg: number
+  minBodyLineAngleDeg: number
+  minKneeAnkleRatio: number | null
+  maxElbowDriftDeg: number
+  minResetHipAngleDeg: number
+  eccentricMs: number
+  errorCodes: readonly FormErrorCode[]
+}
+
+interface RepScoringOutcome {
+  qualityScore: number
+  angleDeviations: AngleDeviation[]
+  maxTrunkLeanDeg: number | null
+  minBodyLineAngleDeg: number | null
+  minKneeAnkleRatio: number | null
+}
+
+type RepScoringStrategy = (extremes: AggregatedRepExtremes) => RepScoringOutcome
+
+const REP_SCORING_STRATEGIES: Readonly<Record<VisionExerciseCode, RepScoringStrategy>> = {
+  squat: (e) => {
+    const input = {
+      minKneeAngleDeg: e.primaryExtremumDeg,
+      maxTrunkLeanDeg: e.maxTrunkLeanDeg,
+      minKneeAnkleRatio: e.minKneeAnkleRatio,
+      errorCodes: e.errorCodes,
+    }
+    return {
+      qualityScore: computeSquatRepScore(input),
+      angleDeviations: buildSquatAngleDeviations(input),
+      maxTrunkLeanDeg: roundTo(e.maxTrunkLeanDeg, 1),
+      minBodyLineAngleDeg: null,
+      minKneeAnkleRatio: e.minKneeAnkleRatio !== null ? roundTo(e.minKneeAnkleRatio, 2) : null,
+    }
+  },
+  pushup: (e) => {
+    const input = {
+      minElbowAngleDeg: e.primaryExtremumDeg,
+      minBodyLineAngleDeg: e.minBodyLineAngleDeg,
+      eccentricMs: e.eccentricMs,
+      errorCodes: e.errorCodes,
+    }
+    return {
+      qualityScore: computePushupRepScore(input),
+      angleDeviations: buildPushupAngleDeviations(input),
+      maxTrunkLeanDeg: null,
+      minBodyLineAngleDeg: roundTo(e.minBodyLineAngleDeg, 1),
+      minKneeAnkleRatio: null,
+    }
+  },
+  bicep_curl: (e) => {
+    const input = {
+      minElbowAngleDeg: e.primaryExtremumDeg,
+      maxElbowDriftDeg: e.maxElbowDriftDeg,
+      maxTrunkLeanDeg: e.maxTrunkLeanDeg,
+      errorCodes: e.errorCodes,
+    }
+    return {
+      qualityScore: computeBicepCurlRepScore(input),
+      angleDeviations: buildBicepCurlAngleDeviations(input),
+      maxTrunkLeanDeg: roundTo(e.maxTrunkLeanDeg, 1),
+      minBodyLineAngleDeg: null,
+      minKneeAnkleRatio: null,
+    }
+  },
+  shoulder_press: (e) => {
+    const input = {
+      maxElbowAngleDeg: e.primaryExtremumDeg,
+      maxTrunkLeanDeg: e.maxTrunkLeanDeg,
+      errorCodes: e.errorCodes,
+    }
+    return {
+      qualityScore: computeShoulderPressRepScore(input),
+      angleDeviations: buildShoulderPressAngleDeviations(input),
+      maxTrunkLeanDeg: roundTo(e.maxTrunkLeanDeg, 1),
+      minBodyLineAngleDeg: null,
+      minKneeAnkleRatio: null,
+    }
+  },
+  lunge: (e) => {
+    const input = {
+      minKneeAngleDeg: e.primaryExtremumDeg,
+      maxTrunkLeanDeg: e.maxTrunkLeanDeg,
+      errorCodes: e.errorCodes,
+    }
+    return {
+      qualityScore: computeLungeRepScore(input),
+      angleDeviations: buildLungeAngleDeviations(input),
+      maxTrunkLeanDeg: roundTo(e.maxTrunkLeanDeg, 1),
+      minBodyLineAngleDeg: null,
+      minKneeAnkleRatio: null,
+    }
+  },
+  glute_bridge: (e) => {
+    const input = {
+      maxHipAngleDeg: e.primaryExtremumDeg,
+      minResetHipAngleDeg: e.minResetHipAngleDeg,
+      errorCodes: e.errorCodes,
+    }
+    return {
+      qualityScore: computeGluteBridgeRepScore(input),
+      angleDeviations: buildGluteBridgeAngleDeviations(input),
+      maxTrunkLeanDeg: null,
+      minBodyLineAngleDeg: null,
+      minKneeAnkleRatio: null,
+    }
+  },
 }
 
 export function createNoSnapshotSignal(remainingQuota: number): SnapshotSignal {
@@ -97,6 +226,7 @@ export function toRepMetricInputPayload(
 
 export interface RepMetricsAggregatorOptions {
   exerciseCode: VisionExerciseCode
+  extremumMode?: ExtremumMode
   maxSnapshotsPerSession?: number
 }
 
@@ -106,6 +236,7 @@ export interface RepMetricsAggregatorOptions {
  */
 export class RepMetricsAggregator {
   private readonly exerciseCode: VisionExerciseCode
+  private readonly extremumMode: ExtremumMode
   private readonly maxSnapshotsPerSession: number
 
   private active = false
@@ -113,10 +244,12 @@ export class RepMetricsAggregator {
   private bottomTimestampMs = 0
   private lockedEccentricMs: number | null = null
 
-  private minPrimaryAngleDeg = 180
+  private primaryExtremumDeg = 180
   private maxTrunkLeanDeg = 0
   private minBodyLineAngleDeg = 180
   private minKneeAnkleRatio: number | null = null
+  private maxElbowDriftDeg = 0
+  private minResetHipAngleDeg = 180
 
   private readonly activeErrors = new Set<FormErrorCode>()
 
@@ -134,7 +267,9 @@ export class RepMetricsAggregator {
 
   constructor(options: RepMetricsAggregatorOptions) {
     this.exerciseCode = options.exerciseCode
+    this.extremumMode = options.extremumMode ?? 'min'
     this.maxSnapshotsPerSession = options.maxSnapshotsPerSession ?? MAX_SNAPSHOTS_PER_SESSION
+    this.primaryExtremumDeg = this.extremumMode === 'min' ? 180 : 0
   }
 
   get repCount(): number {
@@ -154,7 +289,15 @@ export class RepMetricsAggregator {
   }
 
   get currentMinPrimaryAngleDeg(): number {
-    return this.minPrimaryAngleDeg
+    return this.primaryExtremumDeg
+  }
+
+  get currentMaxPrimaryAngleDeg(): number {
+    return this.primaryExtremumDeg
+  }
+
+  get currentMinResetHipAngleDeg(): number {
+    return this.minResetHipAngleDeg
   }
 
   get remainingSnapshotQuota(): number {
@@ -171,10 +314,12 @@ export class RepMetricsAggregator {
     this.bottomTimestampMs = startTimestampMs
     this.lockedEccentricMs = null
 
-    this.minPrimaryAngleDeg = 180
+    this.primaryExtremumDeg = this.extremumMode === 'min' ? 180 : 0
     this.maxTrunkLeanDeg = 0
     this.minBodyLineAngleDeg = 180
     this.minKneeAnkleRatio = null
+    this.maxElbowDriftDeg = 0
+    this.minResetHipAngleDeg = 180
 
     this.activeErrors.clear()
     this.hasRealtimeErrorSnapshot = false
@@ -196,33 +341,33 @@ export class RepMetricsAggregator {
   }
 
   /**
-   * Updates minimum primary joint angle (knee for squat, elbow for pushup) and its timestamp.
-   * Uses strict `<` so an isometric hold at the valley preserves the earliest bottom arrival time.
+   * Updates primary joint extremum angle (minimum for valley exercises; maximum for peak exercises)
+   * and its timestamp. Uses strict inequality so isometric holds preserve earliest extremum arrival.
    */
   recordPrimaryAngle(
     angleDeg: number,
     timestampMs: number,
-    inBottomPhase: boolean,
+    inExtremumPhase: boolean,
   ): SnapshotSignal {
     if (!this.active) {
       return createNoSnapshotSignal(this.remainingSnapshotQuota)
     }
 
-    const improvedMinimum = angleDeg < this.minPrimaryAngleDeg
-    if (improvedMinimum) {
-      this.minPrimaryAngleDeg = angleDeg
+    const improved =
+      this.extremumMode === 'min'
+        ? angleDeg < this.primaryExtremumDeg
+        : angleDeg > this.primaryExtremumDeg
+
+    if (improved) {
+      this.primaryExtremumDeg = angleDeg
       this.bottomTimestampMs = timestampMs
     }
 
-    const shouldRefreshBottomCache =
-      (inBottomPhase && (!this.hasBottomCandidate || improvedMinimum)) ||
-      (!inBottomPhase && improvedMinimum)
+    const shouldRefreshCache =
+      (inExtremumPhase && (!this.hasBottomCandidate || improved)) ||
+      (!inExtremumPhase && improved)
 
-    if (
-      shouldRefreshBottomCache &&
-      !this.hasRealtimeErrorSnapshot &&
-      this.remainingSnapshotQuota > 0
-    ) {
+    if (shouldRefreshCache && !this.hasRealtimeErrorSnapshot && this.remainingSnapshotQuota > 0) {
       this.hasBottomCandidate = true
       return {
         shouldCapture: true,
@@ -258,6 +403,20 @@ export class RepMetricsAggregator {
     }
   }
 
+  recordSafeElbowDrift(elbowDriftDeg: number): void {
+    if (!this.active) return
+    if (elbowDriftDeg > this.maxElbowDriftDeg) {
+      this.maxElbowDriftDeg = elbowDriftDeg
+    }
+  }
+
+  recordResetHipAngle(hipAngleDeg: number): void {
+    if (!this.active) return
+    if (hipAngleDeg < this.minResetHipAngleDeg) {
+      this.minResetHipAngleDeg = hipAngleDeg
+    }
+  }
+
   /**
    * Records a confirmed real-time process error (after 3-frame debounce) and decides
    * whether the browser adapter should capture/overwrite the rep's worst-frame snapshot.
@@ -277,7 +436,11 @@ export class RepMetricsAggregator {
     const isNewError = !this.activeErrors.has(errorCode)
     this.activeErrors.add(errorCode)
 
-    if (errorCode === 'SQUAT_EXCESSIVE_LEAN') {
+    if (
+      errorCode === 'SQUAT_EXCESSIVE_LEAN' ||
+      errorCode === 'SHOULDER_PRESS_TRUNK_LEAN' ||
+      errorCode === 'LUNGE_EXCESSIVE_LEAN'
+    ) {
       if (extremeValue > this.maxTrunkLeanDeg) {
         this.maxTrunkLeanDeg = extremeValue
       }
@@ -288,6 +451,10 @@ export class RepMetricsAggregator {
     } else if (errorCode === 'PUSHUP_HIP_SAG_OR_PIKE') {
       if (extremeValue < this.minBodyLineAngleDeg) {
         this.minBodyLineAngleDeg = extremeValue
+      }
+    } else if (errorCode === 'BICEP_CURL_ELBOW_SWING') {
+      if (extremeValue > this.maxElbowDriftDeg) {
+        this.maxElbowDriftDeg = extremeValue
       }
     }
 
@@ -315,16 +482,19 @@ export class RepMetricsAggregator {
     }
   }
 
-  lockEccentricDuration(): number {
+  lockEccentricDuration(explicitMs?: number): number {
     if (!this.active) return 0
-    const eccentricMs = Math.max(0, Math.round(this.bottomTimestampMs - this.startTimestampMs))
+    const eccentricMs =
+      explicitMs !== undefined
+        ? Math.max(0, Math.round(explicitMs))
+        : Math.max(0, Math.round(this.bottomTimestampMs - this.startTimestampMs))
     this.lockedEccentricMs = eccentricMs
     return eccentricMs
   }
 
   /**
-   * Records errors settled at BOTTOM -> ASCENDING transition (insufficient depth / fast eccentric).
-   * Promotes the cached bottom frame if no real-time error snapshot exists yet and quota allows.
+   * Records errors settled at extremum exit (e.g. insufficient depth / lockout / fast eccentric / incomplete reset).
+   * Promotes the cached extremum frame if no real-time error snapshot exists yet and quota allows.
    */
   recordBottomSettlementErrors(errorCodes: readonly FormErrorCode[]): {
     newlyTriggered: FormErrorCode[]
@@ -373,46 +543,31 @@ export class RepMetricsAggregator {
     }
   }
 
-  completeRep(endTimestampMs: number): { rep: RepCompletedEvent; snapshotSignal: SnapshotSignal } {
+  completeRep(
+    endTimestampMs: number,
+    eccentricMsOverride?: number,
+  ): { rep: RepCompletedEvent; snapshotSignal: SnapshotSignal } {
     const repIndex = this.completedReps.length + 1
     const durationMs = Math.max(1, Math.round(endTimestampMs - this.startTimestampMs))
     const eccentricMs =
-      this.lockedEccentricMs ??
-      Math.max(0, Math.round(this.bottomTimestampMs - this.startTimestampMs))
+      eccentricMsOverride !== undefined
+        ? Math.max(0, Math.round(eccentricMsOverride))
+        : (this.lockedEccentricMs ??
+          Math.max(0, Math.round(this.bottomTimestampMs - this.startTimestampMs)))
     const errorCodes = this.getActiveErrorCodes()
-    const minPrimaryAngleDeg = roundTo(this.minPrimaryAngleDeg, 1)
+    const minPrimaryAngleDeg = roundTo(this.primaryExtremumDeg, 1)
 
-    let qualityScore: number
-    let angleDeviations: AngleDeviation[]
-    let maxTrunkLeanDeg: number | null = null
-    let minBodyLineAngleDeg: number | null = null
-    let minKneeAnkleRatio: number | null = null
-
-    if (this.exerciseCode === 'squat') {
-      maxTrunkLeanDeg = roundTo(this.maxTrunkLeanDeg, 1)
-      minKneeAnkleRatio =
-        this.minKneeAnkleRatio !== null ? roundTo(this.minKneeAnkleRatio, 2) : null
-
-      const scoringInput = {
-        minKneeAngleDeg: this.minPrimaryAngleDeg,
-        maxTrunkLeanDeg: this.maxTrunkLeanDeg,
-        minKneeAnkleRatio: this.minKneeAnkleRatio,
-        errorCodes,
-      }
-      qualityScore = computeSquatRepScore(scoringInput)
-      angleDeviations = buildSquatAngleDeviations(scoringInput)
-    } else {
-      minBodyLineAngleDeg = roundTo(this.minBodyLineAngleDeg, 1)
-
-      const scoringInput = {
-        minElbowAngleDeg: this.minPrimaryAngleDeg,
-        minBodyLineAngleDeg: this.minBodyLineAngleDeg,
-        eccentricMs,
-        errorCodes,
-      }
-      qualityScore = computePushupRepScore(scoringInput)
-      angleDeviations = buildPushupAngleDeviations(scoringInput)
-    }
+    const strategy = REP_SCORING_STRATEGIES[this.exerciseCode]
+    const scored = strategy({
+      primaryExtremumDeg: this.primaryExtremumDeg,
+      maxTrunkLeanDeg: this.maxTrunkLeanDeg,
+      minBodyLineAngleDeg: this.minBodyLineAngleDeg,
+      minKneeAnkleRatio: this.minKneeAnkleRatio,
+      maxElbowDriftDeg: this.maxElbowDriftDeg,
+      minResetHipAngleDeg: this.minResetHipAngleDeg,
+      eccentricMs,
+      errorCodes,
+    })
 
     const isAnomalous = errorCodes.length > 0
     const shouldCaptureSnapshot = isAnomalous && this.remainingSnapshotQuota > 0
@@ -444,12 +599,12 @@ export class RepMetricsAggregator {
       durationMs,
       eccentricMs,
       minPrimaryAngleDeg,
-      maxTrunkLeanDeg,
-      minBodyLineAngleDeg,
-      minKneeAnkleRatio,
+      maxTrunkLeanDeg: scored.maxTrunkLeanDeg,
+      minBodyLineAngleDeg: scored.minBodyLineAngleDeg,
+      minKneeAnkleRatio: scored.minKneeAnkleRatio,
       errorCodes,
-      angleDeviations,
-      qualityScore,
+      angleDeviations: scored.angleDeviations,
+      qualityScore: scored.qualityScore,
       isAnomalous,
       shouldCaptureSnapshot,
       snapshotErrorCode,

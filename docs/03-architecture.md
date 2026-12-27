@@ -1,6 +1,6 @@
 # 03 — 软件体系结构设计 (`smart-fitness-coach`)
 
-- **文档版本**：v1.0（架构冻结版）
+- **文档版本**：v1.1（6 动作视觉策略注册表扩展版）
 - **上游事实来源**：
   - [AGENTS.md](../AGENTS.md)
   - [01-requirements.md](./01-requirements.md)
@@ -14,7 +14,7 @@
 本系统严格遵循 `AGENTS.md` 定义的工程总纲，围绕**端侧视觉零云端 GPU**、**前后端核心算法强解耦**、**单向分层依赖**与**AI 编排 3 秒硬超时零中断降级**四大核心原则构建：
 
 1. **计算下沉与隐私边界（`NFR-01`, `NFR-04`）**：MediaPipe Pose Landmarker（33 关键点）模型与 WASM 运行时静态托管于前端 `public/mediapipe/`，视频解码、姿态推理、Canvas 骨骼渲染与语音合成 100% 在浏览器端完成；原始视频流永不离开客户端，仅在用户确认归档时传输限量压缩异常抓拍图（单组 `≤ 5` 张，单张解码后 `≤ 150 KB`）。
-2. **前端纯算法零 DOM 解耦（`AGENTS.md §3.1`）**：`frontend/src/vision/` 拆分为**纯 TypeScript 生物力学算法层**（几何角度、深蹲/俯卧撑状态机、错误判定、评分与语音冷却控制器）与**浏览器适配层**（MediaPipe 加载、媒体流切换、Canvas 绘制、离屏抓拍与 `speechSynthesis` 发声）。纯算法层严禁引用任何 DOM/BOM、Vue/Pinia 或 MediaPipe 运行时对象，确保在纯 Node Vitest 环境中离线可测。
+2. **前端纯算法零 DOM 解耦（`AGENTS.md §3.1`）**：`frontend/src/vision/` 拆分为**纯 TypeScript 生物力学算法层**（几何角度、策略模式动作注册表 `exerciseRegistry.ts`、6 个计次动作状态机、14 条错误规则、评分与语音冷却控制器）与**浏览器适配层**（MediaPipe 加载、媒体流切换、按注册表配置的 Canvas 绘制、离屏抓拍与 `speechSynthesis` 发声）。纯算法层严禁引用任何 DOM/BOM、Vue/Pinia 或 MediaPipe 运行时对象，确保在纯 Node Vitest 环境中离线可测。
 3. **后端单向 DAG 四层架构（`AGENTS.md §3.2–§3.3`）**：
    - `api/`（路由层） $\rightarrow$ `services/`（应用服务编排层） $\rightarrow$ `engines/`（纯 Python 确定性计算引擎） & `repositories/`（数据仓储层） $\rightarrow$ `models/`（SQLAlchemy 2.0 ORM 实体）。
    - `schemas/`（Pydantic v2 值对象与 DTO）作为跨层契约供 `api`、`services`、`engines` 共享；`models/` 不依赖任何上层。
@@ -95,7 +95,7 @@ flowchart TB
 | :--- | :--- | :--- |
 | `frontend/src/pages/` | 4 个一级页面：`DashboardPage.vue`、`TrainerPage.vue`、`SessionReviewPage.vue`、`AnalyticsPlanPage.vue` | 仅负责视图装配、状态订阅与事件分发；禁止直接写裸 `fetch` 或生物力学公式 |
 | `frontend/src/components/` | `TopSandboxBar.vue`、`MuscleHeatmapSvg.vue`、`PlanDiffModal.vue`、`RepTimelineChart.vue`、`DualTrackTrendChart.vue`、`AuditLogAccordion.vue` | 纯展示/受控交互组件；统一样式遵循暗黑运动科技主题（WCAG AA `≥ 4.5:1`） |
-| `frontend/src/vision/` | **纯算法**：`types.ts`、`geometry.ts`、`squatStateMachine.ts`、`pushupStateMachine.ts`、`scoring.ts`、`speechCooldown.ts`<br>**浏览器适配**：`poseRunner.ts`、`skeletonRenderer.ts`、`snapshotCapture.ts`、`speechSpeaker.ts` | 纯算法文件严禁导入 DOM/BOM/Vue/Pinia/MediaPipe 实例；所有时间戳显式传参 |
+| `frontend/src/vision/` | **纯算法**：`types.ts`、`geometry.ts`、`exerciseRegistry.ts`、`squatStateMachine.ts`、`pushupStateMachine.ts`、`bicepCurlStateMachine.ts`、`shoulderPressStateMachine.ts`、`lungeStateMachine.ts`、`gluteBridgeStateMachine.ts`、`scoring.ts`、`repAggregator.ts`、`speechCooldown.ts`<br>**浏览器适配**：`poseRunner.ts`、`skeletonRenderer.ts`、`snapshotCapture.ts`、`speechSpeaker.ts` | 纯算法文件严禁导入 DOM/BOM/Vue/Pinia/MediaPipe 实例；所有时间戳显式传参 |
 | `frontend/src/services/` | `httpClient.ts`、`types.ts`、`sandboxApi.ts`、`dashboardApi.ts`、`plansApi.ts`、`sessionsApi.ts`、`analyticsApi.ts` | 字段名与枚举 100% 对齐 `docs/contracts/api-schema.yaml` |
 | `frontend/src/stores/` | `sandboxStore.ts`（当前角色、角色列表、重置状态）、`trainerStore.ts`（预选动作、最近归档会话 ID） | 管理跨页面共享状态与沙盒角色联动刷新 |
 
@@ -172,7 +172,7 @@ erDiagram
         integer id PK
         integer user_id FK
         integer workout_plan_id FK
-        varchar exercise_code "squat|pushup"
+        varchar exercise_code "squat|pushup|bicep_curl|shoulder_press|lunge|glute_bridge"
         varchar exercise_name
         varchar input_source "camera|sandbox_video"
         timestamptz started_at
@@ -301,7 +301,7 @@ erDiagram
 | `id` | `INTEGER` | NOT NULL | `PRIMARY KEY` | 训练会话主键（`session_id`） |
 | `user_id` | `INTEGER` | NOT NULL | `FK -> users(id) ON DELETE CASCADE` | 所属沙盒角色 |
 | `workout_plan_id` | `INTEGER` | NULL | `FK -> workout_plans(id) ON DELETE SET NULL` | 可选关联的当日课表 ID |
-| `exercise_code` | `VARCHAR(32)` | NOT NULL | `CHECK (exercise_code IN ('squat','pushup'))` | 实时视觉动作编码 |
+| `exercise_code` | `VARCHAR(32)` | NOT NULL | `CHECK (exercise_code IN ('squat','pushup','bicep_curl','shoulder_press','lunge','glute_bridge'))` | 实时视觉动作编码（6 类核心计次动作） |
 | `exercise_name` | `VARCHAR(64)` | NOT NULL | — | 动作中文名称 |
 | `input_source` | `VARCHAR(24)` | NOT NULL | `CHECK (input_source IN ('camera','sandbox_video'))` | 端侧视频输入源 |
 | `started_at` | `TIMESTAMP WITH TIME ZONE` | NOT NULL | — | 本组开始时间 |
@@ -331,7 +331,7 @@ erDiagram
 | `quality_score` | `DOUBLE PRECISION` | NOT NULL | `CHECK (quality_score >= 0 AND quality_score <= 100)` | 单次动作得分 |
 | `duration_ms` | `INTEGER` | NOT NULL | `CHECK (duration_ms > 0)` | 单次动作总耗时（毫秒） |
 | `eccentric_ms` | `INTEGER` | NOT NULL | `CHECK (eccentric_ms >= 0)` | 单次离心下降阶段耗时（毫秒） |
-| `min_primary_angle_deg` | `DOUBLE PRECISION` | NOT NULL | — | 关键主关节最小角度（深蹲膝角 / 俯卧撑肘角） |
+| `min_primary_angle_deg` | `DOUBLE PRECISION` | NOT NULL | — | 关键主关节极值角（下蹲/俯卧撑/弯举/弓箭步取最小角；过头推举/臀桥取顶峰最大角） |
 | `max_trunk_lean_deg` | `DOUBLE PRECISION` | NULL | — | 深蹲最大躯干前倾角（俯卧撑为 `NULL`） |
 | `min_body_line_angle_deg` | `DOUBLE PRECISION` | NULL | — | 俯卧撑最小身体直线角（深蹲为 `NULL`） |
 | `min_knee_ankle_ratio` | `DOUBLE PRECISION` | NULL | — | 深蹲最小膝踝水平间距比（侧视/俯卧撑为 `NULL`） |
@@ -400,10 +400,10 @@ erDiagram
 | `FatigueLevel` | `green`, `amber`, `red` |
 | `ReadinessLevel` | `optimal`, `moderate`, `overtrained` |
 | `StateConstraintKey` | `time_15min`, `knee_discomfort`, `poor_sleep` |
-| `VisionExerciseCode` | `squat`, `pushup` |
-| `PlanExerciseCode` | `squat`, `pushup`, `lunge`, `glute_bridge`, `plank`, `band_row`, `bird_dog`, `wall_pushup`, `calf_raise`, `dynamic_stretch` |
+| `VisionExerciseCode` | `squat`, `pushup`, `bicep_curl`, `shoulder_press`, `lunge`, `glute_bridge` |
+| `PlanExerciseCode` | `squat`, `pushup`, `bicep_curl`, `shoulder_press`, `lunge`, `glute_bridge`, `plank`, `band_row`, `bird_dog`, `wall_pushup`, `calf_raise`, `dynamic_stretch` |
 | `KneeLoadLevel` | `low`, `moderate`, `high` |
-| `FormErrorCode` | `SQUAT_INSUFFICIENT_DEPTH`, `SQUAT_EXCESSIVE_LEAN`, `SQUAT_KNEE_VALGUS`, `PUSHUP_INSUFFICIENT_DEPTH`, `PUSHUP_HIP_SAG_OR_PIKE`, `PUSHUP_FAST_ECCENTRIC` |
+| `FormErrorCode` | `SQUAT_INSUFFICIENT_DEPTH`, `SQUAT_EXCESSIVE_LEAN`, `SQUAT_KNEE_VALGUS`, `PUSHUP_INSUFFICIENT_DEPTH`, `PUSHUP_HIP_SAG_OR_PIKE`, `PUSHUP_FAST_ECCENTRIC`, `BICEP_CURL_INSUFFICIENT_RANGE`, `BICEP_CURL_ELBOW_SWING`, `SHOULDER_PRESS_INCOMPLETE_LOCKOUT`, `SHOULDER_PRESS_TRUNK_LEAN`, `LUNGE_INSUFFICIENT_DEPTH`, `LUNGE_EXCESSIVE_LEAN`, `GLUTE_BRIDGE_INCOMPLETE_EXTENSION`, `GLUTE_BRIDGE_INCOMPLETE_RESET` |
 | `OrchestrationSource` | `llm`, `rule_fallback` |
 | `FallbackReason` | `api_key_missing`, `timeout`, `http_error`, `network_error`, `invalid_json`, `schema_validation_failed`, `guardrail_violation_fallback` |
 | `DiffChangeType` | `kept`, `removed`, `replaced`, `modified`, `added` |
@@ -438,7 +438,7 @@ erDiagram
 | `RESOURCE_NOT_FOUND` | `404` | 指定的 `session_id`、`workout_plan_id` 或 `revision_id` 不存在或不属于该角色 |
 | `REVISION_STATE_CONFLICT` | `409` | 对已采纳（`adopted`）或已放弃（`discarded`）的课表草案重复采纳或修改 |
 | `SNAPSHOT_LIMIT_EXCEEDED` | `422` | 单组归档异常抓拍图超过 `5` 张，或单张解码后体积超过 `150 KB`（`153600` 字节） |
-| `UNSUPPORTED_EXERCISE_FOR_VISION` | `422` | 训练会话归档接口收到非 `squat`/`pushup` 的动作编码 |
+| `UNSUPPORTED_EXERCISE_FOR_VISION` | `422` | 训练会话归档接口收到非 6 类受支持视觉动作编码（`squat`/`pushup`/`bicep_curl`/`shoulder_press`/`lunge`/`glute_bridge` 之外） |
 | `SANDBOX_RESET_FAILED` | `500` | 沙盒数据重置事务异常（自动回滚，不留脏数据） |
 | `INTERNAL_SERVER_ERROR` | `500` | 未预期系统异常（隐藏内部堆栈，仅返回 `request_id` 供日志定位） |
 
