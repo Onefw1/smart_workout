@@ -17,6 +17,7 @@ from app.engines.plan_rules import (
     deterministic_fallback_adapt,
     validate_and_guard_llm_proposal,
 )
+from app.engines.weekly_planner import derive_profile_constraints
 from app.models.plan_revision import PlanRevision
 from app.models.user import User
 from app.models.workout_plan import WorkoutPlan
@@ -126,12 +127,23 @@ class PlanOrchestratorService:
         physiological_snapshot = build_physiological_snapshot(evaluation)
         fatigue_map = {item.muscle_key: item for item in evaluation.muscles}
 
+        # Merge persistent profile long-term constraints (injuries / no equipment) with
+        # the request's temporary state constraints so they can never be bypassed.
+        effective_constraints: list[StateConstraintKey] = list(
+            dict.fromkeys(
+                [
+                    *derive_profile_constraints(user),
+                    *payload.constraints,
+                ]
+            )
+        )
+
         # Stage 1: Deterministic safety pre-filter
         safety_ctx = build_safety_context(
             base_plan=before_snapshot,
             fatigue_map=fatigue_map,
             readiness_score=evaluation.readiness_score,
-            constraints=payload.constraints,
+            constraints=effective_constraints,
         )
 
         # Stage 2 & 3: Attempt LLM orchestration within strict timeout + guardrail validation
@@ -166,7 +178,7 @@ class PlanOrchestratorService:
             workout_plan_id=target_plan.id,
             plan_date=target_plan.plan_date,
             status=RevisionStatus.PROPOSED.value,
-            constraints=[c.value for c in payload.constraints],
+            constraints=[c.value for c in effective_constraints],
             custom_note=payload.custom_note,
             orchestration_source=outcome.orchestration_source.value,
             fallback_reason=(
@@ -195,7 +207,7 @@ class PlanOrchestratorService:
             persona_key=PersonaKey(user.persona_key),
             plan_date=created.plan_date,
             status=RevisionStatus.PROPOSED,
-            constraints=list(payload.constraints),
+            constraints=list(effective_constraints),
             custom_note=created.custom_note,
             orchestration_source=outcome.orchestration_source,
             fallback_reason=outcome.fallback_reason,

@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.schemas.enums import (
     DiffChangeType,
@@ -318,3 +318,65 @@ class WeeklyPlanProposalDiscardResponse(BaseModel):
     proposal_id: int = Field(ge=1)
     status: Literal["discarded"] = "discarded"
     message: str
+
+class WeeklyLLMExercise(BaseModel):
+    """Tolerant Pydantic v2 schema for a single LLM-proposed weekly exercise."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    exercise_code: str | None = Field(default=None, max_length=64)
+    raw_name: str | None = Field(default=None, max_length=64)
+    name: str | None = Field(default=None, max_length=64)
+    exercise: str | None = Field(default=None, max_length=64)
+    sets: int = Field(default=3, ge=1, le=10)
+    reps: int = Field(default=12, ge=0, le=100)
+    duration_sec: int = Field(default=0, ge=0, le=600)
+    estimated_min: int = Field(default=8, ge=1, le=60)
+
+    @model_validator(mode="after")
+    def ensure_action_name(self) -> "WeeklyLLMExercise":
+        if not self.resolved_name:
+            raise ValueError("weekly exercise requires raw_name or exercise_code")
+        return self
+
+    @property
+    def resolved_name(self) -> str:
+        for candidate in (
+            self.raw_name,
+            self.name,
+            self.exercise,
+            self.exercise_code,
+        ):
+            if candidate is not None and candidate.strip():
+                return candidate.strip()
+        return ""
+
+
+class WeeklyLLMDay(BaseModel):
+    """Pydantic v2 schema for one day of the LLM-proposed 7-day weekly plan."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    day_of_week: int = Field(ge=1, le=7)
+    title: str = Field(min_length=1, max_length=80)
+    is_rest: bool = False
+    exercises: list[WeeklyLLMExercise] = Field(default_factory=list, max_length=8)
+
+
+class WeeklyLLMSynthesis(BaseModel):
+    """Strict Pydantic v2 schema for the weekly LLM synthesis JSON payload."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    split_summary: str = Field(min_length=2, max_length=600)
+    key_takeaways: list[str] = Field(default_factory=list, max_length=10)
+    pitfalls: list[str] = Field(default_factory=list, max_length=10)
+    exercise_alignments: list[object] = Field(default_factory=list)
+    days: list[WeeklyLLMDay] = Field(min_length=7, max_length=7)
+
+    @model_validator(mode="after")
+    def ensure_seven_unique_days(self) -> "WeeklyLLMSynthesis":
+        day_numbers = [day.day_of_week for day in self.days]
+        if sorted(day_numbers) != [1, 2, 3, 4, 5, 6, 7]:
+            raise ValueError("days must cover day_of_week 1..7 exactly once each")
+        return self

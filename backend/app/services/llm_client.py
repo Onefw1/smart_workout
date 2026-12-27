@@ -9,14 +9,21 @@ from pydantic import ValidationError
 
 from app.core.config import Settings
 from app.schemas.enums import FallbackReason
-from app.schemas.plans import LLMPlanProposal
+from app.schemas.plans import LLMPlanProposal, WeeklyLLMSynthesis
 
 HARD_TIMEOUT_CAP_SECONDS = 2.9
+WEEKLY_HARD_TIMEOUT_CAP_SECONDS = 7.9
 
 
 @dataclass(frozen=True)
 class LLMCallResult:
     proposal: LLMPlanProposal | None
+    fallback_reason: FallbackReason | None
+
+
+@dataclass(frozen=True)
+class WeeklyLLMCallResult:
+    synthesis: WeeklyLLMSynthesis | None
     fallback_reason: FallbackReason | None
 
 
@@ -129,3 +136,114 @@ class OpenAICompatibleLLMClient:
             )
 
         return LLMCallResult(proposal=proposal, fallback_reason=None)
+
+    async def request_weekly_synthesis(
+        self,
+        *,
+        system_prompt: str,
+        user_payload: dict[str, object],
+    ) -> WeeklyLLMCallResult:
+        """Call OpenAI-compatible chat endpoint with <= 8.0s budget for weekly synthesis."""
+        if not self.is_configured():
+            return WeeklyLLMCallResult(
+                synthesis=None,
+                fallback_reason=FallbackReason.API_KEY_MISSING,
+            )
+
+        budget = min(
+            float(self._settings.weekly_llm_timeout_seconds),
+            WEEKLY_HARD_TIMEOUT_CAP_SECONDS,
+        )
+        if budget <= 0:
+            budget = WEEKLY_HARD_TIMEOUT_CAP_SECONDS
+
+        endpoint = f"{self._settings.llm_base_url.rstrip('/')}/chat/completions"
+        headers = {
+            "Authorization": f"Bearer {self._settings.llm_api_key.strip()}",
+            "Content-Type": "application/json",
+        }
+        request_body = {
+            "model": self._settings.llm_model,
+            "temperature": 0.2,
+            "response_format": {"type": "json_object"},
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": json.dumps(user_payload, ensure_ascii=False)},
+            ],
+        }
+
+        timeout_cfg = httpx.Timeout(timeout=budget, connect=min(1.5, budget))
+        try:
+            async with httpx.AsyncClient(
+                timeout=timeout_cfg,
+                transport=self._transport,
+            ) as client:
+                response = await asyncio.wait_for(
+                    client.post(endpoint, headers=headers, json=request_body),
+                    timeout=budget,
+                )
+        except (TimeoutError, httpx.TimeoutException):
+            return WeeklyLLMCallResult(synthesis=None, fallback_reason=FallbackReason.TIMEOUT)
+        except httpx.RequestError:
+            return WeeklyLLMCallResult(
+                synthesis=None,
+                fallback_reason=FallbackReason.NETWORK_ERROR,
+            )
+
+        if response.status_code < 200 or response.status_code >= 300:
+            return WeeklyLLMCallResult(synthesis=None, fallback_reason=FallbackReason.HTTP_ERROR)
+
+        try:
+            raw_body = json.loads(response.text)
+        except json.JSONDecodeError:
+            return WeeklyLLMCallResult(
+                synthesis=None,
+                fallback_reason=FallbackReason.INVALID_JSON,
+            )
+
+        if not isinstance(raw_body, dict):
+            return WeeklyLLMCallResult(
+                synthesis=None,
+                fallback_reason=FallbackReason.SCHEMA_VALIDATION_FAILED,
+            )
+
+        candidate: object
+        if "choices" in raw_body:
+            choices = raw_body.get("choices")
+            if not isinstance(choices, list) or not choices:
+                return WeeklyLLMCallResult(
+                    synthesis=None,
+                    fallback_reason=FallbackReason.SCHEMA_VALIDATION_FAILED,
+                )
+            first = choices[0]
+            if not isinstance(first, dict):
+                return WeeklyLLMCallResult(
+                    synthesis=None,
+                    fallback_reason=FallbackReason.SCHEMA_VALIDATION_FAILED,
+                )
+            message = first.get("message")
+            if not isinstance(message, dict) or not isinstance(message.get("content"), str):
+                return WeeklyLLMCallResult(
+                    synthesis=None,
+                    fallback_reason=FallbackReason.SCHEMA_VALIDATION_FAILED,
+                )
+            content_str = message["content"].strip()
+            try:
+                candidate = json.loads(content_str)
+            except json.JSONDecodeError:
+                return WeeklyLLMCallResult(
+                    synthesis=None,
+                    fallback_reason=FallbackReason.INVALID_JSON,
+                )
+        else:
+            candidate = raw_body
+
+        try:
+            synthesis = WeeklyLLMSynthesis.model_validate(candidate)
+        except ValidationError:
+            return WeeklyLLMCallResult(
+                synthesis=None,
+                fallback_reason=FallbackReason.SCHEMA_VALIDATION_FAILED,
+            )
+
+        return WeeklyLLMCallResult(synthesis=synthesis, fallback_reason=None)

@@ -1,21 +1,26 @@
 from fastapi import Depends
 from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.database import get_db
 from app.repositories.analytics_repository import AnalyticsRepository
 from app.repositories.dashboard_repository import DashboardRepository
 from app.repositories.plan_repository import PlanRepository
+from app.repositories.profile_repository import ProfileRepository
 from app.repositories.sandbox_repository import SandboxRepository
 from app.repositories.session_repository import SessionRepository
 from app.repositories.system_repository import SystemRepository
+from app.repositories.weekly_proposal_repository import WeeklyProposalRepository
 from app.services.analytics_service import AnalyticsService
 from app.services.dashboard_service import DashboardService
 from app.services.health_service import HealthService
 from app.services.llm_client import OpenAICompatibleLLMClient
 from app.services.plan_orchestrator import PlanOrchestratorService
+from app.services.profile_service import ProfileService
 from app.services.sandbox_service import SandboxService
 from app.services.session_service import SessionService
+from app.services.weekly_plan_service import WeeklyPlanService
+from app.services.xhs_collector import XhsCollector
 
 
 def get_health_service(db: Session = Depends(get_db)) -> HealthService:
@@ -65,4 +70,33 @@ def get_analytics_service(db: Session = Depends(get_db)) -> AnalyticsService:
     return AnalyticsService(
         db=db,
         repo=AnalyticsRepository(db),
+    )
+
+def get_xhs_collector(settings: Settings = Depends(get_settings)) -> XhsCollector:
+    return XhsCollector(settings=settings)
+
+
+def get_profile_service(
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> ProfileService:
+    return ProfileService(
+        db=db,
+        repo=ProfileRepository(db),
+        settings=settings,
+    )
+
+
+def get_weekly_plan_service(
+    db: Session = Depends(get_db),
+    llm_client: OpenAICompatibleLLMClient = Depends(get_llm_client),
+    collector: XhsCollector = Depends(get_xhs_collector),
+    settings: Settings = Depends(get_settings),
+) -> WeeklyPlanService:
+    return WeeklyPlanService(
+        db=db,
+        repo=WeeklyProposalRepository(db),
+        llm_client=llm_client,
+        collector=collector,
+        settings=settings,
     )
