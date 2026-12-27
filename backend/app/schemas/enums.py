@@ -149,6 +149,59 @@ class RiskAlertSeverity(StrEnum):
     CRITICAL = "critical"
 
 
+class ProfileGender(StrEnum):
+    MALE = "male"
+    FEMALE = "female"
+    OTHER = "other"
+    PREFER_NOT_TO_SAY = "prefer_not_to_say"
+
+
+class FitnessLevel(StrEnum):
+    BEGINNER = "beginner"
+    INTERMEDIATE = "intermediate"
+    ADVANCED = "advanced"
+
+
+class PrimaryGoal(StrEnum):
+    FAT_LOSS = "fat_loss"
+    MUSCLE_GAIN = "muscle_gain"
+    POSTURE_CORRECTION = "posture_correction"
+    CORE_STRENGTH = "core_strength"
+    RECOVERY_WELLNESS = "recovery_wellness"
+
+
+class EquipmentKey(StrEnum):
+    BODYWEIGHT = "bodyweight"
+    DUMBBELLS = "dumbbells"
+    RESISTANCE_BAND = "resistance_band"
+    YOGA_MAT = "yoga_mat"
+
+
+class ChronicInjuryKey(StrEnum):
+    KNEE = "knee"
+    SHOULDER = "shoulder"
+    LOWER_BACK = "lower_back"
+
+
+class GuideSourceType(StrEnum):
+    XHS_SSR_LIVE = "xhs_ssr_live"
+    SEARCH_SNIPPET = "search_snippet"
+    USER_PASTED = "user_pasted"
+    CURATED_FALLBACK = "curated_fallback"
+
+
+class PipelineStageStatus(StrEnum):
+    OK = "ok"
+    DEGRADED = "degraded"
+    SKIPPED = "skipped"
+
+
+class WeeklyDayAction(StrEnum):
+    PRESERVED_COMPLETED = "preserved_completed"
+    UPDATED = "updated"
+    UNCHANGED = "unchanged"
+
+
 class ErrorCode(StrEnum):
     VALIDATION_ERROR = "VALIDATION_ERROR"
     INVALID_PERSONA = "INVALID_PERSONA"

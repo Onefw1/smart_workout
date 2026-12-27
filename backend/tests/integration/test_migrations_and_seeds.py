@@ -37,6 +37,7 @@ def test_alembic_upgrade_head_on_empty_sqlite_and_pg_compat(
             "users",
             "workout_plans",
             "plan_revisions",
+            "weekly_plan_proposals",
             "training_sessions",
             "rep_metrics",
             "muscle_fatigue_logs",
@@ -44,15 +45,35 @@ def test_alembic_upgrade_head_on_empty_sqlite_and_pg_compat(
         }
         assert expected_tables.issubset(table_names)
 
+        # Verify profile and avatar columns exist on users (migration 0004)
+        user_cols = {col["name"]: col for col in inspector.get_columns("users")}
+        expected_profile_cols = {
+            "avatar_data",
+            "gender",
+            "age",
+            "height_cm",
+            "weight_kg",
+            "primary_goal",
+            "custom_goal_note",
+            "weekly_training_days",
+            "session_duration_min",
+            "available_equipment",
+            "chronic_injuries",
+        }
+        assert expected_profile_cols.issubset(user_cols.keys())
+        assert user_cols["avatar_data"]["nullable"] is True
+        assert user_cols["custom_goal_note"]["nullable"] is True
+
         # Verify rpe_score column exists on training_sessions (migration 0003)
         session_cols = {col["name"]: col for col in inspector.get_columns("training_sessions")}
         assert "rpe_score" in session_cols
         assert session_cols["rpe_score"]["nullable"] is True
 
-        # Verify all 7 documented indexes exist
+        # Verify all 8 documented indexes exist
         expected_indexes = {
             "workout_plans": {"idx_workout_plans_user_date"},
             "plan_revisions": {"idx_plan_revisions_audit", "idx_plan_revisions_plan"},
+            "weekly_plan_proposals": {"idx_weekly_proposals_user_created"},
             "training_sessions": {"idx_training_sessions_user_ended"},
             "rep_metrics": {"idx_rep_metrics_session_rep"},
             "muscle_fatigue_logs": {
@@ -115,6 +136,11 @@ def test_alembic_upgrade_head_on_empty_sqlite_and_pg_compat(
                 assert len(fatigue_logs) >= 9
 
             normal = users[0]
+            assert normal.avatar_data == "preset:emerald_bolt"
+            assert normal.gender == "male"
+            assert normal.primary_goal == "fat_loss"
+            assert "bodyweight" in normal.available_equipment
+            assert normal.chronic_injuries == []
             normal_sessions = list(
                 db.scalars(
                     select(TrainingSession)
@@ -125,6 +151,11 @@ def test_alembic_upgrade_head_on_empty_sqlite_and_pg_compat(
             assert all(s.rpe_score in (6, 7) for s in normal_sessions)
 
             overtrained = users[1]
+            assert overtrained.avatar_data == "preset:crimson_core"
+            assert overtrained.gender == "female"
+            assert overtrained.primary_goal == "muscle_gain"
+            assert overtrained.chronic_injuries == ["knee"]
+            assert overtrained.avatar_data != normal.avatar_data
             overtrained_sessions = list(
                 db.scalars(
                     select(TrainingSession)

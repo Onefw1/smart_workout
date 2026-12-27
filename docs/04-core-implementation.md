@@ -1,6 +1,6 @@
 # 04 — 核心功能实现规范 (`smart-fitness-coach`)
 
-- **文档版本**：v1.2（6 项状态约束胶囊与练后 RPE 校准闭环版）
+- **文档版本**：v1.3（个人画像头像档案 + 小红书攻略提纯与 7 天周计划生成闭环版）
 - **上游事实来源**：
   - [AGENTS.md](../AGENTS.md)
   - [01-requirements.md](./01-requirements.md)
@@ -600,3 +600,88 @@ def deterministic_fallback_adapt(base_plan, safety_ctx, constraints, fallback_re
      - 连续低准备度天数：`consecutive_low_readiness_days` = 自 `D0` 向前连续满足每日准备度 `< 50.0` 的天数；
      - 近 2 周质量分变化：`quality_score_2w_delta` = $\operatorname{round}\!\left(\frac{Q_{W-1} + Q_{W0}}{2} - \frac{Q_{W-3} + Q_{W-2}}{2},\; 2\right)$；
      - 触发条件：满足 **$\text{ACWR} > 1.35$**，**或**同时满足 **`consecutive_low_readiness_days >= 3` 且 `quality_score_2w_delta <= -8.0`**。
+
+---
+
+## 5. 个人画像、小红书攻略提纯与 7 天周计划编排引擎（`backend/app/engines/weekly_planner.py`）
+
+> **纯 Python 领域引擎红线（`AGENTS.md §3.2`）**：`backend/app/engines/weekly_planner.py` 严禁导入 `fastapi`、`sqlalchemy`、`httpx`/`requests`/`openai` 或调用无参 `datetime.now()` / 非确定性随机源。所有外部网络请求（搜索 API、公开 SSR HTTP GET、LLM 请求）必须严格隔离在 `backend/app/services/xhs_collector.py` 与 `backend/app/services/weekly_plan_service.py` 中，并仅将采集到的原始 HTML 字符串、文本片段与显式 `now` 传入本引擎。
+
+### 5.1 BMI 计算、头像校验与长期约束派生
+
+1. **BMI 确定性计算**：
+   $$\text{BMI} = \operatorname{round}\!\left(\frac{\text{weight\_kg}}{(\text{height\_cm} / 100)^2},\; 1\right)$$
+   区间标签映射（中国成人标准）：
+   - `< 18.5` $\rightarrow$ `"偏瘦"`
+   - `18.5 <= BMI < 24.0` $\rightarrow$ `"正常"`
+   - `24.0 <= BMI < 28.0` $\rightarrow$ `"超重"`
+   - `>= 28.0` $\rightarrow$ `"肥胖"`
+2. **长期约束自动派生（`derive_profile_constraints(profile)`）**：
+   - `"knee" in chronic_injuries` $\rightarrow$ 追加 `knee_discomfort`
+   - `"shoulder" in chronic_injuries` $\rightarrow$ 追加 `shoulder_discomfort`
+   - `"lower_back" in chronic_injuries` $\rightarrow$ 追加 `lower_back_tight`
+   - `("dumbbells" not in available_equipment) and ("resistance_band" not in available_equipment)` $\rightarrow$ 追加 `no_equipment`
+   - **Dashboard 当日调优继承规则**：`PlanOrchestratorService.adapt_plan` 在调用 `engines/plan_rules.py` 前，将 `derive_profile_constraints(user_profile)` 与请求体 `constraints` 合并去重，确保用户画像中的长期伤病与无器械条件在每日微调时永不被绕过。
+3. **头像数据合法性校验（`validate_avatar_data(avatar_data)`）**：
+   - 允许内置预设白名单：`preset:emerald_bolt`、`preset:indigo_pulse`、`preset:amber_flame`、`preset:crimson_core`、`preset:cyan_stride`、`preset:violet_zen`；
+   - 允许前端裁剪压缩 Data URL：前缀严格匹配 `data:image/(jpeg|webp|png);base64,`，且 Base64 解码后字节数 `0 < size_bytes <= 153600`（`150 KB`）；
+   - 其他任意格式或超限体积一律抛出参数校验错误（API 层返回 HTTP `422` + `VALIDATION_ERROR`）。
+
+### 5.2 公开 SSR HTML 纯文本解析与登录墙识别（`extract_ssr_note_from_html`）
+
+本纯函数仅接收 `(html: str, url: str)`，零网络依赖：
+
+1. **访问受限/登录墙检测**：若 HTML 文本包含典型登录拦截或风控验证特征（如 `captcha`、`验证码`、`请先登录`、`扫码登录`、`安全验证`、`403 Forbidden`、`noteDetailMap":{}` 且无有效正文），立即返回 `{ ok: False, status: "access_restricted", title: "", content: "", tags: [] }`，由服务层透明降级，绝不编造正文。
+2. **多策略无侵入正文提取（按优先级）**：
+   - **优先级 1（SSR 状态对象）**：正则匹配 `window.__INITIAL_STATE__\s*=\s*(\{.*?\})(?:;|</script>)`，将 JS 中的 `undefined` 规范替换为 `null` 后做 `json.loads`，提取笔记 `title`、`desc` 及 `tagList[].name`；
+   - **优先级 2（OpenGraph / Meta 标签）**：通过 Python 标准库 `html.parser` 提取 `<meta property="og:title">`、`<meta name="description">` / `<meta property="og:description">` 与 `<title>`；
+   - 清洗控制字符并截断单篇正文至 `≤ 1200` 字符。若提取后正文长度 `< 20` 字符，判定为 `insufficient_content` 交由服务层回退搜索摘要或精选攻略库。
+
+### 5.3 小红书口语动作 → 系统动作目录对齐引擎（健身版“高德 POI 对齐”）
+
+定义确定性映射表 `EXERCISE_ALIAS_MAP: dict[str, PlanExerciseCode]`，按关键词最长匹配 + 归一化（去空格/标点/小写）将攻略文本或 LLM 输出中的中文口语动作对齐至 [plan_rules.py](file:///d:/code/py_code/smart_workout/backend/app/engines/plan_rules.py) 的 12 个标准 `PlanExerciseCode`：
+
+| 口语/小红书常见别名示例 | 标准 `PlanExerciseCode` | 视觉纠偏支持 |
+| :--- | :--- | :---: |
+| 深蹲、自重深蹲、空气深蹲、徒手深蹲、相扑深蹲、高脚杯深蹲 | `squat` | 是 |
+| 俯卧撑、标准俯卧撑、宽距俯卧撑、窄距俯卧撑、跪姿俯卧撑 | `pushup` | 是 |
+| 哑铃弯举、二头弯举、锤式弯举、肱二头肌弯举 | `bicep_curl` | 是 |
+| 过头推举、哑铃推举、肩推、阿诺德推举、站姿推举 | `shoulder_press` | 是 |
+| 弓箭步蹲、箭步蹲、保加利亚分腿蹲、后撤箭步蹲、剪蹲 | `lunge` | 是 |
+| 仰卧臀桥、臀桥、单腿臀桥、负重臀桥 | `glute_bridge` | 是 |
+| 平板支撑、侧平板、死虫、卷腹、核心支撑 | `plank` | 否（辅助） |
+| 弹力带划船、哑铃划船、俯身划船、高位下拉、W字背肌、超人式 | `band_row` | 否（辅助） |
+| 鸟狗式、猫牛式、下背稳定 | `bird_dog` | 否（辅助） |
+| 扶墙俯卧撑、上斜俯卧撑、推墙训练 | `wall_pushup` | 否（辅助） |
+| 站姿提踵、提踵、小腿拉伸发力 | `calf_raise` | 否（辅助） |
+| 动态拉伸、全身拉伸、开肩拉伸、泡沫轴放松、有氧热身、燃脂操 | `dynamic_stretch` | 否（辅助） |
+
+- 每次对齐生成结构化 `ExerciseAlignmentItem`（`raw_name`、`matched_code`、`standard_name`、`vision_supported`、`target_muscles`、`alignment_note`），用于前端直观展示“攻略原词 → 标准动作 + AI 视觉支持”映射关系。
+
+### 5.4 内置小红书风格精选攻略知识库与确定性检索（`CURATED_XHS_GUIDES`）
+
+在 `backend/app/engines/weekly_planner.py` 内置至少 **10 篇**结构化精选攻略样本，每篇包含 `guide_id`、`title`、`author_style`、`goal_tags`、`equipment_tags`、`injury_safe_tags`、`split_pattern`、`key_takeaways`、`pitfalls`、`recommended_exercises`。
+
+确定性匹配打分函数 `match_curated_guides(profile, custom_goal_input, top_k=3)`：
+- 主目标匹配 `+40` 分；
+- 器械条件匹配（纯徒手用户匹配徒手攻略，或器械齐全匹配对应攻略）`+25` 分；
+- 伤病友好标签匹配（用户存在某部位伤病且攻略标明该部位友好）`+25` 分；
+- `custom_goal_input` / `custom_goal_note` 命中攻略关键词（如“马甲线/减脂/圆肩/翘臀/新手/膝盖/无器械/15分钟”）每命中 1 词 `+10` 分（封顶 `+30` 分）；
+- 按总分降序（平局按 `guide_id` 字典序）稳定返回前 `top_k` 篇。
+
+### 5.5 7 天周计划确定性编排、历史天保护与后置安全护栏
+
+1. **已完成历史天绝对保护**：遍历当前角色本周 7 天既有 `workout_plans`，凡 `day.status == "completed"` 的日期直接原样锁定保留（`day_action = "preserved_completed"`），**不计入可改写槽位，也绝不修改其动作或负荷**。
+2. **剩余日分化排布**：
+   - 计算剩余需要安排的训练日数：`remaining_train_days = clamp(profile.weekly_training_days - completed_count, 0, editable_days_count)`；
+   - 按主目标选择分化模板（如 `fat_loss`：全身循环+核心燃脂；`muscle_gain`：推/拉/下肢/核心分化；`posture_correction`：上背+核心+髋部激活；`core_strength`：核心强化+复合稳定；`recovery_wellness`：低负荷激活+拉伸恢复），并尽量避免连续两天重度刺激同一主肌群；
+   - 每个待训练日单日总预计时长钳位至 `<= profile.session_duration_min`（误差允许 `+3 min` 以内，若单次 `<= 15 min` 则严格 `<= 15 min`）。
+3. **统一安全护栏校验（`enforce_weekly_guardrails`）**：
+   - 构造每日安全上下文：所有可编辑日强制执行 `derive_profile_constraints(profile)`（长期伤病与无器械保护）；其中**今日（`scheduled_today` / `adjusted`）**额外叠加当前 72h 肌群热力图中的红区肌群（`fatigue >= 70`）禁载规则；
+   - 无论来源是 LLM 提纯还是确定性规则引擎，每个动作均经白名单与禁忌集合复核；违规动作自动按 `SAFE_REPLACEMENT_MAP` 替换并标记 `guardrail_triggered = True`，确保：
+     - 长期伤病/器械违规动作数 = `0`；
+     - 今日红区高负荷动作数 = `0`；
+     - 非休息日有效动作数 `>= 1`（绝不生成空课表）。
+4. **整周 LLM 提纯 Prompt 与分阶段超时约定（服务层实现）**：
+   - `services/xhs_collector.py`：当 `SEARCH_PROVIDER == "bocha"` 时调用博查 Web Search REST API，当 `SEARCH_PROVIDER == "tavily"` 时调用 Tavily Search REST API；对命中的公开小红书 URL 与用户粘贴 URL 发起标准 `httpx.AsyncClient` GET（总采集预算 `<= XHS_FETCH_TIMEOUT_SECONDS`，默认 `4.0s`），可选注入 `.env` `XHS_COOKIE`，将 HTML 交由 `extract_ssr_note_from_html` 提取；若有效外部笔记数 `< 2`，自动补充 `match_curated_guides` 兜底样本至 `3` 篇。
+   - `services/weekly_plan_service.py`：调用 OpenAI 兼容 LLM（`timeout = WEEKLY_LLM_TIMEOUT_SECONDS`，默认 `8.0s`），要求返回严格 JSON（`split_summary`、`key_takeaways`、`pitfalls`、`exercise_alignments`、`days`），经 Pydantic v2 与 `enforce_weekly_guardrails` 校验；超时/异常/未配置 Key 时无缝回退 `build_rule_weekly_plan`。

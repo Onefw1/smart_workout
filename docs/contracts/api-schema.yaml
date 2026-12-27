@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: smart-fitness-coach API
-  version: 1.2.0
+  version: 1.3.0
   summary: 智能健身 Web 系统前后端唯一 API 契约（SSOT）
   description: |
     本契约是 `smart-fitness-coach` 前后端交互的唯一事实来源，严格对应
@@ -15,10 +15,12 @@ tags:
     description: 系统健康检查与运行模式探测
   - name: Sandbox
     description: 演示沙盒双角色切换与一键重置（FR-01）
+  - name: Profile
+    description: 个人画像档案、头像管理与长期约束派生（FR-13）
   - name: Dashboard
     description: 综合准备度 KPI 与近 72 小时肌群疲劳热力图（FR-02）
   - name: Plans
-    description: 快捷状态胶囊自适应重排、Diff 采纳与 7 天周课表（FR-03, FR-04, FR-12）
+    description: 快捷状态胶囊自适应重排、Diff 采纳、7 天周课表与小红书攻略周计划生成（FR-03, FR-04, FR-12, FR-14）
   - name: Sessions
     description: AI Trainer 单组训练归档、抓拍存储与 Session Review 复盘诊断（FR-08, FR-09, FR-10）
   - name: Analytics
@@ -382,6 +384,129 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationError'
 
+  /api/v1/profile:
+    get:
+      tags: [Profile]
+      operationId: getUserProfile
+      summary: 获取当前角色的完整个人画像档案与头像
+      parameters:
+        - $ref: '#/components/parameters/PersonaKeyQuery'
+      responses:
+        '200':
+          description: 返回完整个人画像、头像标识/DataURL、实时 BMI 及自动派生的长期保护约束
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfileResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    put:
+      tags: [Profile]
+      operationId: updateUserProfile
+      summary: 更新当前角色的个人画像与头像
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserProfileUpdateRequest'
+      responses:
+        '200':
+          description: 保存成功并返回最新画像与派生长期约束
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfileResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/v1/plans/generate-weekly:
+    post:
+      tags: [Plans]
+      operationId: generateWeeklyPlan
+      summary: 基于个人画像与小红书攻略四阶段流水线生成 7 天周计划草案
+      description: |
+        依次执行：① 攻略发现（可选 Bocha/Tavily 合规检索 + 用户粘贴链接/正文）→
+        ② 公开 SSR 页面尽力解析（<= 4.0s，遇登录墙/风控/超时立即降级）→
+        ③ LLM 结构化提纯与周分化汇总（<= 8.0s，异常回退纯 Python 规则引擎）→
+        ④ 口语动作对齐至 EXERCISE_CATALOG + 长期画像/红区安全护栏校验 + 保留本周 completed 历史天。
+        全链路零中断，始终返回 HTTP 200 及完整溯源与草案 proposal_id。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WeeklyPlanGenerateRequest'
+      responses:
+        '200':
+          description: 成功生成 7 天周计划草案（含四阶段流水线溯源、参考攻略、动作对齐与 7 天 Diff）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeeklyPlanGenerateResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/v1/plans/weekly-proposals/{proposal_id}/adopt:
+    post:
+      tags: [Plans]
+      operationId: adoptWeeklyPlanProposal
+      summary: 采纳整周计划草案（保留本周 completed 天，更新未完成日并记录审计日志）
+      parameters:
+        - $ref: '#/components/parameters/ProposalIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PersonaActionRequest'
+      responses:
+        '200':
+          description: 采纳成功并返回更新后的 7 天周课表与新增审计日志 ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeeklyPlanProposalAdoptResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/v1/plans/weekly-proposals/{proposal_id}/discard:
+    post:
+      tags: [Plans]
+      operationId: discardWeeklyPlanProposal
+      summary: 放弃整周计划草案（零课表与审计日志副作用）
+      parameters:
+        - $ref: '#/components/parameters/ProposalIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PersonaActionRequest'
+      responses:
+        '200':
+          description: 草案已标记为 discarded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeeklyPlanProposalDiscardResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
 components:
   parameters:
     PersonaKeyQuery:
@@ -396,6 +521,14 @@ components:
       in: path
       required: true
       description: 课表调优草案主键 ID
+      schema:
+        type: integer
+        minimum: 1
+    ProposalIdPath:
+      name: proposal_id
+      in: path
+      required: true
+      description: 整周训练计划生成草案主键 ID
       schema:
         type: integer
         minimum: 1
@@ -594,6 +727,67 @@ components:
       enum:
         - warning
         - critical
+
+    ProfileGender:
+      type: string
+      enum:
+        - male
+        - female
+        - other
+        - prefer_not_to_say
+
+    FitnessLevel:
+      type: string
+      enum:
+        - beginner
+        - intermediate
+        - advanced
+
+    PrimaryGoal:
+      type: string
+      enum:
+        - fat_loss
+        - muscle_gain
+        - posture_correction
+        - core_strength
+        - recovery_wellness
+
+    EquipmentKey:
+      type: string
+      enum:
+        - bodyweight
+        - dumbbells
+        - resistance_band
+        - yoga_mat
+
+    ChronicInjuryKey:
+      type: string
+      enum:
+        - knee
+        - shoulder
+        - lower_back
+
+    GuideSourceType:
+      type: string
+      enum:
+        - xhs_ssr_live
+        - search_snippet
+        - user_pasted
+        - curated_fallback
+
+    PipelineStageStatus:
+      type: string
+      enum:
+        - ok
+        - degraded
+        - skipped
+
+    WeeklyDayAction:
+      type: string
+      enum:
+        - preserved_completed
+        - updated
+        - unchanged
 
     ErrorCode:
       type: string
@@ -1969,3 +2163,472 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AuditLogItem'
+
+    # ---------- 个人画像与头像（FR-13） ----------
+    UserProfileResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - persona_key
+        - display_name
+        - avatar_data
+        - gender
+        - age
+        - height_cm
+        - weight_kg
+        - bmi
+        - bmi_category
+        - fitness_level
+        - primary_goal
+        - custom_goal_note
+        - weekly_training_days
+        - session_duration_min
+        - available_equipment
+        - chronic_injuries
+        - derived_constraints
+        - search_provider_configured
+        - updated_at
+      properties:
+        persona_key:
+          $ref: '#/components/schemas/PersonaKey'
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        avatar_data:
+          type: [string, 'null']
+          description: 内置预设头像标识（preset:<key>）或前端压缩裁剪后的 Base64 Data URL（解码后 <= 150 KB）
+        gender:
+          $ref: '#/components/schemas/ProfileGender'
+        age:
+          type: integer
+          minimum: 14
+          maximum: 85
+        height_cm:
+          type: number
+          minimum: 120
+          maximum: 230
+        weight_kg:
+          type: number
+          minimum: 30
+          maximum: 200
+        bmi:
+          type: number
+          minimum: 10
+          maximum: 80
+        bmi_category:
+          type: string
+          enum: [偏瘦, 正常, 超重, 肥胖]
+        fitness_level:
+          $ref: '#/components/schemas/FitnessLevel'
+        primary_goal:
+          $ref: '#/components/schemas/PrimaryGoal'
+        custom_goal_note:
+          type: [string, 'null']
+          maxLength: 300
+        weekly_training_days:
+          type: integer
+          minimum: 2
+          maximum: 6
+        session_duration_min:
+          type: integer
+          minimum: 15
+          maximum: 90
+        available_equipment:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/EquipmentKey'
+        chronic_injuries:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChronicInjuryKey'
+        derived_constraints:
+          type: array
+          description: 由慢性伤病与器械条件自动派生的长期保护约束（Dashboard 当日微调与整周生成共用）
+          items:
+            $ref: '#/components/schemas/StateConstraintKey'
+        search_provider_configured:
+          type: boolean
+          description: 后端当前是否已配置在线搜索 API Key（未配置时仍支持粘贴攻略正文与精选库兜底）
+        updated_at:
+          type: string
+          format: date-time
+
+    UserProfileUpdateRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - display_name
+        - gender
+        - age
+        - height_cm
+        - weight_kg
+        - fitness_level
+        - primary_goal
+        - weekly_training_days
+        - session_duration_min
+        - available_equipment
+        - chronic_injuries
+      properties:
+        persona_key:
+          $ref: '#/components/schemas/PersonaKey'
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        avatar_data:
+          type: [string, 'null']
+          description: 允许 preset:<key> 或 data:image/(jpeg|webp|png);base64,...（解码 <= 153600 字节）
+        gender:
+          $ref: '#/components/schemas/ProfileGender'
+        age:
+          type: integer
+          minimum: 14
+          maximum: 85
+        height_cm:
+          type: number
+          minimum: 120
+          maximum: 230
+        weight_kg:
+          type: number
+          minimum: 30
+          maximum: 200
+        fitness_level:
+          $ref: '#/components/schemas/FitnessLevel'
+        primary_goal:
+          $ref: '#/components/schemas/PrimaryGoal'
+        custom_goal_note:
+          type: [string, 'null']
+          maxLength: 300
+        weekly_training_days:
+          type: integer
+          minimum: 2
+          maximum: 6
+        session_duration_min:
+          type: integer
+          minimum: 15
+          maximum: 90
+        available_equipment:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/EquipmentKey'
+        chronic_injuries:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChronicInjuryKey'
+
+    # ---------- 小红书攻略提纯与 7 天周计划生成（FR-14） ----------
+    WeeklyPlanGenerateRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        persona_key:
+          $ref: '#/components/schemas/PersonaKey'
+        custom_goal_input:
+          type: [string, 'null']
+          maxLength: 300
+          description: 本次生成额外补充的目标描述（留空时自动沿用个人画像 custom_goal_note）
+        enable_online_search:
+          type: boolean
+          default: true
+          description: 是否尝试调用后端配置的合规搜索 API 检索小红书公开攻略
+        pasted_note_urls:
+          type: array
+          maxItems: 3
+          default: []
+          description: 可选粘贴的公开小红书笔记链接（最多 3 条），后端尝试标准 SSR 正文解析
+          items:
+            type: string
+            minLength: 10
+            maxLength: 500
+        pasted_note_text:
+          type: [string, 'null']
+          maxLength: 4000
+          description: 可选直接粘贴的小红书健身攻略正文文本
+
+    PipelineStageTrace:
+      type: object
+      additionalProperties: false
+      required:
+        - stage_key
+        - label
+        - status
+        - duration_ms
+        - detail
+      properties:
+        stage_key:
+          type: string
+          enum: [discover, ssr_parse, llm_synthesize, align_guardrail]
+        label:
+          type: string
+        status:
+          $ref: '#/components/schemas/PipelineStageStatus'
+        duration_ms:
+          type: integer
+          minimum: 0
+        detail:
+          type: string
+
+    GuideSourceItem:
+      type: object
+      additionalProperties: false
+      required:
+        - guide_id
+        - title
+        - source_type
+        - url
+        - author_label
+        - excerpt
+        - key_points
+      properties:
+        guide_id:
+          type: string
+        title:
+          type: string
+        source_type:
+          $ref: '#/components/schemas/GuideSourceType'
+        url:
+          type: [string, 'null']
+        author_label:
+          type: string
+        excerpt:
+          type: string
+        key_points:
+          type: array
+          items:
+            type: string
+
+    ExerciseAlignmentItem:
+      type: object
+      additionalProperties: false
+      required:
+        - raw_name
+        - matched_code
+        - standard_name
+        - vision_supported
+        - target_muscles
+        - alignment_note
+      properties:
+        raw_name:
+          type: string
+        matched_code:
+          oneOf:
+            - $ref: '#/components/schemas/PlanExerciseCode'
+            - type: 'null'
+        standard_name:
+          type: [string, 'null']
+        vision_supported:
+          type: boolean
+        target_muscles:
+          type: array
+          items:
+            $ref: '#/components/schemas/MuscleGroupKey'
+        alignment_note:
+          type: string
+
+    WeeklyExtractedInsights:
+      type: object
+      additionalProperties: false
+      required:
+        - split_summary
+        - search_query
+        - key_takeaways
+        - pitfalls
+        - exercise_alignments
+      properties:
+        split_summary:
+          type: string
+        search_query:
+          type: string
+        key_takeaways:
+          type: array
+          items:
+            type: string
+        pitfalls:
+          type: array
+          items:
+            type: string
+        exercise_alignments:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExerciseAlignmentItem'
+
+    WeeklyPlanDayDiff:
+      type: object
+      additionalProperties: false
+      required:
+        - plan_date
+        - day_of_week
+        - day_label
+        - day_action
+        - before_title
+        - after_title
+        - before_duration_min
+        - after_duration_min
+        - summary
+      properties:
+        plan_date:
+          type: string
+          format: date
+        day_of_week:
+          type: integer
+          minimum: 1
+          maximum: 7
+        day_label:
+          type: string
+        day_action:
+          $ref: '#/components/schemas/WeeklyDayAction'
+        before_title:
+          type: string
+        after_title:
+          type: string
+        before_duration_min:
+          type: integer
+          minimum: 0
+        after_duration_min:
+          type: integer
+          minimum: 0
+        summary:
+          type: string
+
+    WeeklyPlanGenerateResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - proposal_id
+        - persona_key
+        - status
+        - orchestration_source
+        - fallback_reason
+        - is_fallback
+        - guardrail_triggered
+        - guardrail_notes
+        - pipeline_stages
+        - source_guides
+        - extracted_insights
+        - before_week
+        - after_week
+        - day_diffs
+        - preserved_completed_days
+        - latency_ms
+        - created_at
+      properties:
+        proposal_id:
+          type: integer
+          minimum: 1
+        persona_key:
+          $ref: '#/components/schemas/PersonaKey'
+        status:
+          $ref: '#/components/schemas/RevisionStatus'
+        orchestration_source:
+          $ref: '#/components/schemas/OrchestrationSource'
+        fallback_reason:
+          oneOf:
+            - $ref: '#/components/schemas/FallbackReason'
+            - type: 'null'
+        is_fallback:
+          type: boolean
+        guardrail_triggered:
+          type: boolean
+        guardrail_notes:
+          type: array
+          items:
+            type: string
+        pipeline_stages:
+          type: array
+          minItems: 4
+          maxItems: 4
+          items:
+            $ref: '#/components/schemas/PipelineStageTrace'
+        source_guides:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/GuideSourceItem'
+        extracted_insights:
+          $ref: '#/components/schemas/WeeklyExtractedInsights'
+        before_week:
+          type: array
+          minItems: 7
+          maxItems: 7
+          items:
+            $ref: '#/components/schemas/WorkoutPlanDay'
+        after_week:
+          type: array
+          minItems: 7
+          maxItems: 7
+          items:
+            $ref: '#/components/schemas/WorkoutPlanDay'
+        day_diffs:
+          type: array
+          minItems: 7
+          maxItems: 7
+          items:
+            $ref: '#/components/schemas/WeeklyPlanDayDiff'
+        preserved_completed_days:
+          type: integer
+          minimum: 0
+          maximum: 7
+        latency_ms:
+          type: integer
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+
+    WeeklyPlanProposalAdoptResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - proposal_id
+        - persona_key
+        - status
+        - adopted_at
+        - updated_days_count
+        - preserved_completed_days
+        - audit_revision_id
+        - weekly_plan
+      properties:
+        proposal_id:
+          type: integer
+          minimum: 1
+        persona_key:
+          $ref: '#/components/schemas/PersonaKey'
+        status:
+          type: string
+          const: adopted
+        adopted_at:
+          type: string
+          format: date-time
+        updated_days_count:
+          type: integer
+          minimum: 0
+          maximum: 7
+        preserved_completed_days:
+          type: integer
+          minimum: 0
+          maximum: 7
+        audit_revision_id:
+          type: integer
+          minimum: 1
+        weekly_plan:
+          $ref: '#/components/schemas/WeeklyPlanResponse'
+
+    WeeklyPlanProposalDiscardResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - proposal_id
+        - status
+        - message
+      properties:
+        proposal_id:
+          type: integer
+          minimum: 1
+        status:
+          type: string
+          const: discarded
+        message:
+          type: string

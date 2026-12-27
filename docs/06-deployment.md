@@ -1,6 +1,6 @@
 # 06 — 系统部署与运维排障说明 (`smart-fitness-coach`)
 
-- **文档版本**：v1.2（切片 6 全量收口验证版）
+- **文档版本**：v1.3（个人画像头像档案 + 小红书攻略提纯与 7 天周计划生成配置扩展版）
 - **部署策略约定**：当前阶段以**本地原生启动为主**（后端 Python `venv` + `uvicorn`，前端 Node.js + Vite `npm run dev`），**Docker 容器化作为后续可选阶段**，不作为当前工程基座必需项。
 - **上游事实来源**：
   - [AGENTS.md](../AGENTS.md)
@@ -41,7 +41,12 @@
 | `LLM_API_KEY` | **否（可选）** | `""`（空） | 上游大模型 API Key（如 DeepSeek / Qwen）；**留空时自动启用纯规则引擎降级模式（`rule_only`），接口仍稳定返回 HTTP 200 与合法 Diff** |
 | `LLM_BASE_URL` | 否 | `https://api.deepseek.com/v1` | OpenAI 兼容接口 Base URL（不含 `/chat/completions`） |
 | `LLM_MODEL` | 否 | `deepseek-chat` | 目标模型名称（如 `deepseek-chat` / `qwen-plus`） |
-| `LLM_TIMEOUT_SECONDS` | 否 | `3.0` | 上游 LLM 调用硬超时上限（秒），程序内强制钳位 `≤ 3.0` 以满足 `NFR-02` |
+| `LLM_TIMEOUT_SECONDS` | 否 | `3.0` | Dashboard 单日微调 LLM 硬超时上限（秒），程序内强制钳位 `≤ 3.0` 以满足 `NFR-02` |
+| `WEEKLY_LLM_TIMEOUT_SECONDS` | 否 | `8.0` | `/plan` 整周计划提纯汇总专用 LLM 超时上限（秒），超时无缝回退纯 Python 规则引擎 |
+| `SEARCH_PROVIDER` | 否 | `none` | 小红书公开攻略在线检索提供方，可选 `bocha`（博查，国内推荐）、`tavily` 或 `none`（仅走粘贴正文 + 精选攻略库） |
+| `SEARCH_API_KEY` | **否（可选）** | `""`（空） | 对应在线搜索 API Key；留空时自动跳过在线检索并降级至用户粘贴/内置精选攻略库 |
+| `XHS_COOKIE` | **否（可选）** | `""`（空） | 本地开发可选个人小红书会话 Cookie，仅用于公开分享页 SSR 解析；**严禁硬编码或提交至仓库**；留空、过期或遇登录墙/风控时自动跳过并优雅降级 |
+| `XHS_FETCH_TIMEOUT_SECONDS` | 否 | `4.0` | 在线搜索与公开 SSR 页面抓取阶段的总超时上限（秒） |
 | `AUTO_SEED_DEMO_DATA` | 否 | `true` | 启动时若检测到数据库尚无沙盒角色，是否自动幂等写入 `normal_trainee` 与 `overtrained_alert` 种子快照 |
 | `VITE_API_BASE_URL` | 否 | `""`（走 Vite 代理） | 前端构建/开发访问后端基地址；本地开发默认通过 Vite 代理转发 `/api` 与 `/health` 到 `http://localhost:8000` |
 
@@ -62,6 +67,13 @@ LLM_API_KEY=
 LLM_BASE_URL=https://api.deepseek.com/v1
 LLM_MODEL=deepseek-chat
 LLM_TIMEOUT_SECONDS=3.0
+WEEKLY_LLM_TIMEOUT_SECONDS=8.0
+
+# === Xiaohongshu Guide Search & Public SSR Fetch (全部可选：留空即自动走粘贴正文/精选攻略库兜底) ===
+SEARCH_PROVIDER=none
+SEARCH_API_KEY=
+XHS_COOKIE=
+XHS_FETCH_TIMEOUT_SECONDS=4.0
 
 # === Frontend ===
 VITE_API_BASE_URL=
@@ -151,7 +163,7 @@ docker compose down
 
 | 运维场景 | 执行命令（在 `backend/` 目录下） | 说明 |
 | :--- | :--- | :--- |
-| 空白库建表 / 升级至最新版本 | `alembic upgrade head` | 创建 `users`、`workout_plans`、`plan_revisions`、`training_sessions`、`rep_metrics`、`muscle_fatigue_logs` 全部 6 张表与索引 |
+| 空白库建表 / 升级至最新版本 | `alembic upgrade head` | 创建 `users`（含画像与头像列）、`workout_plans`、`plan_revisions`、`weekly_plan_proposals`、`training_sessions`、`rep_metrics`、`muscle_fatigue_logs` 全部 7 张表与索引 |
 | 查看当前迁移版本号 | `alembic current` | 确认与 `head` 一致 |
 | 模型变更后生成新迁移脚本 | `alembic revision --autogenerate -m "describe_change"` | 生成后须人工复核确认无 SQLite 专有语法 |
 | 幂等初始化双角色种子数据 | `python -m app.seeds.init_db` | 已存在角色时跳过，不覆盖演示过程中的修改 |

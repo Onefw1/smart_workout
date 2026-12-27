@@ -140,6 +140,17 @@ def reset_persona_seed(
         user.description = bundle.user_payload["description"]
         user.fitness_level = bundle.user_payload["fitness_level"]
         user.baseline_weekly_load = bundle.user_payload["baseline_weekly_load"]
+        user.avatar_data = bundle.user_payload["avatar_data"]
+        user.gender = bundle.user_payload["gender"]
+        user.age = bundle.user_payload["age"]
+        user.height_cm = bundle.user_payload["height_cm"]
+        user.weight_kg = bundle.user_payload["weight_kg"]
+        user.primary_goal = bundle.user_payload["primary_goal"]
+        user.custom_goal_note = bundle.user_payload["custom_goal_note"]
+        user.weekly_training_days = bundle.user_payload["weekly_training_days"]
+        user.session_duration_min = bundle.user_payload["session_duration_min"]
+        user.available_equipment = list(bundle.user_payload["available_equipment"])
+        user.chronic_injuries = list(bundle.user_payload["chronic_injuries"])
         user.updated_at = ref_now
         db.flush()
 

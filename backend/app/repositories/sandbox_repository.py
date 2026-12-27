@@ -7,6 +7,7 @@ from app.models.muscle_fatigue_log import MuscleFatigueLog
 from app.models.plan_revision import PlanRevision
 from app.models.training_session import TrainingSession
 from app.models.user import User
+from app.models.weekly_plan_proposal import WeeklyPlanProposal
 from app.models.workout_plan import WorkoutPlan
 
 
@@ -68,8 +69,9 @@ class SandboxRepository:
         return int(self._db.scalar(stmt) or 0)
 
     def delete_user_domain_data(self, user_id: int) -> None:
-        """Delete all workout plans, revisions, sessions, rep metrics, and fatigue logs."""
+        """Delete workout plans, revisions, weekly proposals, sessions, reps, and fatigue logs."""
         self._db.execute(delete(MuscleFatigueLog).where(MuscleFatigueLog.user_id == user_id))
+        self._db.execute(delete(WeeklyPlanProposal).where(WeeklyPlanProposal.user_id == user_id))
         self._db.execute(delete(PlanRevision).where(PlanRevision.user_id == user_id))
         sessions = list(
             self._db.scalars(

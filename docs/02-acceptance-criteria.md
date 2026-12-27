@@ -1,7 +1,7 @@
 # 02 — 验收标准 (`smart-fitness-coach`)
 
-- **文档版本**：v1.2（6 项状态约束胶囊与练后 RPE 校准闭环版）
-- **对应需求基线**：`docs/01-requirements.md`（`FR-01` ~ `FR-12`、`NFR-01` ~ `NFR-07`）
+- **文档版本**：v1.3（个人画像头像档案 + 小红书攻略提纯与 7 天周计划生成闭环版）
+- **对应需求基线**：`docs/01-requirements.md`（`FR-01` ~ `FR-14`、`NFR-01` ~ `NFR-07`）
 - **验证方式标签约定**：
   - `[Unit]`：纯算法/状态机/引擎离线单元测试（前端 Vitest Node 环境、后端 Pytest 零 DB 零网络环境）
   - `[Integration]`：前后端 API 契约、数据库持久化、Mock LLM 故障注入与服务编排集成测试
@@ -25,11 +25,13 @@
 | `FR-10` | 异常红点联动骨骼抓拍与角度偏差对照 | `AC-10-1`, `AC-10-2` | `[Manual/Sandbox]`, `[Integration]` |
 | `FR-11` | 近 4 周实测 + 未来 2 周虚线预测与风险预警 | `AC-11-1`, `AC-11-2` | `[Unit]`, `[Manual/Sandbox]` |
 | `FR-12` | 周训练课表与可展开智能调优审计日志 | `AC-12-1`, `AC-12-2` | `[Integration]`, `[Manual/Sandbox]` |
-| `NFR-01` ~ `NFR-07` | 性能、降级 SLA、架构解耦、迁移与部署 | `AC-03-2`, `AC-NFR-01` ~ `AC-NFR-05` | `[Unit]`, `[Integration]`, `[Manual/Sandbox]` |
+| `FR-13` | 个人画像档案、头像裁剪压缩与长期约束联动 | `AC-13-1`, `AC-13-2` | `[Unit]`, `[Integration]`, `[Manual/Sandbox]` |
+| `FR-14` | 小红书攻略四阶段采集提纯与 7 天计划生成采纳 | `AC-14-1`, `AC-14-2`, `AC-14-3`, `AC-14-4` | `[Unit]`, `[Integration]`, `[Manual/Sandbox]` |
+| `NFR-01` ~ `NFR-07` | 性能、降级 SLA、架构解耦、迁移与部署 | `AC-03-2`, `AC-14-3`, `AC-NFR-01` ~ `AC-NFR-05` | `[Unit]`, `[Integration]`, `[Manual/Sandbox]` |
 
 ---
 
-## 2. 功能需求验收标准（`FR-01` ~ `FR-12`）
+## 2. 功能需求验收标准（`FR-01` ~ `FR-14`）
 
 ### `FR-01` 演示沙盒角色切换与数据重置
 
@@ -414,6 +416,81 @@
 
 ---
 
+### `FR-13` 个人画像档案与头像管理
+
+#### `AC-13-1` 个人画像 CRUD、BMI 与长期约束派生、头像上限校验及沙盒隔离 `[Unit]` & `[Integration]`
+- **Given**：后端完成含个人画像字段的 Alembic 迁移与双角色种子初始化；纯引擎 `backend/app/engines/weekly_planner.py` 在零 DB 零网络环境下就绪。
+- **When**：
+  1. 调用纯引擎计算 `height_cm = 175, weight_kg = 70` 的 BMI，并对 `chronic_injuries = ["knee", "lower_back"]`、`available_equipment = ["bodyweight"]` 派生长期保护约束；
+  2. 分别对 `normal_trainee` 与 `overtrained_alert` 调用 `GET /api/v1/profile` 与 `PUT /api/v1/profile`（更新头像、身高体重、每周天数、伤病部位与自定义目标），随后切换角色核验隔离性，再触发 `POST /api/v1/sandbox/reset`；
+  3. 向 `PUT /api/v1/profile` 提交非法头像（非允许 MIME/预设前缀或解码后超过 `150 KB`）及越界参数（如 `age = 10`、`weekly_training_days = 8`）；
+  4. 为 `normal_trainee` 在画像中配置 `chronic_injuries = ["knee"]` 后，直接调用 Dashboard 的 `POST /api/v1/plans/adapt`（传入 `constraints = ["time_15min"]`，不额外勾选膝盖胶囊）。
+- **Then**：
+  - 场景 1：精确返回 `bmi = 22.9`（区间标签 `正常`），派生长期约束集合严格等于 `["knee_discomfort", "lower_back_tight", "no_equipment"]`；
+  - 场景 2：双角色画像与头像完全隔离互不串扰；`PUT /api/v1/profile` 持久化生效；执行沙盒重置后画像字段与头像 100% 还原至初始种子快照；
+  - 场景 3：越界参数与超限头像均被拦截并返回 HTTP `422`（`error.code == "VALIDATION_ERROR"`）；
+  - 场景 4：Dashboard 当日微调自动继承画像长期保护，输出方案中高膝压动作数 = `0`。
+
+#### `AC-13-2` 「画像与计划」页面头像上传压缩、预设切换与顶栏联动 `[Manual/Sandbox]`
+- **Given**：在桌面浏览器进入 `/plan`（画像与计划）整合页。
+- **When**：
+  1. 依次点击切换 2 款内置运动风 SVG 预设头像并点击保存；
+  2. 上传一张体积 `> 500 KB` 的本地 PNG/JPG 照片作为头像并保存；
+  3. 修改身高/体重（通过 `NumericStepperInput` 直接键入）与慢性伤病选项后刷新页面并切换沙盒角色。
+- **Then**：
+  - 预设头像切换即时生效且顶栏 `TopSandboxBar` 同步显示对应头像；
+  - 上传大图时前端离屏 Canvas 自动居中裁方并压缩至 `≤ 120 KB`（`≤ 150 KB` 硬上限），保存返回 HTTP `200` 且刷新后稳定展示；
+  - BMI 数值随身高/体重提交即时重算，底部清晰展示当前自动生效的长期保护约束标签。
+
+---
+
+### `FR-14` 小红书健身攻略四阶段采集提纯与 7 天训练计划生成采纳
+
+#### `AC-14-1` SSR 纯 HTML 解析、登录墙识别、口语动作对齐与确定性周计划引擎 `[Unit]`
+- **Given**：`backend/app/engines/weekly_planner.py` 在零数据库、零网络、显式传入 `now` 环境下运行。
+- **When**：
+  1. 分别向 `extract_ssr_note_from_html` 传入含 `window.__INITIAL_STATE__` 的合法公开笔记 HTML、仅含 `<meta name="description">` 的 HTML 以及模拟小红书登录墙/滑块验证页 HTML；
+  2. 向口语动作对齐函数传入典型小红书口语动作列表（如 `"徒手深蹲"`、`"标准俯卧撑"`、`"哑铃二头弯举"`、`"箭步蹲"`、`"平板支撑"`、`"未知网红器械动作"`）；
+  3. 给定含 `chronic_injuries = ["shoulder"]`、`available_equipment = ["bodyweight"]`、`weekly_training_days = 4` 的用户画像，以及 `quads` 红区（`82` 分）的 72h 疲劳快照，叠加本周已有 `2` 天状态为 `completed` 的既有周课表，分别运行确定性 7 天计划生成与 LLM 违规周草案后置护栏校验。
+- **Then**：
+  - 场景 1：合法 SSR/Meta HTML 100% 提取出非空标题与正文；登录墙/验证页 100% 识别为 `access_restricted` 且返回空正文（绝不伪造内容）；
+  - 场景 2：受支持口语动作 100% 精准映射为对应标准 `PlanExerciseCode` 并补齐 `vision_supported` 与目标肌群元数据；未匹配动作优雅降级映射或记录在未对齐提示中，不抛出异常；
+  - 场景 3：输出严格为 7 天结构，其中原 2 个 `completed` 历史天动作与时长 **100% 原样保留**（`day_action == "preserved_completed"`）；其余待练日严格满足训练日数量目标、高肩压与需器械动作数 = `0`、今日红区肌群高负荷动作数 = `0`，且重复调用两次输出 100% 字节级一致。
+
+#### `AC-14-2` 在线检索/SSR 登录墙降级、用户粘贴正文与 LLM 故障注入 `[Integration]`
+- **Given**：后端配置 Mock 搜索端点、Mock SSR 页面端点与 Mock LLM 端点，当前角色为 `normal_trainee`。
+- **When**：依次执行以下 4 类场景请求 `POST /api/v1/plans/generate-weekly`：
+  1. Mock 搜索正常返回公开 URL 且 Mock SSR 返回合法笔记 HTML，Mock LLM 正常返回合法 7 天 JSON；
+  2. Mock SSR 返回 HTTP `403`/登录墙验证页，同时搜索返回了摘要片段；
+  3. 未配置 `SEARCH_API_KEY`（`SEARCH_PROVIDER = none`），且用户提交 1 段手动粘贴的小红书笔记正文；
+  4. 未配置 `SEARCH_API_KEY` 且无粘贴文本，同时 Mock LLM 注入超时（`> 8.0s`）或非法 JSON。
+- **Then**：
+  - 全部 4 类场景均返回 **HTTP 200** 且响应严格通过 OpenAPI v1.3.0 Schema 校验，包含完整 4 阶段 `pipeline_stages`、`source_guides`、`extracted_insights`、`after_week` 与 `day_diffs`；
+  - 场景 1 中 `source_guides` 包含 `source_type == "xhs_ssr_live"` 且 `orchestration_source == "llm"`；
+  - 场景 2 中受限链接自动回退为 `source_type == "search_snippet"`（绝不报错或重试绕过验证）；
+  - 场景 3 中 `source_guides` 包含 `source_type == "user_pasted"`；
+  - 场景 4 中自动切换 `source_type == "curated_fallback"` 与 `orchestration_source == "rule_fallback"`，非空 `fallback_reason`，前端零报错。
+
+#### `AC-14-3` 整周计划草案采纳（保留 `completed` 天 + 审计日志联动）与放弃零副作用 `[Integration]`
+- **Given**：当前角色 `normal_trainee` 本周课表包含若干 `completed` 历史天与 `scheduled_today / upcoming / rest` 日，记录采纳前已完成天数据与审计日志条数 `N`。
+- **When**：
+  1. 生成 1 份整周计划草案 `proposal_id`，先调用 `POST /api/v1/plans/weekly-proposals/{proposal_id}/discard`；
+  2. 重新生成 1 份整周草案 `proposal_id_2`，调用 `POST /api/v1/plans/weekly-proposals/{proposal_id_2}/adopt`；
+  3. 尝试对已采纳的 `proposal_id_2` 再次调用 `adopt`。
+- **Then**：
+  - 场景 1：放弃返回 HTTP `200`，数据库 `workout_plans` 与审计日志条数 `N` 严格零变化；
+  - 场景 2：采纳返回 HTTP `200`，查询 `GET /api/v1/plans/weekly` 确认原 `completed` 历史天 **0 改动**，其余日已更新为草案计划；查询 `GET /api/v1/analytics/audit-logs` 确认新增 1 条带 `[整周计划生成]` 推理标签的审计记录（总数 = `N + 1`）；
+  - 场景 3：重复采纳返回 HTTP `409`（`error.code == "REVISION_STATE_CONFLICT"`）。
+
+#### `AC-14-4` 「画像与计划」整合页端到端体验与多页面联动 `[Manual/Sandbox]`
+- **Given**：在 `1280×720` 与 `1920×1080` 视口下打开 `/plan` 整合页。
+- **When**：填写自定义目标（可选粘贴一段小红书健身攻略文本），点击“生成 7 天专属计划”，查看四阶段流水线状态、参考攻略卡片与 7 天 Diff，最后点击“采纳此周计划”并切换查看 Dashboard 与 Analytics & Plan。
+- **Then**：
+  - 完整呈现四阶段流水线状态、带真实来源徽章的参考攻略卡片、口语动作 → 标准动作对齐标签及 7 天 Diff（明确标示 `已完成（自动保留）` 天）；
+  - 点击采纳后，Dashboard 今日课表与 Analytics & Plan 周课表/审计日志均实时同步为最新计划，两档桌面分辨率下无卡片遮挡或横向溢出。
+
+---
+
 ## 3. 非功能与工程门禁验收标准（`AC-NFR-01` ~ `AC-NFR-05`）
 
 #### `AC-NFR-01` 端侧视觉推理渲染帧率达标（对应 `NFR-01`） `[Manual/Sandbox]`
@@ -451,4 +528,4 @@
 - **When**：在项目根目录执行 `docker compose up --build`，待服务就绪后在 `1280×720` 与 `1920×1080` 两种视口分辨率下依次巡检全部 4 个页面。
 - **Then**：
   - 从执行命令到前后端健康检查通过且双角色演示数据可访问的总耗时 **≤ 120 秒**；
-  - 全部 4 个页面统一呈现暗黑运动科技视觉风格，文本与关键指标清晰可读（满足 WCAG AA `≥ 4.5:1`），两种分辨率下均无核心卡片遮挡或非预期横向滚动条。
+  - 全部 5 个页面统一呈现暗黑运动科技视觉风格，文本与关键指标清晰可读（满足 WCAG AA `≥ 4.5:1`），两种分辨率下均无核心卡片遮挡或非预期横向滚动条。

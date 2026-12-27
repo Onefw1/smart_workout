@@ -28,6 +28,12 @@ class Settings(BaseSettings):
     llm_base_url: str = "https://api.deepseek.com/v1"
     llm_model: str = "deepseek-chat"
     llm_timeout_seconds: float = 3.0
+    weekly_llm_timeout_seconds: float = 8.0
+
+    search_provider: Literal["bocha", "tavily", "none"] = "none"
+    search_api_key: str = ""
+    xhs_cookie: str = ""
+    xhs_fetch_timeout_seconds: float = 4.0
 
     @field_validator("llm_timeout_seconds")
     @classmethod
@@ -35,6 +41,28 @@ class Settings(BaseSettings):
         if value <= 0:
             return 3.0
         return min(value, 3.0)
+
+    @field_validator("weekly_llm_timeout_seconds")
+    @classmethod
+    def clamp_weekly_llm_timeout(cls, value: float) -> float:
+        if value <= 0:
+            return 8.0
+        return min(value, 8.0)
+
+    @field_validator("xhs_fetch_timeout_seconds")
+    @classmethod
+    def clamp_xhs_fetch_timeout(cls, value: float) -> float:
+        if value <= 0:
+            return 4.0
+        return min(value, 4.0)
+
+    @field_validator("search_provider", mode="before")
+    @classmethod
+    def normalize_search_provider(cls, value: object) -> object:
+        if isinstance(value, str):
+            normalized = value.strip().lower()
+            return normalized or "none"
+        return value
 
     @property
     def cors_origin_list(self) -> list[str]:
@@ -45,6 +73,10 @@ class Settings(BaseSettings):
         if self.llm_enabled and bool(self.llm_api_key.strip()):
             return "hybrid_llm"
         return "rule_only"
+
+    @property
+    def search_provider_configured(self) -> bool:
+        return self.search_provider in ("bocha", "tavily") and bool(self.search_api_key.strip())
 
 
 @lru_cache

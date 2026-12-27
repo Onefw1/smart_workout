@@ -1,21 +1,24 @@
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.schemas.enums import (
     DiffChangeType,
     FallbackReason,
+    GuideSourceType,
     KneeLoadLevel,
     MuscleGroupKey,
     OrchestrationSource,
     PersonaKey,
+    PipelineStageStatus,
     PlanDayStatus,
     PlanExerciseCode,
     ReadinessLevel,
     RevisionStatus,
     StateConstraintKey,
     VisionExerciseCode,
+    WeeklyDayAction,
 )
 
 
@@ -202,3 +205,116 @@ class LLMPlanProposal(BaseModel):
             if not (2 <= len(tag) <= 24):
                 raise ValueError("Each reasoning_tag must be 2..24 characters")
         return tags
+
+
+class WeeklyPlanGenerateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    persona_key: PersonaKey | None = None
+    custom_goal_input: str | None = Field(default=None, max_length=300)
+    enable_online_search: bool = True
+    pasted_note_urls: list[Annotated[str, Field(min_length=10, max_length=500)]] = Field(
+        default_factory=list,
+        max_length=3,
+    )
+    pasted_note_text: str | None = Field(default=None, max_length=4000)
+
+
+class PipelineStageTrace(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    stage_key: Literal["discover", "ssr_parse", "llm_synthesize", "align_guardrail"]
+    label: str
+    status: PipelineStageStatus
+    duration_ms: int = Field(ge=0)
+    detail: str
+
+
+class GuideSourceItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    guide_id: str
+    title: str
+    source_type: GuideSourceType
+    url: str | None
+    author_label: str
+    excerpt: str
+    key_points: list[str]
+
+
+class ExerciseAlignmentItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    raw_name: str
+    matched_code: PlanExerciseCode | None
+    standard_name: str | None
+    vision_supported: bool
+    target_muscles: list[MuscleGroupKey]
+    alignment_note: str
+
+
+class WeeklyExtractedInsights(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    split_summary: str
+    search_query: str
+    key_takeaways: list[str]
+    pitfalls: list[str]
+    exercise_alignments: list[ExerciseAlignmentItem]
+
+
+class WeeklyPlanDayDiff(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    plan_date: date
+    day_of_week: int = Field(ge=1, le=7)
+    day_label: str
+    day_action: WeeklyDayAction
+    before_title: str
+    after_title: str
+    before_duration_min: int = Field(ge=0)
+    after_duration_min: int = Field(ge=0)
+    summary: str
+
+
+class WeeklyPlanGenerateResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    proposal_id: int = Field(ge=1)
+    persona_key: PersonaKey
+    status: RevisionStatus
+    orchestration_source: OrchestrationSource
+    fallback_reason: FallbackReason | None
+    is_fallback: bool
+    guardrail_triggered: bool
+    guardrail_notes: list[str]
+    pipeline_stages: list[PipelineStageTrace] = Field(min_length=4, max_length=4)
+    source_guides: list[GuideSourceItem] = Field(min_length=1)
+    extracted_insights: WeeklyExtractedInsights
+    before_week: list[WorkoutPlanDay] = Field(min_length=7, max_length=7)
+    after_week: list[WorkoutPlanDay] = Field(min_length=7, max_length=7)
+    day_diffs: list[WeeklyPlanDayDiff] = Field(min_length=7, max_length=7)
+    preserved_completed_days: int = Field(ge=0, le=7)
+    latency_ms: int = Field(ge=0)
+    created_at: datetime
+
+
+class WeeklyPlanProposalAdoptResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    proposal_id: int = Field(ge=1)
+    persona_key: PersonaKey
+    status: Literal["adopted"] = "adopted"
+    adopted_at: datetime
+    updated_days_count: int = Field(ge=0, le=7)
+    preserved_completed_days: int = Field(ge=0, le=7)
+    audit_revision_id: int = Field(ge=1)
+    weekly_plan: WeeklyPlanResponse
+
+
+class WeeklyPlanProposalDiscardResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    proposal_id: int = Field(ge=1)
+    status: Literal["discarded"] = "discarded"
+    message: str
