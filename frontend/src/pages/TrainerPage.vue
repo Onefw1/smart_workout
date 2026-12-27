@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import NumericStepperInput from '@/components/NumericStepperInput.vue'
 import { createTrainingSession } from '@/services/sessionsApi'
 import type { VisionExerciseCode } from '@/services/types'
 import { useSandboxStore } from '@/stores/sandboxStore'
@@ -201,11 +202,11 @@ function handleResetSet(): void {
   runner?.resetWorkoutState()
 }
 
-function adjustTargetReps(delta: number): void {
-  const next = Math.max(1, Math.min(30, targetReps.value + delta))
-  targetReps.value = next
-  trainerStore.setExercisePreset(exerciseCode.value, next, trainerStore.linkedWorkoutPlanId)
-  runner?.setTargetReps(next)
+function handleTargetRepsUpdate(next: number): void {
+  const clamped = Math.max(1, Math.min(30, Math.round(next)))
+  targetReps.value = clamped
+  trainerStore.setExercisePreset(exerciseCode.value, clamped, trainerStore.linkedWorkoutPlanId)
+  runner?.setTargetReps(clamped)
 }
 
 async function handleFinishAndGenerateDiagnosis(): Promise<void> {
@@ -311,30 +312,17 @@ onBeforeUnmount(() => {
 
         <!-- Target Reps Stepper & Input Source Switcher -->
         <div class="flex flex-wrap items-center gap-2">
-          <div
-            class="flex items-center gap-2 rounded-lg border border-white/[0.07] bg-linear-panel px-2.5 py-1 text-xs text-linear-ink"
-          >
-            <span class="text-linear-subtle">目标次数</span>
-            <button
-              type="button"
-              class="flex h-5 w-5 items-center justify-center rounded border border-white/[0.08] bg-white/[0.04] text-linear-ink transition hover:bg-white/[0.1]"
-              aria-label="减少目标次数"
-              @click="adjustTargetReps(-1)"
-            >
-              −
-            </button>
-            <span class="w-6 text-center font-mono text-xs font-semibold tabular-nums text-white">
-              {{ targetReps }}
-            </span>
-            <button
-              type="button"
-              class="flex h-5 w-5 items-center justify-center rounded border border-white/[0.08] bg-white/[0.04] text-linear-ink transition hover:bg-white/[0.1]"
-              aria-label="增加目标次数"
-              @click="adjustTargetReps(1)"
-            >
-              +
-            </button>
-          </div>
+          <NumericStepperInput
+            :model-value="targetReps"
+            :min="1"
+            :max="30"
+            :step="1"
+            label="目标次数"
+            decrement-aria-label="减少目标次数"
+            increment-aria-label="增加目标次数"
+            input-width-class="w-9"
+            @update:model-value="handleTargetRepsUpdate"
+          />
 
           <div
             class="inline-flex rounded-lg border border-white/[0.07] bg-linear-canvas p-0.5"
