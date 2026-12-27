@@ -1,0 +1,428 @@
+import {
+  STATE_CONSTRAINT_KEYS,
+  type DiffChangeType,
+  type FallbackReason,
+  type FatigueLevel,
+  type Load72hSummary,
+  type MuscleFatigueItem,
+  type MuscleGroupKey,
+  type PlanDayStatus,
+  type PlanExerciseItem,
+  type ReadinessLevel,
+  type StateConstraintKey,
+  type WeeklyPlanResponse,
+  type WorkoutPlanDay,
+} from '@/services/types'
+
+export interface ReadinessRingGeometry {
+  circumference: number
+  dashOffset: number
+  clampedScore: number
+}
+
+export interface ReadinessVisualMeta {
+  strokeColor: string
+  trackColor: string
+  badgeClass: string
+  scoreTextClass: string
+  glowClass: string
+}
+
+export interface WeeklyVolumeSummary {
+  weeklyTotalVolume: number
+  completedVolume: number
+  completedDays: number
+  plannedTrainingDays: number
+  completionPct: number
+  load72hTotal: number
+  sessionsCount72h: number
+}
+
+export interface MuscleVisualTokens {
+  fillHex: string
+  strokeHex: string
+  activeFillHex: string
+  textClass: string
+  badgeClass: string
+  barClass: string
+}
+
+export interface MuscleActionGuidance {
+  tone: 'safe' | 'caution' | 'danger'
+  headline: string
+  detail: string
+  recommendedExercises: string[]
+  matchedTodayExercises: string[]
+}
+
+export interface StateCapsuleDefinition {
+  key: StateConstraintKey
+  label: string
+  shortHint: string
+  badge: string
+}
+
+export interface DiffChangeMeta {
+  label: string
+  badgeClass: string
+  borderClass: string
+}
+
+export const STATE_CAPSULE_DEFINITIONS: ReadonlyArray<StateCapsuleDefinition> = [
+  {
+    key: 'time_15min',
+    label: '仅有 15 分钟',
+    shortHint: '压缩总耗时至 ≤ 15 分钟高效完成',
+    badge: '时长压缩',
+  },
+  {
+    key: 'knee_discomfort',
+    label: '膝盖微痛',
+    shortHint: '移除/替换高膝压动作（如深蹲、箭步蹲）',
+    badge: '关节保护',
+  },
+  {
+    key: 'poor_sleep',
+    label: '昨晚没睡好',
+    shortHint: '主动降载 20%–40% 容量以防过度疲劳',
+    badge: '恢复降载',
+  },
+]
+
+const MUSCLE_RECOMMENDED_EXERCISES: Record<MuscleGroupKey, readonly string[]> = {
+  chest: ['标准俯卧撑（支持 AI 实时纠偏）', '扶墙俯卧撑（轻负荷控制）'],
+  shoulders: ['标准俯卧撑（支持 AI 实时纠偏）', '弹力带划船', '平板支撑'],
+  abs: ['平板支撑', '鸟狗式核心控制'],
+  quads: ['自重深蹲（支持 AI 实时纠偏）', '交替箭步蹲'],
+  upper_back: ['弹力带划船', '鸟狗式核心控制'],
+  triceps: ['标准俯卧撑（支持 AI 实时纠偏）', '扶墙俯卧撑'],
+  lower_back: ['鸟狗式核心控制', '仰卧臀桥'],
+  glutes: ['仰卧臀桥', '自重深蹲（支持 AI 实时纠偏）'],
+  hamstrings: ['仰卧臀桥', '全身动态拉伸恢复'],
+  calves: ['站姿提踵', '全身动态拉伸恢复'],
+}
+
+const MUSCLE_RECOVERY_ALTERNATIVES: Record<MuscleGroupKey, readonly string[]> = {
+  chest: ['全身动态拉伸恢复', '仰卧臀桥（下肢替代）'],
+  shoulders: ['仰卧臀桥（下肢替代）', '全身动态拉伸恢复'],
+  abs: ['全身动态拉伸恢复', '站姿提踵'],
+  quads: ['仰卧臀桥（低膝压替代）', '平板支撑', '弹力带划船'],
+  upper_back: ['仰卧臀桥', '平板支撑'],
+  triceps: ['弹力带划船', '鸟狗式核心控制'],
+  lower_back: ['全身动态拉伸恢复', '扶墙俯卧撑'],
+  glutes: ['标准俯卧撑（上肢替代）', '弹力带划船', '全身动态拉伸恢复'],
+  hamstrings: ['标准俯卧撑（上肢替代）', '平板支撑'],
+  calves: ['平板支撑', '弹力带划船'],
+}
+
+export const MUSCLE_NAME_MAP: Record<MuscleGroupKey, string> = {
+  chest: '胸大肌',
+  shoulders: '三角肌',
+  abs: '核心腹肌',
+  quads: '股四头肌',
+  upper_back: '背阔肌/上背',
+  triceps: '肱三头肌',
+  lower_back: '下背竖脊肌',
+  glutes: '臀大肌',
+  hamstrings: '腘绳肌',
+  calves: '小腿肌群',
+}
+
+export function computeReadinessRingOffset(score: number, radius = 44): ReadinessRingGeometry {
+  const clampedScore = Math.max(0, Math.min(100, Number.isFinite(score) ? score : 0))
+  const circumference = 2 * Math.PI * radius
+  const dashOffset = circumference * (1 - clampedScore / 100)
+  return {
+    circumference,
+    dashOffset,
+    clampedScore,
+  }
+}
+
+export function getReadinessVisualMeta(level: ReadinessLevel): ReadinessVisualMeta {
+  if (level === 'overtrained') {
+    return {
+      strokeColor: '#F43F5E',
+      trackColor: '#2A1822',
+      badgeClass: 'border-athletic-crimson/50 bg-athletic-crimson/15 text-rose-200',
+      scoreTextClass: 'text-rose-300',
+      glowClass: 'shadow-[0_0_24px_rgba(244,63,94,0.16)]',
+    }
+  }
+  if (level === 'moderate') {
+    return {
+      strokeColor: '#F59E0B',
+      trackColor: '#292216',
+      badgeClass: 'border-athletic-amber/50 bg-athletic-amber/15 text-amber-200',
+      scoreTextClass: 'text-amber-300',
+      glowClass: 'shadow-[0_0_24px_rgba(245,158,11,0.14)]',
+    }
+  }
+  return {
+    strokeColor: '#22C55E',
+    trackColor: '#13281D',
+    badgeClass: 'border-athletic-emerald/50 bg-athletic-emerald/15 text-emerald-200',
+    scoreTextClass: 'text-emerald-300',
+    glowClass: 'shadow-[0_0_24px_rgba(34,197,94,0.14)]',
+  }
+}
+
+export function computeWeeklyVolumeSummary(
+  weeklyPlan: WeeklyPlanResponse | null,
+  load72h: Load72hSummary,
+): WeeklyVolumeSummary {
+  const days = weeklyPlan?.days ?? []
+  let weeklyTotalVolume = 0
+  let completedVolume = 0
+  let completedDays = 0
+  let plannedTrainingDays = 0
+
+  for (const day of days) {
+    weeklyTotalVolume += day.total_volume_score
+    if (day.status !== 'rest') {
+      plannedTrainingDays += 1
+    }
+    if (day.status === 'completed') {
+      completedDays += 1
+      completedVolume += day.total_volume_score
+    }
+  }
+
+  const completionPct =
+    weeklyTotalVolume > 0
+      ? Math.min(100, Math.round((completedVolume / weeklyTotalVolume) * 100))
+      : 0
+
+  return {
+    weeklyTotalVolume: Math.round(weeklyTotalVolume * 10) / 10,
+    completedVolume: Math.round(completedVolume * 10) / 10,
+    completedDays,
+    plannedTrainingDays,
+    completionPct,
+    load72hTotal: Math.round(load72h.total_effective_load * 10) / 10,
+    sessionsCount72h: load72h.sessions_count_72h,
+  }
+}
+
+export function getMuscleVisualTokens(level: FatigueLevel): MuscleVisualTokens {
+  if (level === 'red') {
+    return {
+      fillHex: '#F43F5E',
+      strokeHex: '#FDA4AF',
+      activeFillHex: '#FB7185',
+      textClass: 'text-rose-300',
+      badgeClass: 'border-athletic-crimson/60 bg-athletic-crimson/20 text-rose-100',
+      barClass: 'bg-athletic-crimson',
+    }
+  }
+  if (level === 'amber') {
+    return {
+      fillHex: '#F59E0B',
+      strokeHex: '#FCD34D',
+      activeFillHex: '#FBBF24',
+      textClass: 'text-amber-300',
+      badgeClass: 'border-athletic-amber/60 bg-athletic-amber/20 text-amber-100',
+      barClass: 'bg-athletic-amber',
+    }
+  }
+  return {
+    fillHex: '#22C55E',
+    strokeHex: '#86EFAC',
+    activeFillHex: '#4ADE80',
+    textClass: 'text-emerald-300',
+    badgeClass: 'border-athletic-emerald/60 bg-athletic-emerald/20 text-emerald-100',
+    barClass: 'bg-athletic-emerald',
+  }
+}
+
+export function selectDefaultMuscleKey(muscles: MuscleFatigueItem[]): MuscleGroupKey {
+  if (muscles.length === 0) {
+    return 'quads'
+  }
+  let top = muscles[0]!
+  for (const item of muscles) {
+    if (item.fatigue_score > top.fatigue_score) {
+      top = item
+    }
+  }
+  return top.muscle_key
+}
+
+export function getMuscleActionGuidance(
+  muscle: MuscleFatigueItem,
+  todayPlan: WorkoutPlanDay | null,
+): MuscleActionGuidance {
+  const matchedTodayExercises = (todayPlan?.exercises ?? [])
+    .filter(
+      (ex) =>
+        ex.primary_muscles.includes(muscle.muscle_key) ||
+        ex.secondary_muscles.includes(muscle.muscle_key),
+    )
+    .map((ex) => ex.name)
+
+  if (muscle.level === 'red') {
+    return {
+      tone: 'danger',
+      headline: `高疲劳红区预警（${muscle.fatigue_score.toFixed(1)}）· 禁止超载`,
+      detail: `该部位已超过 70 红区红线，预计需 ${muscle.hours_to_green.toFixed(1)} 小时回落至绿区。安全护栏将自动拦截针对该肌群的高负荷动作，建议转向低负荷恢复或非冲突肌群训练。`,
+      recommendedExercises: [...MUSCLE_RECOVERY_ALTERNATIVES[muscle.muscle_key]],
+      matchedTodayExercises,
+    }
+  }
+
+  if (muscle.level === 'amber') {
+    return {
+      tone: 'caution',
+      headline: `中度残余疲劳（${muscle.fatigue_score.toFixed(1)}）· 谨慎加载`,
+      detail: `当前处于 40–69 琥珀谨慎区，预计 ${muscle.hours_to_green.toFixed(1)} 小时后完全恢复至绿区。可保留中等容量技术练习，避免力竭组。`,
+      recommendedExercises: [...MUSCLE_RECOMMENDED_EXERCISES[muscle.muscle_key]],
+      matchedTodayExercises,
+    }
+  }
+
+  return {
+    tone: 'safe',
+    headline: `恢复良好绿区（${muscle.fatigue_score.toFixed(1)}）· 可正常加载`,
+    detail: '当前残余疲劳低于 40，具备充足恢复储备，可直接承接当日核心训练或视觉纠偏动作。',
+    recommendedExercises: [...MUSCLE_RECOMMENDED_EXERCISES[muscle.muscle_key]],
+    matchedTodayExercises,
+  }
+}
+
+export function toggleConstraintSelection(
+  current: readonly StateConstraintKey[],
+  key: StateConstraintKey,
+): StateConstraintKey[] {
+  const nextSet = new Set(current)
+  if (nextSet.has(key)) {
+    nextSet.delete(key)
+  } else {
+    nextSet.add(key)
+  }
+  return STATE_CONSTRAINT_KEYS.filter((item) => nextSet.has(item))
+}
+
+export function formatFallbackReason(reason: FallbackReason | null): string {
+  switch (reason) {
+    case 'api_key_missing':
+      return '当前处于本地无密钥模式（Rule Fallback），由确定性规则引擎瞬时生成安全课表'
+    case 'timeout':
+      return '上游大模型响应超时（> 3.0s），已无缝切换至确定性规则引擎兜底'
+    case 'http_error':
+      return '上游大模型返回异常状态码，已无缝切换至确定性规则引擎兜底'
+    case 'network_error':
+      return '上游大模型网络不可达，已无缝切换至确定性规则引擎兜底'
+    case 'invalid_json':
+      return '上游大模型返回非标准 JSON，已自动切换至确定性规则引擎兜底'
+    case 'schema_validation_failed':
+      return '上游大模型输出未通过严格契约校验，已由确定性规则引擎兜底'
+    case 'guardrail_violation_fallback':
+      return '上游方案触发不可修复安全护栏冲突，已回退至确定性规则引擎安全方案'
+    default:
+      return '已由确定性规则引擎兜底生成安全课表方案'
+  }
+}
+
+export function formatExercisePrescription(ex: PlanExerciseItem): string {
+  if (ex.reps > 0) {
+    return `${ex.sets} 组 × ${ex.reps} 次`
+  }
+  if (ex.duration_sec > 0) {
+    return `${ex.sets} 组 × ${ex.duration_sec} 秒`
+  }
+  return `${ex.sets} 组 · ${ex.estimated_min} 分钟`
+}
+
+export function formatSignedDelta(value: number, unit: string): string {
+  const rounded = Math.round(value * 10) / 10
+  if (rounded > 0) {
+    return `+${rounded}${unit}`
+  }
+  if (rounded < 0) {
+    return `${rounded}${unit}`
+  }
+  return `0${unit}`
+}
+
+export function getDiffChangeMeta(changeType: DiffChangeType): DiffChangeMeta {
+  switch (changeType) {
+    case 'removed':
+      return {
+        label: '已移除',
+        badgeClass: 'border-athletic-crimson/50 bg-athletic-crimson/15 text-rose-200',
+        borderClass: 'border-athletic-crimson/40 bg-athletic-crimson/5',
+      }
+    case 'replaced':
+      return {
+        label: '已替换',
+        badgeClass: 'border-athletic-cyan/50 bg-athletic-cyan/15 text-cyan-200',
+        borderClass: 'border-athletic-cyan/40 bg-athletic-cyan/5',
+      }
+    case 'modified':
+      return {
+        label: '已调量',
+        badgeClass: 'border-athletic-amber/50 bg-athletic-amber/15 text-amber-200',
+        borderClass: 'border-athletic-amber/40 bg-athletic-amber/5',
+      }
+    case 'added':
+      return {
+        label: '新增恢复',
+        badgeClass: 'border-athletic-emerald/50 bg-athletic-emerald/15 text-emerald-200',
+        borderClass: 'border-athletic-emerald/40 bg-athletic-emerald/5',
+      }
+    case 'kept':
+    default:
+      return {
+        label: '保留',
+        badgeClass: 'border-obsidian-700 bg-obsidian-800 text-slate-300',
+        borderClass: 'border-obsidian-700 bg-obsidian-900/60',
+      }
+  }
+}
+
+export function formatRelativeStimulusTime(
+  isoString: string | null,
+  referenceIso?: string | null,
+): string {
+  if (!isoString) {
+    return '近 72h 无直接刺激'
+  }
+  const targetMs = Date.parse(isoString)
+  if (Number.isNaN(targetMs)) {
+    return '时间未知'
+  }
+  const refMs = referenceIso ? Date.parse(referenceIso) : targetMs
+  if (Number.isNaN(refMs)) {
+    return '时间未知'
+  }
+  const diffHours = Math.max(0, (refMs - targetMs) / 3_600_000)
+  if (diffHours < 1) {
+    return '1 小时内'
+  }
+  if (diffHours < 24) {
+    return `${diffHours.toFixed(1)} 小时前`
+  }
+  const days = Math.floor(diffHours / 24)
+  const remHours = Math.round(diffHours - days * 24)
+  return remHours > 0 ? `${days} 天 ${remHours} 小时前` : `${days} 天前`
+}
+
+export function getPlanStatusLabel(status: PlanDayStatus): string {
+  switch (status) {
+    case 'completed':
+      return '已完成'
+    case 'scheduled_today':
+      return '今日待练'
+    case 'adjusted':
+      return '已智能调优'
+    case 'upcoming':
+      return '计划中'
+    case 'rest':
+      return '休息恢复'
+  }
+}
+
+export function formatConstraintLabel(key: StateConstraintKey): string {
+  const found = STATE_CAPSULE_DEFINITIONS.find((item) => item.key === key)
+  return found ? found.label : key
+}

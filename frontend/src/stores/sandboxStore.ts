@@ -12,6 +12,7 @@ export const useSandboxStore = defineStore('sandbox', () => {
   const activePersonaKey = ref<PersonaKey>('normal_trainee')
   const personas = ref<PersonaProfile[]>([])
   const health = ref<HealthResponse | null>(null)
+  const initialized = ref(false)
   const isLoading = ref(false)
   const isResetting = ref(false)
   const lastFeedback = ref<string | null>(null)
@@ -37,9 +38,14 @@ export const useSandboxStore = defineStore('sandbox', () => {
     errorMessage.value = null
     try {
       const [healthData, personaData] = await Promise.all([getHealth(), listSandboxPersonas()])
+      const previousKey = activePersonaKey.value
       health.value = healthData
       activePersonaKey.value = personaData.active_persona_key
       personas.value = personaData.personas
+      initialized.value = true
+      if (previousKey !== personaData.active_persona_key) {
+        revisionTick.value += 1
+      }
     } catch (err) {
       errorMessage.value =
         err instanceof Error ? err.message : '无法连接后端服务，请确认 FastAPI 服务已启动。'
@@ -49,16 +55,17 @@ export const useSandboxStore = defineStore('sandbox', () => {
   }
 
   async function selectPersona(personaKey: PersonaKey): Promise<void> {
-    if (personaKey === activePersonaKey.value || isLoading.value) {
+    if (personaKey === activePersonaKey.value || isLoading.value || isResetting.value) {
       return
     }
     isLoading.value = true
     errorMessage.value = null
     lastFeedback.value = null
     try {
-      await switchSandboxPersona(personaKey)
+      const switched = await switchSandboxPersona(personaKey)
       await refreshPersonas()
       revisionTick.value += 1
+      lastFeedback.value = `已切换至「${switched.active_persona.display_name}」，全站数据已同步刷新`
     } catch (err) {
       errorMessage.value = err instanceof Error ? err.message : '切换沙盒角色失败。'
     } finally {
@@ -66,8 +73,14 @@ export const useSandboxStore = defineStore('sandbox', () => {
     }
   }
 
+  async function togglePersona(): Promise<void> {
+    const nextKey: PersonaKey =
+      activePersonaKey.value === 'normal_trainee' ? 'overtrained_alert' : 'normal_trainee'
+    await selectPersona(nextKey)
+  }
+
   async function resetActivePersona(): Promise<void> {
-    if (isResetting.value) {
+    if (isResetting.value || isLoading.value) {
       return
     }
     isResetting.value = true
@@ -85,11 +98,17 @@ export const useSandboxStore = defineStore('sandbox', () => {
     }
   }
 
+  function clearFeedback(): void {
+    lastFeedback.value = null
+    errorMessage.value = null
+  }
+
   return {
     activePersonaKey,
     activePersona,
     personas,
     health,
+    initialized,
     isLoading,
     isResetting,
     lastFeedback,
@@ -98,6 +117,8 @@ export const useSandboxStore = defineStore('sandbox', () => {
     initialize,
     refreshPersonas,
     selectPersona,
+    togglePersona,
     resetActivePersona,
+    clearFeedback,
   }
 })

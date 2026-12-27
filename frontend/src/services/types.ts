@@ -168,6 +168,178 @@ export interface SandboxResetResponse {
   restored_audit_log_count: number
 }
 
+// ---------- Dashboard, 72h Heatmap & Risk Alerts ----------
+export interface RiskAlert {
+  alert_type: RiskAlertType
+  severity: RiskAlertSeverity
+  title: string
+  message: string
+  recommendation: string
+  trigger_metrics: Record<string, number>
+}
+
+export interface Load72hSummary {
+  total_effective_load: number
+  sessions_count_72h: number
+  green_muscle_count: number
+  amber_muscle_count: number
+  red_muscle_count: number
+}
+
+export interface MuscleFatigueItem {
+  muscle_key: MuscleGroupKey
+  display_name: string
+  view_side: MuscleViewSide
+  fatigue_score: number
+  level: FatigueLevel
+  level_label: string
+  hours_to_green: number
+  effective_load_72h: number
+  last_stimulus_source: string | null
+  last_stimulus_at: string | null
+}
+
+export interface FatigueHeatmapResponse {
+  persona_key: PersonaKey
+  calculated_at: string
+  window_hours: 72
+  readiness_score: number
+  readiness_level: ReadinessLevel
+  muscles: MuscleFatigueItem[]
+}
+
+// ---------- Workout Plans, Adaptation & Diff ----------
+export interface PlanExerciseItem {
+  exercise_code: PlanExerciseCode
+  name: string
+  sets: number
+  reps: number
+  duration_sec: number
+  estimated_min: number
+  volume_score: number
+  knee_load: KneeLoadLevel
+  vision_supported: boolean
+  primary_muscles: MuscleGroupKey[]
+  secondary_muscles: MuscleGroupKey[]
+}
+
+export interface PlanSnapshot {
+  title: string
+  estimated_duration_min: number
+  total_volume_score: number
+  target_muscles: MuscleGroupKey[]
+  exercises: PlanExerciseItem[]
+}
+
+export interface WorkoutPlanDay {
+  plan_id: number
+  plan_date: string
+  day_of_week: number
+  day_label: string
+  title: string
+  status: PlanDayStatus
+  estimated_duration_min: number
+  total_volume_score: number
+  target_muscles: MuscleGroupKey[]
+  exercises: PlanExerciseItem[]
+  can_launch_trainer: boolean
+  default_vision_exercise: VisionExerciseCode | null
+}
+
+export interface WeeklyPlanResponse {
+  persona_key: PersonaKey
+  week_start_date: string
+  week_end_date: string
+  days: WorkoutPlanDay[]
+}
+
+export interface DashboardOverviewResponse {
+  persona: PersonaProfile
+  calculated_at: string
+  readiness_score: number
+  readiness_level: ReadinessLevel
+  readiness_label: string
+  recommended_focus: string
+  load_72h_summary: Load72hSummary
+  today_plan: WorkoutPlanDay
+  active_risk_alerts: RiskAlert[]
+  safety_disclaimer: string
+}
+
+export interface PlanAdaptRequest {
+  persona_key: PersonaKey
+  plan_date?: string | null
+  constraints: StateConstraintKey[]
+  custom_note?: string | null
+}
+
+export interface PlanDiffItem {
+  change_type: DiffChangeType
+  before_exercise: PlanExerciseItem | null
+  after_exercise: PlanExerciseItem | null
+  sets_delta: number
+  reps_delta: number
+  duration_delta_min: number
+  reason_tag: string
+  reason_detail: string
+}
+
+export interface RedMuscleSnapshot {
+  muscle_key: MuscleGroupKey
+  display_name: string
+  fatigue_score: number
+}
+
+export interface AmberMuscleSnapshot {
+  muscle_key: MuscleGroupKey
+  display_name: string
+  fatigue_score: number
+}
+
+export interface PhysiologicalSnapshot {
+  calculated_at: string
+  readiness_score: number
+  readiness_level: ReadinessLevel
+  red_muscles: RedMuscleSnapshot[]
+  amber_muscles: AmberMuscleSnapshot[]
+}
+
+export interface PlanAdaptResponse {
+  revision_id: number
+  persona_key: PersonaKey
+  plan_date: string
+  status: RevisionStatus
+  constraints: StateConstraintKey[]
+  custom_note: string | null
+  orchestration_source: OrchestrationSource
+  fallback_reason: FallbackReason | null
+  is_fallback: boolean
+  guardrail_triggered: boolean
+  guardrail_notes: string[]
+  latency_ms: number
+  reasoning_tags: string[]
+  explanation: string
+  physiological_snapshot: PhysiologicalSnapshot
+  before_plan: PlanSnapshot
+  after_plan: PlanSnapshot
+  diff_items: PlanDiffItem[]
+  duration_delta_min: number
+  volume_delta_pct: number
+  created_at: string
+}
+
+export interface PlanRevisionAdoptResponse {
+  revision_id: number
+  status: 'adopted'
+  adopted_at: string
+  updated_plan: WorkoutPlanDay
+}
+
+export interface PlanRevisionDiscardResponse {
+  revision_id: number
+  status: 'discarded'
+}
+
 export type AngleDeviationUnit = 'deg' | 'ratio' | 'ms'
 
 export interface AngleDeviation {
