@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     search_provider: Literal["bocha", "tavily", "none"] = "none"
     search_api_key: str = ""
     xhs_cookie: str = ""
+    xhs_allowed_domains: str = "xiaohongshu.com,xhslink.com"
+    xhs_allow_http_localhost: bool = False
     xhs_fetch_timeout_seconds: float = 4.0
 
     @field_validator("llm_timeout_seconds")
@@ -67,6 +69,18 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @property
+    def xhs_allowed_domain_list(self) -> list[str]:
+        domains: list[str] = []
+        for raw in self.xhs_allowed_domains.split(","):
+            domain = raw.strip().lower().rstrip(".")
+            if domain.startswith("*."):
+                domain = domain[2:]
+            domain = domain.lstrip(".")
+            if domain and domain not in domains:
+                domains.append(domain)
+        return domains
 
     @property
     def llm_mode(self) -> Literal["hybrid_llm", "rule_only"]:

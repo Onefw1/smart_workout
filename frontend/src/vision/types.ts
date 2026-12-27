@@ -442,6 +442,8 @@ export interface ExerciseStrategyDefinition {
   cameraHint: string
   defaultTargetReps: number
   sandboxVideoPath: string
+  /** Finite duration (ms) of the built-in 30 FPS procedural sandbox demo script played once. */
+  sandboxScriptDurationMs: number
   phaseSteps: readonly ExercisePhaseStepConfig[]
   metricsDisplay: ExerciseMetricDisplayConfig
   angleSectors: readonly AngleSectorConfig[]

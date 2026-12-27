@@ -246,6 +246,16 @@ $$\theta(A, B, C) = \arccos\!\left(\operatorname{clamp}\!\left(\frac{\vec{u} \cd
     3. 更新 `lastSpokenAt.set(eventKey, nowMs)`；若 `isMuted === true` 或 `hasSpeechApi === false`，返回 `{ speak: false, showToast: true }`，否则返回 `{ speak: true, showToast: true }`。
   - 适配层 `speechSpeaker.ts` 在 `speak === true` 时先调用 `window.speechSynthesis.cancel()` 清除积压队列，再 `speak(new SpeechSynthesisUtterance(text))`（`lang = 'zh-CN'`, `rate = 1.1`），并在点击静音时立即 `cancel()`。
 
+### 1.6 演示播放有效时钟（`playbackClock.ts`）
+
+- 纯 TypeScript 状态类 `PlaybackClock`（零 DOM/BOM，所有时间戳由调用方显式传入），作为 AI Trainer 工作台“进度条 + 会话级暂停 + 拖动定位 + 单次播放”的唯一时间事实来源，严格对齐 `FR-05` / `AC-05-3` / `AC-05-4`：
+  - **状态机**：`idle -> playing <-> paused -> ended`；`start(nowMs, { durationMs, startPositionMs })` 重置并进入 `playing`；`tick(nowMs)` 在 `playing` 时按 `nowMs - lastTickMs` 推进 `positionMs` 与 `activeMs`，当 `durationMs > 0` 且到达总时长时钳位至终点并自动置为 `ended`（`durationMs = 0` 表示摄像头直播流，无终点、不自动结束）。
+  - **双计时口径**：`positionMs` 为媒体/剧本时间轴位置（驱动进度条显示与定位，真实视频可由 `syncPosition(video.currentTime * 1000)` 纠偏）；`activeMs` 为自最近一次 `start` / `seek` 起累计的**有效播放/分析时长**（不含暂停区间，`seek` 后重新累计），驱动工作台“用时”与归档 `total_duration_ms`。
+  - **暂停/继续**：`pause(nowMs)` 先结算至当前时刻再冻结；`resume(nowMs)` 仅重置 `lastTickMs`，不改变 `positionMs` / `activeMs`，因此暂停区间不会进入状态机帧时间戳、语音冷却与动作耗时判定。
+  - **定位**：`seek(targetMs, nowMs)` 将位置钳位至 `[0, durationMs]` 并重置 `activeMs = 0`；若原为 `ended` 且目标 `< durationMs`，清除结束态并恢复 `playing`（自动续播）；若原为暂停或播放中则保持原状态。
+  - **纯函数**：`formatPlaybackTime(ms)`（`mm:ss`，分钟可超过 59）、`computeProgressRatio(positionMs, durationMs)`（`0..1` 钳位，`durationMs <= 0` 返回 0）、`clampPlaybackPosition(targetMs, durationMs)`。
+- 适配层 `poseRunner.ts` 集成约定：暂停时停止 `requestAnimationFrame` 推理循环、取消当前语音播报并保留最后遥测快照（`playbackStatus = 'paused'`）；恢复时重置 FPS 统计窗口；`seek` 后重置状态机、抓拍器、语音冷却、里程碑标记与叠加层（等同于从目标时间点重新开始本组分析）；合成演示流以注册表 `sandboxScriptDurationMs` 为有限时长，真实 MP4 与上传视频以 `video.duration` 为时长且 `loop = false`，播放结束停在终点等待重播。
+
 ---
 
 ## 2. 近 72 小时肌群疲劳衰减与准备度引擎（`backend/app/engines/fatigue.py`）
@@ -683,5 +693,11 @@ def deterministic_fallback_adapt(base_plan, safety_ctx, constraints, fallback_re
      - 今日红区高负荷动作数 = `0`；
      - 非休息日有效动作数 `>= 1`（绝不生成空课表）。
 4. **整周 LLM 提纯 Prompt 与分阶段超时约定（服务层实现）**：
-   - `services/xhs_collector.py`：当 `SEARCH_PROVIDER == "bocha"` 时调用博查 Web Search REST API，当 `SEARCH_PROVIDER == "tavily"` 时调用 Tavily Search REST API；对命中的公开小红书 URL 与用户粘贴 URL 发起标准 `httpx.AsyncClient` GET（总采集预算 `<= XHS_FETCH_TIMEOUT_SECONDS`，默认 `4.0s`），可选注入 `.env` `XHS_COOKIE`，将 HTML 交由 `extract_ssr_note_from_html` 提取；若有效外部笔记数 `< 2`，自动补充 `match_curated_guides` 兜底样本至 `3` 篇。
+   - `services/xhs_collector.py`：当 `SEARCH_PROVIDER == "bocha"` 时调用博查 Web Search REST API，当 `SEARCH_PROVIDER == "tavily"` 时调用 Tavily Search REST API；对命中的公开小红书 URL 与用户粘贴 URL 发起标准 `httpx.AsyncClient` GET（总采集预算 `<= XHS_FETCH_TIMEOUT_SECONDS`，默认 `4.0s`），将 HTML 交由 `extract_ssr_note_from_html` 提取；若有效外部笔记数 `< 2`，自动补充 `match_curated_guides` 兜底样本至 `3` 篇。
+   - **`services/xhs_collector.py` 出站安全与降级细则（`FR-14`, `AC-14-5`）**：
+     - **候选与限额**：候选 URL 合并顺序为“用户粘贴 URL → 搜索命中 URL（去重）”，单次采集最多保留 `MAX_CANDIDATE_URLS = 5` 个候选；单 URL 响应体上限 `MAX_RESPONSE_BYTES = 2 * 1024 * 1024`（2 MiB），优先检查 `Content-Length`，流式读取累计超限立即中止并返回 `response_too_large`。
+     - **逐 URL 校验（`_validate_target_url`）**：仅允许 `https`（`http` 默认以 `insecure_scheme` 拒绝；仅当测试注入 `allow_http_localhost=True` 时允许 `http://localhost` / `127.0.0.1` / `[::1]`）；拒绝非法 URL、userinfo（`username`/`password` 或 netloc 含 `@`）、非法端口、非白名单域名（默认 `xiaohongshu.com` 与 `xhslink.com` 及其子域，可由 `XHS_ALLOWED_DOMAINS` 或构造参数 `allowed_domains` 覆盖）；通过可注入 `resolver(host)` 解析全部 IPv4/IPv6 地址（默认 `loop.getaddrinfo`），无结果或解析异常记 `dns_resolution_failed`，任一地址非全局可路由（`is_global=False` 或命中私网/回环/链路本地/保留/未指定/组播，含 IPv4 映射 IPv6 展开校验）记 `blocked_ip` 并拒绝请求。
+     - **手动重定向与逐跳校验**：SSR 抓取客户端固定 `follow_redirects=False`；`_fetch_public_html` 对 `301/302/303/307/308` 取 `Location` 以 `urljoin` 解析后重新执行完整校验（scheme/白名单/DNS/IP），最多跟随 `MAX_REDIRECT_HOPS = 3` 跳，超出记 `too_many_redirects`，缺失 `Location` 记 `invalid_redirect`。
+     - **Cookie 隔离**：`XHS_COOKIE` 仅在目标主机属于小红书官方域（`xiaohongshu.com` / `xhslink.com` 及其子域）时加入 `Cookie` 请求头；第三方/自定义白名单域请求与跨站重定向绝对不附带 Cookie，且搜索 API 请求亦不携带。
+     - **失败归因与零中断降级**：任何不合规 URL 在发起网络请求前即返回失败原因（`invalid_url` / `insecure_scheme` / `userinfo_not_allowed` / `invalid_port` / `host_not_allowed` / `dns_resolution_failed` / `blocked_ip` / `too_many_redirects` 等），与既有 `timeout` / `network_error` / `http_*` / `access_restricted` 统一进入 `failure_reasons`（`url=reason`），写入 `ssr_parse` 阶段 `PipelineStageTrace.detail` 与 `ssr_degraded_reason`；搜索失败仍写入 `discover_degraded_reason`。最终始终返回合法 HTTP 200 响应与真实来源标注，不改变任何契约字段。
    - `services/weekly_plan_service.py`：调用 OpenAI 兼容 LLM（`timeout = WEEKLY_LLM_TIMEOUT_SECONDS`，默认 `8.0s`），要求返回严格 JSON（`split_summary`、`key_takeaways`、`pitfalls`、`exercise_alignments`、`days`），经 Pydantic v2 与 `enforce_weekly_guardrails` 校验；超时/异常/未配置 Key 时无缝回退 `build_rule_weekly_plan`。

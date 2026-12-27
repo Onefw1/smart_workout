@@ -13,10 +13,15 @@ Design boundaries (AGENTS.md §3.3 & §4):
 from __future__ import annotations
 
 import asyncio
+import inspect
+import ipaddress
 import json
 import re
+import socket
+from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass
 from time import perf_counter
+from urllib.parse import urljoin, urlparse
 
 import httpx
 
@@ -38,7 +43,68 @@ MAX_GUIDE_EXCERPT_CHARS = 600
 MIN_EXTERNAL_GUIDES_BEFORE_CURATED = 2
 TARGET_GUIDE_COUNT = 3
 
+DEFAULT_ALLOWED_DOMAINS: tuple[str, ...] = ("xiaohongshu.com", "xhslink.com")
+XHS_COOKIE_ALLOWED_DOMAINS: tuple[str, ...] = ("xiaohongshu.com", "xhslink.com")
+MAX_CANDIDATE_URLS = 5
+MAX_REDIRECT_HOPS = 3
+MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+REDIRECT_STATUS_CODES = frozenset({301, 302, 303, 307, 308})
+
 _SENTENCE_SPLIT_RE = re.compile(r"[\n\r。！？!?；;]+")
+
+Resolver = Callable[[str], Iterable[str] | Awaitable[Iterable[str]]]
+
+
+def _normalize_domains(domains: Iterable[str]) -> tuple[str, ...]:
+    normalized: list[str] = []
+    for raw in domains:
+        domain = str(raw).strip().lower().rstrip(".")
+        if domain.startswith("*."):
+            domain = domain[2:]
+        domain = domain.lstrip(".")
+        if domain and domain not in normalized:
+            normalized.append(domain)
+    return tuple(normalized)
+
+
+def _host_matches_any(host: str, domains: Iterable[str]) -> bool:
+    return any(host == domain or host.endswith(f".{domain}") for domain in domains)
+
+
+def _is_public_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped is not None:
+            return _is_public_ip(ip.ipv4_mapped)
+        if ip.is_site_local:
+            return False
+    if (
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_reserved
+        or ip.is_multicast
+        or ip.is_unspecified
+    ):
+        return False
+    return ip.is_global
+
+
+def _is_localhost_host(host: str) -> bool:
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+@dataclass(frozen=True)
+class _HopResult:
+    kind: str  # "ok" | "redirect" | "error"
+    status_code: int | None = None
+    html: str | None = None
+    location: str | None = None
+    error: str | None = None
 
 
 @dataclass(frozen=True)
@@ -102,10 +168,25 @@ class XhsCollector:
         *,
         transport: httpx.AsyncBaseTransport | None = None,
         search_endpoint: str | None = None,
+        resolver: Resolver | None = None,
+        allowed_domains: Sequence[str] | None = None,
+        allow_http_localhost: bool | None = None,
     ) -> None:
         self._settings = settings
         self._transport = transport
         self._search_endpoint_override = search_endpoint
+        self._resolver = resolver
+        if allowed_domains is not None:
+            self._allowed_domains = _normalize_domains(allowed_domains)
+        else:
+            self._allowed_domains = _normalize_domains(
+                settings.xhs_allowed_domain_list or DEFAULT_ALLOWED_DOMAINS
+            )
+        self._allow_http_localhost = (
+            settings.xhs_allow_http_localhost
+            if allow_http_localhost is None
+            else allow_http_localhost
+        )
 
     @property
     def _budget_seconds(self) -> float:
@@ -245,16 +326,95 @@ class XhsCollector:
 
         return self._parse_search_hits(payload), None
 
-    async def _fetch_public_html(
-        self,
-        url: str,
-        *,
-        client: httpx.AsyncClient,
-        timeout_seconds: float,
-    ) -> tuple[int | None, str | None, str | None]:
-        """Standard HTTP GET only; return (status_code, html, error_reason)."""
-        if timeout_seconds <= 0.05:
-            return None, None, "timeout"
+    def _is_host_whitelisted(self, host: str) -> bool:
+        return _host_matches_any(host, self._allowed_domains)
+
+    async def _resolve_host_ips(self, host: str) -> list[str]:
+        if self._resolver is not None:
+            result = self._resolver(host)
+            if inspect.isawaitable(result):
+                result = await result
+            return [str(ip).strip() for ip in (result or []) if str(ip).strip()]
+        loop = asyncio.get_running_loop()
+        infos = await loop.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+        ips: list[str] = []
+        for info in infos:
+            address = str(info[4][0])
+            if address and address not in ips:
+                ips.append(address)
+        return ips
+
+    async def _validate_target_url(self, url: str) -> tuple[str | None, str | None]:
+        """Validate one outbound URL before any network request.
+
+        Returns ``(host, None)`` when allowed, otherwise ``(None, reason)``.
+        Every redirect hop must pass through this validation again.
+        """
+        try:
+            parsed = urlparse(url.strip())
+        except ValueError:
+            return None, "invalid_url"
+        if not parsed.scheme or not parsed.netloc:
+            return None, "invalid_url"
+        scheme = parsed.scheme.lower()
+        if scheme not in ("http", "https"):
+            return None, "invalid_scheme"
+        if parsed.username is not None or parsed.password is not None or "@" in parsed.netloc:
+            return None, "userinfo_not_allowed"
+        try:
+            _ = parsed.port
+        except ValueError:
+            return None, "invalid_port"
+        raw_host = parsed.hostname
+        if not raw_host:
+            return None, "invalid_url"
+        host = raw_host.strip().rstrip(".").lower()
+        if not host:
+            return None, "invalid_url"
+        if ":" in host:
+            try:
+                ipaddress.ip_address(host)
+            except ValueError:
+                return None, "invalid_url"
+        else:
+            if not host.isascii():
+                try:
+                    host = host.encode("idna").decode("ascii")
+                except UnicodeError:
+                    return None, "invalid_url"
+            if not all(ch.isalnum() or ch in ".-" for ch in host):
+                return None, "invalid_url"
+
+        is_localhost = _is_localhost_host(host)
+        localhost_hook = self._allow_http_localhost and is_localhost
+        if scheme == "http" and not localhost_hook:
+            return None, "insecure_scheme"
+        if not localhost_hook and not self._is_host_whitelisted(host):
+            return None, "host_not_allowed"
+
+        try:
+            resolved_ips = await self._resolve_host_ips(host)
+        except Exception:
+            return None, "dns_resolution_failed"
+        if not resolved_ips:
+            return None, "dns_resolution_failed"
+
+        parsed_ips: list[ipaddress.IPv4Address | ipaddress.IPv6Address] = []
+        for raw_ip in resolved_ips:
+            try:
+                parsed_ips.append(ipaddress.ip_address(raw_ip))
+            except ValueError:
+                return None, "dns_resolution_failed"
+
+        if localhost_hook:
+            if any(not ip.is_loopback for ip in parsed_ips):
+                return None, "blocked_ip"
+            return host, None
+        if any(not _is_public_ip(ip) for ip in parsed_ips):
+            return None, "blocked_ip"
+        return host, None
+
+    def _build_fetch_headers(self, host: str) -> dict[str, str]:
         headers = {
             "User-Agent": (
                 "Mozilla/5.0 (compatible; SmartFitnessCoachPublicReader/1.0; "
@@ -263,21 +423,109 @@ class XhsCollector:
             "Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
             "Accept-Language": "zh-CN,zh;q=0.9",
         }
+        # XHS_COOKIE must only ever be attached to Xiaohongshu's own whitelisted domains.
         cookie = self._settings.xhs_cookie.strip()
-        if cookie:
+        if cookie and _host_matches_any(host, XHS_COOKIE_ALLOWED_DOMAINS):
             headers["Cookie"] = cookie
-        try:
-            response = await asyncio.wait_for(
-                client.get(url, headers=headers),
-                timeout=max(0.05, timeout_seconds),
-            )
-        except (TimeoutError, httpx.TimeoutException):
+        return headers
+
+    async def _request_once(
+        self,
+        client: httpx.AsyncClient,
+        url: str,
+        headers: dict[str, str],
+    ) -> _HopResult:
+        async with client.stream("GET", url, headers=headers) as response:
+            status = response.status_code
+            if status in REDIRECT_STATUS_CODES:
+                return _HopResult(
+                    kind="redirect",
+                    status_code=status,
+                    location=response.headers.get("location"),
+                )
+            if status < 200 or status >= 300:
+                return _HopResult(
+                    kind="error",
+                    status_code=status,
+                    error=f"http_{status}",
+                )
+            content_length = response.headers.get("content-length")
+            if content_length:
+                try:
+                    if int(content_length) > MAX_RESPONSE_BYTES:
+                        return _HopResult(
+                            kind="error",
+                            status_code=status,
+                            error="response_too_large",
+                        )
+                except ValueError:
+                    pass
+            total_bytes = 0
+            chunks: list[bytes] = []
+            async for chunk in response.aiter_bytes():
+                total_bytes += len(chunk)
+                if total_bytes > MAX_RESPONSE_BYTES:
+                    return _HopResult(
+                        kind="error",
+                        status_code=status,
+                        error="response_too_large",
+                    )
+                chunks.append(chunk)
+            raw = b"".join(chunks)
+            encoding = response.encoding or "utf-8"
+            try:
+                html = raw.decode(encoding, errors="replace")
+            except LookupError:
+                html = raw.decode("utf-8", errors="replace")
+            return _HopResult(kind="ok", status_code=status, html=html)
+
+    async def _fetch_public_html(
+        self,
+        url: str,
+        *,
+        client: httpx.AsyncClient,
+        timeout_seconds: float,
+    ) -> tuple[int | None, str | None, str | None]:
+        """Standard HTTP GET only; return (status_code, html, error_reason).
+
+        Redirects are never followed automatically: each hop is validated
+        (scheme / host whitelist / DNS IP ranges) before the next request and
+        a maximum of ``MAX_REDIRECT_HOPS`` redirects is allowed.
+        """
+        if timeout_seconds <= 0.05:
             return None, None, "timeout"
-        except httpx.RequestError:
-            return None, None, "network_error"
-        if response.status_code < 200 or response.status_code >= 300:
-            return response.status_code, None, f"http_{response.status_code}"
-        return response.status_code, response.text, None
+        deadline = perf_counter() + max(0.05, timeout_seconds)
+        current_url = url
+        redirect_hops = 0
+        while True:
+            host, validation_error = await self._validate_target_url(current_url)
+            if validation_error is not None or host is None:
+                return None, None, validation_error or "invalid_url"
+            remaining = deadline - perf_counter()
+            if remaining <= 0.05:
+                return None, None, "timeout"
+            headers = self._build_fetch_headers(host)
+            try:
+                hop = await asyncio.wait_for(
+                    self._request_once(client, current_url, headers),
+                    timeout=max(0.05, remaining),
+                )
+            except (TimeoutError, httpx.TimeoutException):
+                return None, None, "timeout"
+            except httpx.RequestError:
+                return None, None, "network_error"
+            if hop.kind == "redirect":
+                location = (hop.location or "").strip()
+                if not location:
+                    return hop.status_code, None, "invalid_redirect"
+                redirect_hops += 1
+                if redirect_hops > MAX_REDIRECT_HOPS:
+                    return hop.status_code, None, "too_many_redirects"
+                current_url = urljoin(current_url, location)
+                continue
+            if hop.kind == "error":
+                return hop.status_code, None, hop.error or "network_error"
+            return hop.status_code, hop.html, None
 
     def _build_stage_trace(
         self,
@@ -358,8 +606,7 @@ class XhsCollector:
         ssr_started = perf_counter()
         candidates: dict[str, dict[str, str | None]] = {}
         for url in urls:
-            if url.startswith(("http://", "https://")):
-                candidates[url] = {"origin": "pasted", "title": None, "snippet": None}
+            candidates.setdefault(url, {"origin": "pasted", "title": None, "snippet": None})
         for hit in search_hits:
             if hit.url not in candidates:
                 candidates[hit.url] = {
@@ -372,6 +619,9 @@ class XhsCollector:
                     candidates[hit.url]["title"] = hit.title
                 if not candidates[hit.url].get("snippet"):
                     candidates[hit.url]["snippet"] = hit.snippet
+        if len(candidates) > MAX_CANDIDATE_URLS:
+            # Preserve insertion order: pasted URLs first, then search hits.
+            candidates = dict(list(candidates.items())[:MAX_CANDIDATE_URLS])
 
         guide_items: list[GuideSourceItem] = []
         live_count = 0
@@ -387,7 +637,7 @@ class XhsCollector:
             async with httpx.AsyncClient(
                 timeout=timeout_cfg,
                 transport=self._transport,
-                follow_redirects=True,
+                follow_redirects=False,
             ) as client:
                 results = await asyncio.gather(
                     *(

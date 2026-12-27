@@ -45,7 +45,8 @@
 | `WEEKLY_LLM_TIMEOUT_SECONDS` | 否 | `8.0` | `/plan` 整周计划提纯汇总专用 LLM 超时上限（秒），超时无缝回退纯 Python 规则引擎 |
 | `SEARCH_PROVIDER` | 否 | `none` | 小红书公开攻略在线检索提供方，可选 `bocha`（博查，国内推荐）、`tavily` 或 `none`（仅走粘贴正文 + 精选攻略库） |
 | `SEARCH_API_KEY` | **否（可选）** | `""`（空） | 对应在线搜索 API Key；留空时自动跳过在线检索并降级至用户粘贴/内置精选攻略库 |
-| `XHS_COOKIE` | **否（可选）** | `""`（空） | 本地开发可选个人小红书会话 Cookie，仅用于公开分享页 SSR 解析；**严禁硬编码或提交至仓库**；留空、过期或遇登录墙/风控时自动跳过并优雅降级 |
+| `XHS_COOKIE` | **否（可选）** | `""`（空） | 本地开发可选个人小红书会话 Cookie，仅用于公开分享页 SSR 解析且仅会发送给 `xiaohongshu.com` / `xhslink.com` 官方域白名单主机（绝不发送给第三方站点）；**严禁硬编码或提交至仓库**；留空、过期或遇登录墙/风控时自动跳过并优雅降级 |
+| `XHS_ALLOWED_DOMAINS` | 否 | `xiaohongshu.com,xhslink.com` | 公开 SSR 抓取出站主机白名单（逗号分隔，自动包含全部子域）；不在白名单内或解析到内网/回环/链路本地/保留地址的 URL 一律拒绝且不发起网络请求 |
 | `XHS_FETCH_TIMEOUT_SECONDS` | 否 | `4.0` | 在线搜索与公开 SSR 页面抓取阶段的总超时上限（秒） |
 | `AUTO_SEED_DEMO_DATA` | 否 | `true` | 启动时若检测到数据库尚无沙盒角色，是否自动幂等写入 `normal_trainee` 与 `overtrained_alert` 种子快照 |
 | `VITE_API_BASE_URL` | 否 | `""`（走 Vite 代理） | 前端构建/开发访问后端基地址；本地开发默认通过 Vite 代理转发 `/api` 与 `/health` 到 `http://localhost:8000` |
@@ -73,6 +74,7 @@ WEEKLY_LLM_TIMEOUT_SECONDS=8.0
 SEARCH_PROVIDER=none
 SEARCH_API_KEY=
 XHS_COOKIE=
+XHS_ALLOWED_DOMAINS=xiaohongshu.com,xhslink.com
 XHS_FETCH_TIMEOUT_SECONDS=4.0
 
 # === Frontend ===

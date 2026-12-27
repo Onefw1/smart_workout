@@ -21,6 +21,11 @@ from app.services.xhs_collector import XhsCollector
 
 BOCHA_ENDPOINT = "https://api.bochaai.com/v1/web-search"
 TAVILY_ENDPOINT = "https://api.tavily.com/search"
+PUBLIC_TEST_IP = "93.184.216.34"
+
+
+def _public_resolver(_host: str) -> list[str]:
+    return [PUBLIC_TEST_IP]
 
 
 def _valid_ssr_html(title: str, desc: str) -> str:
@@ -136,6 +141,7 @@ def _make_mock_app(
     collector = XhsCollector(
         settings=collector_settings,
         transport=httpx.MockTransport(collector_handler),
+        resolver=_public_resolver,
     )
     app.dependency_overrides[get_xhs_collector] = lambda: collector
     if llm_handler is not None:
@@ -521,6 +527,7 @@ def test_ac_14_2_pasted_url_live_ssr_without_search_key(isolated_db_url: str) ->
             xhs_fetch_timeout_seconds=4.0,
         ),
         transport=httpx.MockTransport(collector_handler),
+        resolver=_public_resolver,
     )
     app.dependency_overrides[get_xhs_collector] = lambda: collector
     with TestClient(app) as client:
@@ -545,6 +552,51 @@ def test_ac_14_2_pasted_url_live_ssr_without_search_key(isolated_db_url: str) ->
     assert seen_cookies == ["web_session=demo-cookie"]
     assert data["pipeline_stages"][0]["status"] == "ok"
     assert data["pipeline_stages"][1]["status"] == "ok"
+
+
+def test_ac_14_5_blocked_pasted_url_degrades_to_http_200_without_network_request(
+    isolated_db_url: str,
+) -> None:
+    """AC-14-5: non-whitelisted pasted URL is never fetched; API still returns HTTP 200."""
+    _ = isolated_db_url
+    requests_seen: list[str] = []
+
+    async def collector_handler(request: httpx.Request) -> httpx.Response:
+        requests_seen.append(str(request.url))
+        return httpx.Response(500)
+
+    app = create_app()
+    collector = XhsCollector(
+        settings=Settings(
+            _env_file=None,
+            search_provider="none",
+            search_api_key="",
+            xhs_cookie="web_session=demo-cookie",
+            xhs_fetch_timeout_seconds=4.0,
+        ),
+        transport=httpx.MockTransport(collector_handler),
+        resolver=_public_resolver,
+    )
+    app.dependency_overrides[get_xhs_collector] = lambda: collector
+    with TestClient(app) as client:
+        resp = client.post(
+            "/api/v1/plans/generate-weekly",
+            json={
+                "persona_key": "normal_trainee",
+                "enable_online_search": False,
+                "pasted_note_urls": [
+                    "https://evil.example.com/steal-cookie",
+                ],
+            },
+        )
+    assert resp.status_code == 200
+    data = resp.json()
+    _assert_complete_weekly_response(data)
+    assert requests_seen == []
+    assert all(guide["source_type"] != "xhs_ssr_live" for guide in data["source_guides"])
+    assert any(guide["source_type"] == "curated_fallback" for guide in data["source_guides"])
+    assert data["pipeline_stages"][1]["status"] == "degraded"
+    assert "host_not_allowed" in data["pipeline_stages"][1]["detail"]
 
 
 def _ensure_at_least_two_completed_days() -> None:

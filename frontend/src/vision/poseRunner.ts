@@ -7,6 +7,7 @@ import {
   MAX_SNAPSHOTS_PER_SESSION,
   POSE_LANDMARK_COUNT,
   POSE_LANDMARK_INDEX,
+  PlaybackClock,
   createExerciseStateMachine,
   getExerciseStrategy,
   toRepMetricInputPayload,
@@ -15,6 +16,7 @@ import {
   type ExerciseStateMachine,
   type FormErrorCode,
   type NormalizedLandmark,
+  type PlaybackStatus,
   type RepCompletedEvent,
   type SessionMetricsSummary,
   type VisionExerciseCode,
@@ -27,6 +29,8 @@ import type { InputSource, PersonaKey, SessionCreateRequest } from '@/services/t
 export type PoseEngineStatus = 'idle' | 'loading' | 'ready' | 'fallback_only' | 'error'
 export type VideoSourceMode = 'camera' | 'sandbox_preset' | 'sandbox_upload'
 export type TrackingEngineBadge = 'mediapipe_live' | 'sandbox_calibrated'
+/** `seekable`: finite timeline (sandbox preset / uploaded video). `live`: camera stream without an end. */
+export type TransportKind = 'seekable' | 'live'
 
 export interface CoachingToastItem {
   id: number
@@ -56,6 +60,12 @@ export interface LiveTelemetrySnapshot {
   sessionSummary: SessionMetricsSummary
   snapshots: CapturedRepSnapshot[]
   trackingBadge: TrackingEngineBadge
+  playbackStatus: PlaybackStatus
+  transportKind: TransportKind
+  /** Current playback position on the demo timeline (ms). For live camera it mirrors active elapsed time. */
+  positionMs: number
+  /** Finite timeline duration (ms); 0 for live camera / unknown duration. */
+  durationMs: number
 }
 
 export interface PoseRunnerCallbacks {
@@ -103,7 +113,7 @@ function smoothRepEnvelope(u: number, start = 0.14, peakStart = 0.48, peakEnd = 
 
 function synthesizeSandboxSquatLandmarks(elapsedSec: number): SandboxSynthFrame {
   const cycleSec = 2.4
-  const repIdx = Math.floor(elapsedSec / cycleSec) % 5
+  const repIdx = Math.min(4, Math.floor(elapsedSec / cycleSec))
   const u = (elapsedSec % cycleSec) / cycleSec
   const depthFactor = smoothRepEnvelope(u)
 
@@ -200,7 +210,7 @@ function synthesizeSandboxSquatLandmarks(elapsedSec: number): SandboxSynthFrame 
 
 function synthesizeSandboxPushupLandmarks(elapsedSec: number): SandboxSynthFrame {
   const cycleSec = 2.2
-  const repIdx = Math.floor(elapsedSec / cycleSec) % 5
+  const repIdx = Math.min(4, Math.floor(elapsedSec / cycleSec))
   const u = (elapsedSec % cycleSec) / cycleSec
 
   let targetBottomElbow = 82
@@ -274,7 +284,7 @@ function synthesizeSandboxPushupLandmarks(elapsedSec: number): SandboxSynthFrame
 
 function synthesizeSandboxBicepCurlLandmarks(elapsedSec: number): SandboxSynthFrame {
   const cycleSec = 2.2
-  const repIdx = Math.floor(elapsedSec / cycleSec) % 4
+  const repIdx = Math.min(3, Math.floor(elapsedSec / cycleSec))
   const u = (elapsedSec % cycleSec) / cycleSec
   const factor = smoothRepEnvelope(u)
 
@@ -355,7 +365,7 @@ function synthesizeSandboxBicepCurlLandmarks(elapsedSec: number): SandboxSynthFr
 
 function synthesizeSandboxShoulderPressLandmarks(elapsedSec: number): SandboxSynthFrame {
   const cycleSec = 2.3
-  const repIdx = Math.floor(elapsedSec / cycleSec) % 4
+  const repIdx = Math.min(3, Math.floor(elapsedSec / cycleSec))
   const u = (elapsedSec % cycleSec) / cycleSec
   const factor = smoothRepEnvelope(u)
 
@@ -434,7 +444,7 @@ function synthesizeSandboxShoulderPressLandmarks(elapsedSec: number): SandboxSyn
 
 function synthesizeSandboxLungeLandmarks(elapsedSec: number): SandboxSynthFrame {
   const cycleSec = 2.4
-  const repIdx = Math.floor(elapsedSec / cycleSec) % 4
+  const repIdx = Math.min(3, Math.floor(elapsedSec / cycleSec))
   const u = (elapsedSec % cycleSec) / cycleSec
   const factor = smoothRepEnvelope(u)
 
@@ -502,7 +512,7 @@ function synthesizeSandboxLungeLandmarks(elapsedSec: number): SandboxSynthFrame 
 
 function synthesizeSandboxGluteBridgeLandmarks(elapsedSec: number): SandboxSynthFrame {
   const cycleSec = 2.2
-  const repIdx = Math.floor(elapsedSec / cycleSec) % 4
+  const repIdx = Math.min(3, Math.floor(elapsedSec / cycleSec))
   const u = (elapsedSec % cycleSec) / cycleSec
   const factor = smoothRepEnvelope(u)
 
@@ -671,14 +681,16 @@ export class PoseWorkoutRunner {
   private lastVideoTime = -1
   private lastDetectTsMs = 0
 
+  private readonly clock = new PlaybackClock()
+  private sourceDurationMs = 0
+  private lastTelemetry: LiveTelemetrySnapshot | null = null
+
   private activeMediaStream: MediaStream | null = null
   private activeObjectUrl: string | null = null
   private syntheticCanvas: HTMLCanvasElement | null = null
-  private syntheticStartPerfMs = 0
   private usingBuiltInSyntheticStream = false
 
   private sessionStartedAtIso: string | null = null
-  private sessionStartPerfMs = 0
   private toastIdSeq = 0
   private halfwayAnnounced = false
   private targetCompleteAnnounced = false
@@ -708,8 +720,108 @@ export class PoseWorkoutRunner {
   }
 
   attachElements(videoEl: HTMLVideoElement, overlayCanvas: HTMLCanvasElement): void {
+    if (this.videoEl && this.videoEl !== videoEl) {
+      this.videoEl.removeEventListener('ended', this.handleVideoEnded)
+    }
     this.videoEl = videoEl
     this.overlayCanvas = overlayCanvas
+    this.videoEl.addEventListener('ended', this.handleVideoEnded)
+  }
+
+  private get transportKind(): TransportKind {
+    return this.sourceMode === 'camera' ? 'live' : 'seekable'
+  }
+
+  /** Space key / primary control button entry: playing -> pause, paused -> resume, ended -> replay. */
+  togglePlayback(): void {
+    const status = this.clock.status
+    if (status === 'playing') {
+      this.pausePlayback()
+    } else if (status === 'paused') {
+      this.resumePlayback()
+    } else if (status === 'ended') {
+      this.replayPlayback()
+    }
+  }
+
+  pausePlayback(): void {
+    if (this.clock.status !== 'playing') return
+    const now = performance.now()
+    const pausedOk = this.clock.pause(now)
+    if (!pausedOk) {
+      // Reached the end exactly on the pause tick.
+      this.handlePlaybackEnded()
+      return
+    }
+    this.stopLoop()
+    this.speaker.cancelPending()
+    if (this.videoEl && !this.usingBuiltInSyntheticStream) {
+      this.videoEl.pause()
+    }
+    this.emitTransportTelemetry()
+  }
+
+  resumePlayback(): void {
+    if (this.clock.status !== 'paused') return
+    const now = performance.now()
+    this.clock.resume(now)
+    this.resetFpsWindow(now)
+    if (this.videoEl && !this.usingBuiltInSyntheticStream) {
+      void this.videoEl.play().catch(() => {
+        // Autoplay rejection: revert to a consistent frozen state.
+        this.clock.pause(performance.now())
+        this.stopLoop()
+        this.emitTransportTelemetry()
+      })
+    }
+    this.startLoop()
+    this.emitTransportTelemetry()
+  }
+
+  replayPlayback(): void {
+    if (!this.clock.isSeekable) return
+    this.seekTo(0)
+  }
+
+  /**
+   * Repositions a seekable demo timeline. Seeking restarts the current set analysis
+   * (state machine, counters, snapshots, speech cooldown and effective timer) from the target point.
+   */
+  seekTo(positionMs: number): void {
+    if (!this.videoEl) return
+    const status = this.clock.status
+    if (status === 'idle' || !this.clock.isSeekable) return
+
+    const now = performance.now()
+    this.clock.seek(positionMs, now)
+    this.resetAnalysisState(now)
+    const targetMs = this.clock.position
+
+    if (this.usingBuiltInSyntheticStream) {
+      this.renderSyntheticFrame(targetMs)
+    } else {
+      try {
+        this.videoEl.currentTime = targetMs / 1000
+      } catch {
+        // Ignore transient seek errors while the media element is loading
+      }
+    }
+
+    if (this.clock.status === 'playing') {
+      if (!this.usingBuiltInSyntheticStream) {
+        void this.videoEl.play().catch(() => {
+          this.clock.pause(performance.now())
+          this.stopLoop()
+          this.emitTransportTelemetry()
+        })
+      }
+      this.resetFpsWindow(now)
+      this.startLoop()
+    } else if (!this.usingBuiltInSyntheticStream) {
+      this.videoEl.pause()
+    }
+
+    this.emitIdleTelemetry()
   }
 
   async initializeModel(): Promise<void> {
@@ -764,20 +876,134 @@ export class PoseWorkoutRunner {
     this.resetWorkoutState()
   }
 
-  resetWorkoutState(): void {
+  private resetAnalysisState(nowPerfMs: number): void {
     this.stateMachine.reset()
     this.capturer.reset()
     this.speaker.reset()
     this.sessionStartedAtIso = new Date().toISOString()
-    this.sessionStartPerfMs = performance.now()
-    this.syntheticStartPerfMs = performance.now()
     this.halfwayAnnounced = false
     this.targetCompleteAnnounced = false
-    this.frameTimestamps = []
-    this.totalRenderedFrames = 0
-    this.fpsStartMs = performance.now()
+    this.lastDetectTsMs = 0
+    this.lastVideoTime = -1
+    this.resetFpsWindow(nowPerfMs)
     this.clearOverlayCanvas()
+  }
+
+  private resetFpsWindow(nowPerfMs: number): void {
+    this.fpsStartMs = nowPerfMs
+    this.totalRenderedFrames = 0
+    this.frameTimestamps = []
+  }
+
+  /**
+   * "重置本组": clears analysis and restarts the active demo from 00:00 in playing state
+   * (exits pause / ended states for seekable timelines, resumes a frozen camera stream).
+   */
+  resetWorkoutState(): void {
+    const now = performance.now()
+    const status = this.clock.status
+    if (status === 'idle' || !this.videoEl) {
+      this.resetAnalysisState(now)
+      this.emitIdleTelemetry()
+      return
+    }
+
+    if (this.clock.isSeekable) {
+      this.clock.start(now, { durationMs: this.sourceDurationMs })
+      this.resetAnalysisState(now)
+      if (this.usingBuiltInSyntheticStream) {
+        this.renderSyntheticFrame(0)
+      } else {
+        try {
+          this.videoEl.currentTime = 0
+        } catch {
+          // Ignore transient seek errors while the media element is loading
+        }
+        void this.videoEl.play().catch(() => {
+          this.clock.pause(performance.now())
+          this.emitTransportTelemetry()
+        })
+      }
+      this.startLoop()
+      this.emitIdleTelemetry()
+      return
+    }
+
+    // Live camera source (or media without readable duration): restart the effective timer and resume.
+    this.clock.start(now, { durationMs: 0 })
+    this.resetAnalysisState(now)
+    if (this.sourceMode !== 'camera') {
+      try {
+        this.videoEl.currentTime = 0
+      } catch {
+        // Ignore transient seek errors while the media element is loading
+      }
+    }
+    void this.videoEl.play().catch(() => {
+      this.clock.pause(performance.now())
+      this.emitTransportTelemetry()
+    })
+    this.startLoop()
     this.emitIdleTelemetry()
+  }
+
+  private renderSyntheticFrame(elapsedMs: number): NormalizedLandmark[] {
+    const elapsedSec = Math.max(0, elapsedMs) / 1000
+    const synth = SANDBOX_SYNTHESIZERS[this.exerciseCode](elapsedSec)
+    if (this.syntheticCanvas) {
+      const sCtx = this.syntheticCanvas.getContext('2d')
+      if (sCtx) {
+        drawSandboxStudioFrame(
+          sCtx,
+          this.syntheticCanvas.width,
+          this.syntheticCanvas.height,
+          synth.landmarks,
+          synth.cueTag,
+          this.exerciseCode,
+        )
+      }
+    }
+    return synth.landmarks
+  }
+
+  private waitForVideoDuration(videoEl: HTMLVideoElement, timeoutMs = 4000): Promise<number> {
+    return new Promise((resolve) => {
+      const readDurationMs = (): number => {
+        const d = videoEl.duration
+        return Number.isFinite(d) && d > 0 ? d * 1000 : 0
+      }
+      if (videoEl.readyState >= 1) {
+        resolve(readDurationMs())
+        return
+      }
+      let settled = false
+      const finish = (value: number): void => {
+        if (settled) return
+        settled = true
+        videoEl.removeEventListener('loadedmetadata', onMeta)
+        videoEl.removeEventListener('error', onError)
+        clearTimeout(timer)
+        resolve(value)
+      }
+      const onMeta = (): void => finish(readDurationMs())
+      const onError = (): void => finish(0)
+      const timer = setTimeout(() => finish(readDurationMs()), timeoutMs)
+      videoEl.addEventListener('loadedmetadata', onMeta)
+      videoEl.addEventListener('error', onError)
+    })
+  }
+
+  private handleVideoEnded = (): void => {
+    if (this.sourceMode === 'camera' || this.usingBuiltInSyntheticStream) return
+    if (this.clock.status === 'idle' || this.clock.status === 'ended') return
+    this.clock.markEnded(performance.now())
+    this.handlePlaybackEnded()
+  }
+
+  private handlePlaybackEnded(): void {
+    this.stopLoop()
+    this.speaker.cancelPending()
+    this.emitTransportTelemetry()
   }
 
   private clearOverlayCanvas(): void {
@@ -791,6 +1017,8 @@ export class PoseWorkoutRunner {
   stopCurrentMedia(): void {
     this.stopLoop()
     this.usingBuiltInSyntheticStream = false
+    this.clock.stop()
+    this.sourceDurationMs = 0
 
     if (this.activeMediaStream) {
       for (const track of this.activeMediaStream.getTracks()) {
@@ -821,7 +1049,8 @@ export class PoseWorkoutRunner {
     this.stopCurrentMedia()
     this.sourceMode = 'camera'
     this.callbacks.onSourceError(null)
-    this.resetWorkoutState()
+    this.resetAnalysisState(performance.now())
+    this.emitIdleTelemetry()
 
     if (
       typeof navigator === 'undefined' ||
@@ -831,6 +1060,7 @@ export class PoseWorkoutRunner {
       this.callbacks.onSourceError(
         '当前浏览器环境不支持摄像头调用（请使用 localhost/HTTPS 或切换至「沙盒预录视频流」继续体验）。',
       )
+      this.emitIdleTelemetry()
       return false
     }
 
@@ -851,6 +1081,8 @@ export class PoseWorkoutRunner {
       await this.videoEl.play()
 
       await this.initializeModel()
+      this.sourceDurationMs = 0
+      this.clock.start(performance.now(), { durationMs: 0 })
       this.startLoop()
       return true
     } catch (err) {
@@ -864,6 +1096,7 @@ export class PoseWorkoutRunner {
         friendly = '摄像头正被其他应用占用，请关闭占用程序或切换至「沙盒预录视频流」。'
       }
       this.callbacks.onSourceError(friendly)
+      this.emitIdleTelemetry()
       return false
     }
   }
@@ -875,7 +1108,8 @@ export class PoseWorkoutRunner {
     this.stateMachine = createExerciseStateMachine(exerciseCode)
     this.sourceMode = 'sandbox_preset'
     this.callbacks.onSourceError(null)
-    this.resetWorkoutState()
+    this.resetAnalysisState(performance.now())
+    this.emitIdleTelemetry()
 
     const strategy = getExerciseStrategy(exerciseCode)
     const presetUrl = strategy.sandboxVideoPath
@@ -894,37 +1128,46 @@ export class PoseWorkoutRunner {
     if (hasRealVideoAsset) {
       this.usingBuiltInSyntheticStream = false
       this.videoEl.src = presetUrl
-      this.videoEl.loop = true
+      this.videoEl.loop = false
       this.videoEl.muted = true
-      await this.videoEl.play()
+      const durationMs = await this.waitForVideoDuration(this.videoEl)
+      this.sourceDurationMs = durationMs
+      try {
+        await this.videoEl.play()
+      } catch {
+        this.callbacks.onSourceError(
+          '无法播放预录测试视频，请检查视频资产格式或切换至内置标定演示流。',
+        )
+        this.emitIdleTelemetry()
+        return
+      }
+      this.clock.start(performance.now(), { durationMs: this.sourceDurationMs })
       this.startLoop()
       return
     }
 
-    // Seamless built-in 30 FPS biomechanical sandbox stream piped into <video>
+    // Seamless built-in 30 FPS biomechanical sandbox stream piped into <video>.
+    // Plays a finite scripted set once (standards + error reps), then stops at the end for replay.
     this.usingBuiltInSyntheticStream = true
     const synthCanvas = document.createElement('canvas')
     synthCanvas.width = 640
     synthCanvas.height = 360
     this.syntheticCanvas = synthCanvas
-    this.syntheticStartPerfMs = performance.now()
-
-    const initialPose = SANDBOX_SYNTHESIZERS[exerciseCode](0)
-    const sCtx = synthCanvas.getContext('2d')
-    if (sCtx) {
-      drawSandboxStudioFrame(sCtx, 640, 360, initialPose.landmarks, initialPose.cueTag, exerciseCode)
-    }
+    this.sourceDurationMs = strategy.sandboxScriptDurationMs
+    this.renderSyntheticFrame(0)
 
     if (typeof synthCanvas.captureStream === 'function') {
       const stream = synthCanvas.captureStream(30)
       this.activeMediaStream = stream
       this.videoEl.srcObject = stream
+      this.videoEl.loop = false
       this.videoEl.muted = true
       await this.videoEl.play().catch(() => {
         // Autoplay may be deferred until first interaction; loop still drives canvas safely
       })
     }
 
+    this.clock.start(performance.now(), { durationMs: this.sourceDurationMs })
     this.startLoop()
   }
 
@@ -933,7 +1176,8 @@ export class PoseWorkoutRunner {
     this.stopCurrentMedia()
     this.sourceMode = 'sandbox_upload'
     this.callbacks.onSourceError(null)
-    this.resetWorkoutState()
+    this.resetAnalysisState(performance.now())
+    this.emitIdleTelemetry()
 
     await this.initializeModel()
 
@@ -941,22 +1185,25 @@ export class PoseWorkoutRunner {
     this.activeObjectUrl = objectUrl
     this.usingBuiltInSyntheticStream = false
     this.videoEl.src = objectUrl
-    this.videoEl.loop = true
+    this.videoEl.loop = false
     this.videoEl.muted = true
+    const durationMs = await this.waitForVideoDuration(this.videoEl)
+    this.sourceDurationMs = durationMs
     try {
       await this.videoEl.play()
-      this.startLoop()
     } catch {
       this.callbacks.onSourceError('无法解码播放所选视频文件，请确认其为浏览器支持的 MP4 / WebM 格式。')
+      this.emitIdleTelemetry()
+      return
     }
+    this.clock.start(performance.now(), { durationMs: this.sourceDurationMs })
+    this.startLoop()
   }
 
   private startLoop(): void {
     if (this.running) return
     this.running = true
-    this.fpsStartMs = performance.now()
-    this.totalRenderedFrames = 0
-    this.frameTimestamps = []
+    this.resetFpsWindow(performance.now())
     this.rafId = window.requestAnimationFrame(this.tick)
   }
 
@@ -971,17 +1218,30 @@ export class PoseWorkoutRunner {
   private tick = (nowPerfMs: number): void => {
     if (!this.running) return
 
-    this.processCurrentFrame(nowPerfMs)
+    const shouldContinue = this.processCurrentFrame(nowPerfMs)
+    if (!shouldContinue) {
+      this.handlePlaybackEnded()
+      return
+    }
 
     if (this.running) {
       this.rafId = window.requestAnimationFrame(this.tick)
     }
   }
 
-  private processCurrentFrame(nowPerfMs: number): void {
+  private processCurrentFrame(nowPerfMs: number): boolean {
     const videoEl = this.videoEl
     const overlayCanvas = this.overlayCanvas
-    if (!videoEl || !overlayCanvas) return
+    if (!videoEl || !overlayCanvas) return false
+
+    const externalTimeline = !this.usingBuiltInSyntheticStream && this.sourceMode !== 'camera'
+    this.clock.tick(nowPerfMs, { advancePosition: !externalTimeline })
+    if (externalTimeline && videoEl.readyState >= 2 && Number.isFinite(videoEl.currentTime)) {
+      this.clock.syncPosition(videoEl.currentTime * 1000)
+    }
+    if (this.clock.status === 'ended') {
+      return false
+    }
 
     this.totalRenderedFrames += 1
     this.frameTimestamps.push(nowPerfMs)
@@ -996,24 +1256,12 @@ export class PoseWorkoutRunner {
     let landmarks: NormalizedLandmark[] = []
     let trackingBadge: TrackingEngineBadge = 'mediapipe_live'
 
-    const detectTsMs = Math.max(nowPerfMs, this.lastDetectTsMs + 1)
+    // Frame timestamps come from the effective playback clock (paused time excluded).
+    const detectTsMs = Math.max(Math.round(this.clock.position), this.lastDetectTsMs + 1)
     this.lastDetectTsMs = detectTsMs
 
     if (this.usingBuiltInSyntheticStream && this.syntheticCanvas) {
-      const elapsedSec = (nowPerfMs - this.syntheticStartPerfMs) / 1000
-      const synth = SANDBOX_SYNTHESIZERS[this.exerciseCode](elapsedSec)
-      const sCtx = this.syntheticCanvas.getContext('2d')
-      if (sCtx) {
-        drawSandboxStudioFrame(
-          sCtx,
-          this.syntheticCanvas.width,
-          this.syntheticCanvas.height,
-          synth.landmarks,
-          synth.cueTag,
-          this.exerciseCode,
-        )
-      }
-      landmarks = synth.landmarks
+      landmarks = this.renderSyntheticFrame(this.clock.position)
       trackingBadge = 'sandbox_calibrated'
     } else if (videoEl.readyState >= 2 && videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
       if (videoEl.currentTime !== this.lastVideoTime || this.sourceMode === 'camera') {
@@ -1045,7 +1293,7 @@ export class PoseWorkoutRunner {
     }
 
     const ctx = overlayCanvas.getContext('2d')
-    if (!ctx) return
+    if (!ctx) return false
     ctx.clearRect(0, 0, targetW, targetH)
 
     // Polymorphic pure state machine execution via Exercise Registry
@@ -1116,7 +1364,7 @@ export class PoseWorkoutRunner {
     const summary = this.stateMachine.getSessionSummary()
     const completedReps = this.stateMachine.getCompletedReps()
 
-    this.callbacks.onTelemetry({
+    const snapshot: LiveTelemetrySnapshot = {
       exerciseCode: this.exerciseCode,
       phase: output.phase,
       repCount: output.repCount,
@@ -1129,13 +1377,20 @@ export class PoseWorkoutRunner {
       activeSide: output.metrics.activeSide,
       currentFps,
       averageFps,
-      elapsedMs: Math.max(0, Math.round(nowPerfMs - this.sessionStartPerfMs)),
+      elapsedMs: Math.round(this.clock.activeElapsedMs),
       lastCompletedRep: output.completedRep,
       completedReps,
       sessionSummary: summary,
       snapshots: this.capturer.getAllSnapshots(),
       trackingBadge,
-    })
+      playbackStatus: this.clock.status,
+      transportKind: this.transportKind,
+      positionMs: Math.round(this.clock.position),
+      durationMs: Math.round(this.clock.duration),
+    }
+    this.lastTelemetry = snapshot
+    this.callbacks.onTelemetry(snapshot)
+    return true
   }
 
   private pushToast(
@@ -1158,7 +1413,7 @@ export class PoseWorkoutRunner {
 
   private emitIdleTelemetry(): void {
     const summary = this.stateMachine.getSessionSummary()
-    this.callbacks.onTelemetry({
+    const snapshot: LiveTelemetrySnapshot = {
       exerciseCode: this.exerciseCode,
       phase: 'IDLE',
       repCount: 0,
@@ -1171,13 +1426,39 @@ export class PoseWorkoutRunner {
       activeSide: null,
       currentFps: 0,
       averageFps: 0,
-      elapsedMs: 0,
+      elapsedMs: Math.round(this.clock.activeElapsedMs),
       lastCompletedRep: null,
       completedReps: [],
       sessionSummary: summary,
       snapshots: [],
       trackingBadge: this.usingBuiltInSyntheticStream ? 'sandbox_calibrated' : 'mediapipe_live',
-    })
+      playbackStatus: this.clock.status,
+      transportKind: this.transportKind,
+      positionMs: Math.round(this.clock.position),
+      durationMs: Math.round(this.clock.duration),
+    }
+    this.lastTelemetry = snapshot
+    this.callbacks.onTelemetry(snapshot)
+  }
+
+  /** Re-emits the frozen last snapshot with updated transport fields (pause / resume / ended). */
+  private emitTransportTelemetry(): void {
+    if (!this.lastTelemetry) {
+      this.emitIdleTelemetry()
+      return
+    }
+    const status = this.clock.status
+    const snapshot: LiveTelemetrySnapshot = {
+      ...this.lastTelemetry,
+      playbackStatus: status,
+      transportKind: this.transportKind,
+      positionMs: Math.round(this.clock.position),
+      durationMs: Math.round(this.clock.duration),
+      elapsedMs: Math.round(this.clock.activeElapsedMs),
+      currentFps: status === 'playing' ? this.lastTelemetry.currentFps : 0,
+    }
+    this.lastTelemetry = snapshot
+    this.callbacks.onTelemetry(snapshot)
   }
 
   buildSessionCreatePayload(
@@ -1193,10 +1474,8 @@ export class PoseWorkoutRunner {
     const endedAt = new Date()
     const startedAtIso =
       this.sessionStartedAtIso ?? new Date(endedAt.getTime() - 5000).toISOString()
-    const totalDurationMs = Math.max(
-      500,
-      Math.round(performance.now() - this.sessionStartPerfMs),
-    )
+    // Effective playback/analysis duration: paused intervals are excluded.
+    const totalDurationMs = Math.max(500, Math.round(this.clock.activeElapsedMs))
 
     const inputSource: InputSource = this.sourceMode === 'camera' ? 'camera' : 'sandbox_video'
 
@@ -1220,6 +1499,9 @@ export class PoseWorkoutRunner {
 
   dispose(): void {
     this.stopCurrentMedia()
+    if (this.videoEl) {
+      this.videoEl.removeEventListener('ended', this.handleVideoEnded)
+    }
     this.speaker.reset()
     this.capturer.reset()
     if (this.landmarker) {

@@ -77,6 +77,7 @@ export const EXERCISE_REGISTRY: Readonly<Record<VisionExerciseCode, ExerciseStra
     cameraHint: '建议全身入镜，正面或 45° 斜侧面便于同步监测下蹲深度、躯干倾角与膝盖内扣。',
     defaultTargetReps: 8,
     sandboxVideoPath: '/sandbox/squat-demo.mp4',
+    sandboxScriptDurationMs: 12_000,
     phaseSteps: [
       { key: 'IDLE', label: 'IDLE', subLabel: '直立待机' },
       { key: 'DESCENDING', label: 'DESCENDING', subLabel: '离心下蹲' },
@@ -130,6 +131,7 @@ export const EXERCISE_REGISTRY: Readonly<Record<VisionExerciseCode, ExerciseStra
     cameraHint: '建议将镜头置于身体正侧面，完整收入肩-肘-腕及肩-髋-踝直线。',
     defaultTargetReps: 8,
     sandboxVideoPath: '/sandbox/pushup-demo.mp4',
+    sandboxScriptDurationMs: 11_000,
     phaseSteps: [
       { key: 'IDLE', label: 'IDLE', subLabel: '平板撑起' },
       { key: 'DESCENDING', label: 'DESCENDING', subLabel: '离心下放' },
@@ -187,6 +189,7 @@ export const EXERCISE_REGISTRY: Readonly<Record<VisionExerciseCode, ExerciseStra
     cameraHint: '建议 45° 斜侧面或正面入镜，清晰展示肩-肘-腕屈伸幅度与大臂固定度。',
     defaultTargetReps: 10,
     sandboxVideoPath: '/sandbox/bicep-curl-demo.mp4',
+    sandboxScriptDurationMs: 8_800,
     phaseSteps: [
       { key: 'IDLE', label: 'IDLE', subLabel: '垂臂待机' },
       { key: 'DESCENDING', label: 'DESCENDING', subLabel: '向心上举' },
@@ -231,6 +234,7 @@ export const EXERCISE_REGISTRY: Readonly<Record<VisionExerciseCode, ExerciseStra
     cameraHint: '建议留足头顶画面空间，正面或 45° 斜侧面便于监测顶部推直与躯干后仰/侧倾。',
     defaultTargetReps: 10,
     sandboxVideoPath: '/sandbox/shoulder-press-demo.mp4',
+    sandboxScriptDurationMs: 9_200,
     phaseSteps: [
       { key: 'IDLE', label: 'IDLE', subLabel: '肩上架位' },
       { key: 'ASCENDING', label: 'ASCENDING', subLabel: '向心上推' },
@@ -284,6 +288,7 @@ export const EXERCISE_REGISTRY: Readonly<Record<VisionExerciseCode, ExerciseStra
     cameraHint: '建议侧面全身入镜，清晰捕捉前侧髋-膝-踝弯曲深度与躯干挺直度。',
     defaultTargetReps: 10,
     sandboxVideoPath: '/sandbox/lunge-demo.mp4',
+    sandboxScriptDurationMs: 9_600,
     phaseSteps: [
       { key: 'IDLE', label: 'IDLE', subLabel: '分腿待机' },
       { key: 'DESCENDING', label: 'DESCENDING', subLabel: '离心下蹲' },
@@ -337,6 +342,7 @@ export const EXERCISE_REGISTRY: Readonly<Record<VisionExerciseCode, ExerciseStra
     cameraHint: '建议垫上侧面 90° 拍摄，确保肩-髋-膝三点连线完整入镜以精确评估伸髋与复位。',
     defaultTargetReps: 12,
     sandboxVideoPath: '/sandbox/glute-bridge-demo.mp4',
+    sandboxScriptDurationMs: 8_800,
     phaseSteps: [
       { key: 'IDLE', label: 'IDLE', subLabel: '仰卧起始' },
       { key: 'ASCENDING', label: 'ASCENDING', subLabel: '顶髋上抬' },

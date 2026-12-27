@@ -16,6 +16,7 @@ import {
   EXERCISE_STRATEGY_LIST,
   FORM_ERROR_METADATA,
   MAX_SNAPSHOTS_PER_SESSION,
+  formatPlaybackTime,
   getExerciseStrategy,
   isVisionExerciseCode,
 } from '@/vision'
@@ -35,6 +36,7 @@ const trainerStore = useTrainerStore()
 const videoRef = ref<HTMLVideoElement | null>(null)
 const overlayCanvasRef = ref<HTMLCanvasElement | null>(null)
 const fileInputRef = ref<HTMLInputElement | null>(null)
+const progressTrackRef = ref<HTMLDivElement | null>(null)
 
 const exerciseCode = ref<VisionExerciseCode>(trainerStore.selectedExercise)
 const targetReps = ref<number>(trainerStore.targetReps)
@@ -53,7 +55,14 @@ const voiceSupported = ref(true)
 
 const toastList = ref<CoachingToastItem[]>([])
 const activeBannerToast = ref<CoachingToastItem | null>(null)
+const BANNER_VISIBLE_MS = 3600
 let bannerTimer: ReturnType<typeof setTimeout> | null = null
+let bannerRemainingMs = BANNER_VISIBLE_MS
+let bannerStartedAtMs = 0
+
+const isScrubbing = ref(false)
+const scrubPositionMs = ref(0)
+let activeScrubPointerId: number | null = null
 
 const telemetry = ref<LiveTelemetrySnapshot>({
   exerciseCode: exerciseCode.value,
@@ -82,6 +91,10 @@ const telemetry = ref<LiveTelemetrySnapshot>({
   },
   snapshots: [],
   trackingBadge: 'mediapipe_live',
+  playbackStatus: 'idle',
+  transportKind: 'seekable',
+  positionMs: 0,
+  durationMs: 0,
 })
 
 let runner: PoseWorkoutRunner | null = null
@@ -140,14 +153,210 @@ const rpePreviewFactor = computed(() => computeRpeCalibrationFactor(effectiveRpe
 const rpeTierLabel = computed(() => getRpeTierLabel(effectiveRpeScore.value))
 const rpeBadgeClass = computed(() => getRpeBadgeClass(effectiveRpeScore.value))
 
-function showFloatingBanner(toast: CoachingToastItem): void {
-  activeBannerToast.value = toast
+// ---- Demo playback transport (FR-05 / AC-05-3 / AC-05-4) ----
+const isCameraMode = computed(() => sourceMode.value === 'camera')
+const playbackStatus = computed(() => telemetry.value.playbackStatus)
+const isPlaying = computed(() => playbackStatus.value === 'playing')
+const isPaused = computed(() => playbackStatus.value === 'paused')
+const isEnded = computed(() => playbackStatus.value === 'ended')
+const isIdlePlayback = computed(() => playbackStatus.value === 'idle')
+const canControlPlayback = computed(() => !isIdlePlayback.value && !sourceError.value)
+const isSeekableTimeline = computed(
+  () => telemetry.value.transportKind === 'seekable' && telemetry.value.durationMs > 0,
+)
+
+const displayPositionMs = computed(() =>
+  isScrubbing.value ? scrubPositionMs.value : telemetry.value.positionMs,
+)
+const progressPercent = computed(() => {
+  const durationMs = telemetry.value.durationMs
+  if (durationMs <= 0) return 0
+  return Math.max(0, Math.min(100, (displayPositionMs.value / durationMs) * 100))
+})
+const formattedPosition = computed(() => formatPlaybackTime(displayPositionMs.value))
+const formattedDuration = computed(() => formatPlaybackTime(telemetry.value.durationMs))
+
+const playbackButtonLabel = computed(() => {
+  if (isCameraMode.value) {
+    return isPaused.value ? '继续分析' : '暂停分析'
+  }
+  if (isEnded.value) return '重播'
+  if (isPaused.value) return '继续'
+  return '暂停'
+})
+
+const transportHintText = computed(() => {
+  if (sourceError.value) return '输入源不可用，播放控制已禁用'
+  if (isCameraMode.value) return '实时摄像头流 · 不支持拖动进度'
+  if (isIdlePlayback.value) return '正在准备演示流...'
+  return '当前视频未提供可定位时长，仅支持暂停/继续'
+})
+
+function clearBannerTimer(): void {
+  if (bannerTimer) {
+    clearTimeout(bannerTimer)
+    bannerTimer = null
+  }
+  bannerRemainingMs = 0
+}
+
+function startBannerCountdown(): void {
   if (bannerTimer) {
     clearTimeout(bannerTimer)
   }
+  bannerStartedAtMs = Date.now()
   bannerTimer = setTimeout(() => {
+    bannerTimer = null
     activeBannerToast.value = null
-  }, 3600)
+    bannerRemainingMs = 0
+  }, Math.max(0, bannerRemainingMs))
+}
+
+function freezeBannerCountdown(): void {
+  if (!bannerTimer) return
+  clearTimeout(bannerTimer)
+  bannerTimer = null
+  bannerRemainingMs = Math.max(0, bannerRemainingMs - (Date.now() - bannerStartedAtMs))
+}
+
+function clearFloatingBanner(): void {
+  clearBannerTimer()
+  activeBannerToast.value = null
+}
+
+function showFloatingBanner(toast: CoachingToastItem): void {
+  activeBannerToast.value = toast
+  bannerRemainingMs = BANNER_VISIBLE_MS
+  startBannerCountdown()
+}
+
+watch(playbackStatus, (status, prev) => {
+  if (status === 'paused' || status === 'ended') {
+    if (prev === 'playing') {
+      freezeBannerCountdown()
+    }
+  } else if (status === 'playing') {
+    if (prev === 'ended') {
+      // Replay restarts the set analysis: drop stale cues from the previous run
+      toastList.value = []
+      clearFloatingBanner()
+      isScrubbing.value = false
+    } else if (prev === 'paused' && activeBannerToast.value) {
+      startBannerCountdown()
+    }
+  }
+})
+
+function handleTogglePlayback(): void {
+  if (!canControlPlayback.value) return
+  runner?.togglePlayback()
+}
+
+function commitSeek(targetMs: number): void {
+  if (!isSeekableTimeline.value || !canControlPlayback.value) return
+  clearFloatingBanner()
+  toastList.value = []
+  submitError.value = null
+  runner?.seekTo(targetMs)
+}
+
+function resolvePositionFromClientX(clientX: number): number {
+  const el = progressTrackRef.value
+  const durationMs = telemetry.value.durationMs
+  if (!el || durationMs <= 0) return 0
+  const rect = el.getBoundingClientRect()
+  if (rect.width <= 0) return 0
+  const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width))
+  return Math.round(ratio * durationMs)
+}
+
+function handleProgressPointerDown(event: PointerEvent): void {
+  if (!isSeekableTimeline.value || !canControlPlayback.value) return
+  const el = progressTrackRef.value
+  if (!el) return
+  event.preventDefault()
+  activeScrubPointerId = event.pointerId
+  try {
+    el.setPointerCapture(event.pointerId)
+  } catch {
+    // Pointer capture may be unavailable in synthetic environments
+  }
+  isScrubbing.value = true
+  scrubPositionMs.value = resolvePositionFromClientX(event.clientX)
+}
+
+function handleProgressPointerMove(event: PointerEvent): void {
+  if (!isScrubbing.value || event.pointerId !== activeScrubPointerId) return
+  scrubPositionMs.value = resolvePositionFromClientX(event.clientX)
+}
+
+function handleProgressPointerEnd(event: PointerEvent): void {
+  if (!isScrubbing.value || event.pointerId !== activeScrubPointerId) return
+  const targetMs = resolvePositionFromClientX(event.clientX)
+  const el = progressTrackRef.value
+  if (el) {
+    try {
+      el.releasePointerCapture(event.pointerId)
+    } catch {
+      // Ignore capture release failures
+    }
+  }
+  activeScrubPointerId = null
+  isScrubbing.value = false
+  commitSeek(targetMs)
+}
+
+function handleProgressPointerCancel(event: PointerEvent): void {
+  if (event.pointerId !== activeScrubPointerId) return
+  activeScrubPointerId = null
+  isScrubbing.value = false
+}
+
+function handleProgressKeydown(event: KeyboardEvent): void {
+  if (!isSeekableTimeline.value || !canControlPlayback.value) return
+  const durationMs = telemetry.value.durationMs
+  const stepMs = event.shiftKey ? 5000 : 1000
+  if (event.key === 'ArrowLeft') {
+    event.preventDefault()
+    event.stopPropagation()
+    commitSeek(telemetry.value.positionMs - stepMs)
+  } else if (event.key === 'ArrowRight') {
+    event.preventDefault()
+    event.stopPropagation()
+    commitSeek(telemetry.value.positionMs + stepMs)
+  } else if (event.key === 'Home') {
+    event.preventDefault()
+    event.stopPropagation()
+    commitSeek(0)
+  } else if (event.key === 'End') {
+    event.preventDefault()
+    event.stopPropagation()
+    commitSeek(durationMs)
+  }
+}
+
+function isInteractiveKeyboardTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  const tag = target.tagName
+  if (
+    tag === 'INPUT' ||
+    tag === 'TEXTAREA' ||
+    tag === 'SELECT' ||
+    tag === 'BUTTON' ||
+    tag === 'A'
+  ) {
+    return true
+  }
+  return target.isContentEditable
+}
+
+function handleGlobalKeydown(event: KeyboardEvent): void {
+  if (event.code !== 'Space' || event.repeat) return
+  if (event.ctrlKey || event.metaKey || event.altKey) return
+  if (isInteractiveKeyboardTarget(event.target)) return
+  if (!canControlPlayback.value) return
+  event.preventDefault()
+  runner?.togglePlayback()
 }
 
 function handleToggleVoice(): void {
@@ -162,6 +371,8 @@ async function switchExercise(nextExercise: VisionExerciseCode): Promise<void> {
   targetReps.value = nextStrategy.defaultTargetReps
   trainerStore.setExercisePreset(nextExercise, targetReps.value, trainerStore.linkedWorkoutPlanId)
   toastList.value = []
+  clearFloatingBanner()
+  isScrubbing.value = false
   submitError.value = null
 
   if (!runner) return
@@ -178,6 +389,8 @@ async function switchToSandboxPreset(): Promise<void> {
   sourceError.value = null
   submitError.value = null
   toastList.value = []
+  clearFloatingBanner()
+  isScrubbing.value = false
   if (runner) {
     await runner.startSandboxPresetSource(exerciseCode.value)
   }
@@ -189,6 +402,8 @@ async function switchToCamera(): Promise<void> {
   sourceError.value = null
   submitError.value = null
   toastList.value = []
+  clearFloatingBanner()
+  isScrubbing.value = false
   if (runner) {
     await runner.startCameraSource()
   }
@@ -208,16 +423,19 @@ async function handleLocalVideoChange(event: Event): Promise<void> {
   sourceError.value = null
   submitError.value = null
   toastList.value = []
+  clearFloatingBanner()
+  isScrubbing.value = false
   await runner.startUploadedVideoSource(file)
   input.value = ''
 }
 
 function handleResetSet(): void {
+  clearFloatingBanner()
   toastList.value = []
-  activeBannerToast.value = null
   submitError.value = null
   recordRpe.value = false
   rpeScore.value = 6
+  isScrubbing.value = false
   runner?.resetWorkoutState()
 }
 
@@ -310,12 +528,12 @@ onMounted(async () => {
     runner.attachElements(videoRef.value, overlayCanvasRef.value)
     await runner.startSandboxPresetSource(exerciseCode.value)
   }
+  window.addEventListener('keydown', handleGlobalKeydown)
 })
 
 onBeforeUnmount(() => {
-  if (bannerTimer) {
-    clearTimeout(bannerTimer)
-  }
+  window.removeEventListener('keydown', handleGlobalKeydown)
+  clearBannerTimer()
   runner?.dispose()
   runner = null
 })
@@ -468,117 +686,240 @@ onBeforeUnmount(() => {
     <div class="grid grid-cols-1 gap-4 xl:grid-cols-12">
       <!-- Left 8 Columns: Real-Time Vision Stage + Live Metrics + Offscreen Snapshots -->
       <div class="space-y-3.5 xl:col-span-8">
-        <!-- Video + Full-Size Transparent Canvas Overlay -->
+        <!-- Video + Full-Size Transparent Canvas Overlay + Demo Transport Bar -->
         <div
-          class="relative aspect-video w-full overflow-hidden rounded-xl border bg-[#060708] shadow-linear-elevated transition-colors"
+          class="overflow-hidden rounded-xl border bg-[#060708] shadow-linear-elevated transition-colors"
           :class="hasActiveError ? 'border-athletic-crimson/65' : 'border-white/[0.08]'"
         >
-          <video
-            ref="videoRef"
-            autoplay
-            playsinline
-            muted
-            class="h-full w-full object-contain"
-            :class="{ '-scale-x-100': sourceMode === 'camera' }"
-          />
-          <canvas
-            ref="overlayCanvasRef"
-            class="pointer-events-none absolute inset-0 h-full w-full object-contain"
-          />
+          <div
+            class="relative aspect-video w-full overflow-hidden"
+            :class="canControlPlayback ? 'cursor-pointer' : ''"
+            :title="canControlPlayback ? '点击画面或按空格键切换暂停/继续' : undefined"
+            @click="handleTogglePlayback"
+          >
+            <video
+              ref="videoRef"
+              autoplay
+              playsinline
+              muted
+              class="pointer-events-none h-full w-full object-contain"
+              :class="{ '-scale-x-100': sourceMode === 'camera' }"
+            />
+            <canvas
+              ref="overlayCanvasRef"
+              class="pointer-events-none absolute inset-0 h-full w-full object-contain"
+            />
 
-          <!-- Top-Left Engine & FPS HUD -->
-          <div class="pointer-events-none absolute left-3 top-3 flex flex-wrap items-center gap-1.5">
-            <span
-              class="inline-flex items-center gap-1.5 rounded-md border border-white/[0.1] bg-linear-canvas/85 px-2.5 py-1 text-[11px] font-medium text-linear-ink backdrop-blur-md"
-            >
+            <!-- Top-Left Engine & FPS HUD -->
+            <div class="pointer-events-none absolute left-3 top-3 flex flex-wrap items-center gap-1.5">
               <span
-                class="h-1.5 w-1.5 rounded-full"
-                :class="
-                  engineStatus === 'ready'
-                    ? 'bg-athletic-emerald'
-                    : engineStatus === 'loading'
-                      ? 'bg-athletic-amber animate-pulse'
-                      : 'bg-linear-accent-soft'
-                "
-              />
-              {{
-                telemetry.trackingBadge === 'mediapipe_live'
-                  ? '端侧姿态推理'
-                  : '沙盒标定演示流'
-              }}
-            </span>
-            <span
-              class="rounded-md border border-white/[0.1] bg-linear-canvas/85 px-2.5 py-1 font-mono text-[11px] tabular-nums text-linear-muted backdrop-blur-md"
-            >
-              FPS <strong class="text-linear-ink">{{ telemetry.currentFps }}</strong> · 均值
-              {{ telemetry.averageFps.toFixed(1) }}
-            </span>
-          </div>
+                class="inline-flex items-center gap-1.5 rounded-md border border-white/[0.1] bg-linear-canvas/85 px-2.5 py-1 text-[11px] font-medium text-linear-ink backdrop-blur-md"
+              >
+                <span
+                  class="h-1.5 w-1.5 rounded-full"
+                  :class="
+                    engineStatus === 'ready'
+                      ? 'bg-athletic-emerald'
+                      : engineStatus === 'loading'
+                        ? 'bg-athletic-amber animate-pulse'
+                        : 'bg-linear-accent-soft'
+                  "
+                />
+                {{
+                  telemetry.trackingBadge === 'mediapipe_live'
+                    ? '端侧姿态推理'
+                    : '沙盒标定演示流'
+                }}
+              </span>
+              <span
+                class="rounded-md border border-white/[0.1] bg-linear-canvas/85 px-2.5 py-1 font-mono text-[11px] tabular-nums text-linear-muted backdrop-blur-md"
+              >
+                FPS <strong class="text-linear-ink">{{ telemetry.currentFps }}</strong> · 均值
+                {{ telemetry.averageFps.toFixed(1) }}
+              </span>
+              <span
+                v-if="isPaused"
+                class="inline-flex items-center gap-1.5 rounded-md border border-athletic-amber/50 bg-athletic-amber/[0.14] px-2.5 py-1 text-[11px] font-medium text-amber-200 backdrop-blur-md"
+              >
+                <span class="h-1.5 w-1.5 rounded-full bg-athletic-amber" />
+                已暂停 · 计时与语音已冻结
+              </span>
+              <span
+                v-else-if="isEnded"
+                class="inline-flex items-center gap-1.5 rounded-md border border-athletic-emerald/45 bg-linear-canvas/85 px-2.5 py-1 text-[11px] font-medium text-emerald-200 backdrop-blur-md"
+              >
+                <span class="h-1.5 w-1.5 rounded-full bg-athletic-emerald" />
+                演示完成 · 可重播或结束归档
+              </span>
+            </div>
 
-          <!-- Top-Right Semantic Posture State Pill -->
-          <div class="pointer-events-none absolute right-3 top-3">
-            <span
-              v-if="telemetry.trackingLost"
-              class="inline-flex items-center gap-1.5 rounded-md border border-athletic-amber/45 bg-linear-canvas/85 px-2.5 py-1 text-xs font-medium text-amber-200 backdrop-blur-md"
-            >
-              未检测到完整人体关键点
-            </span>
-            <span
-              v-else-if="hasActiveError"
-              class="inline-flex items-center gap-1.5 rounded-md border border-athletic-crimson/60 bg-athletic-crimson/20 px-2.5 py-1 text-xs font-medium text-rose-100 backdrop-blur-md"
-            >
-              代偿告警 ·
-              {{ telemetry.activeErrors.map((c) => FORM_ERROR_METADATA[c].label).join(' / ') }}
-            </span>
-            <span
-              v-else
-              class="inline-flex items-center gap-1.5 rounded-md border border-athletic-emerald/45 bg-linear-canvas/85 px-2.5 py-1 text-xs font-medium text-emerald-200 backdrop-blur-md"
-            >
-              <span class="h-1.5 w-1.5 rounded-full bg-athletic-emerald" />
-              骨骼姿态达标 · 荧光绿
-            </span>
-          </div>
+            <!-- Top-Right Semantic Posture State Pill -->
+            <div class="pointer-events-none absolute right-3 top-3">
+              <span
+                v-if="telemetry.trackingLost"
+                class="inline-flex items-center gap-1.5 rounded-md border border-athletic-amber/45 bg-linear-canvas/85 px-2.5 py-1 text-xs font-medium text-amber-200 backdrop-blur-md"
+              >
+                未检测到完整人体关键点
+              </span>
+              <span
+                v-else-if="hasActiveError"
+                class="inline-flex items-center gap-1.5 rounded-md border border-athletic-crimson/60 bg-athletic-crimson/20 px-2.5 py-1 text-xs font-medium text-rose-100 backdrop-blur-md"
+              >
+                代偿告警 ·
+                {{ telemetry.activeErrors.map((c) => FORM_ERROR_METADATA[c].label).join(' / ') }}
+              </span>
+              <span
+                v-else
+                class="inline-flex items-center gap-1.5 rounded-md border border-athletic-emerald/45 bg-linear-canvas/85 px-2.5 py-1 text-xs font-medium text-emerald-200 backdrop-blur-md"
+              >
+                <span class="h-1.5 w-1.5 rounded-full bg-athletic-emerald" />
+                骨骼姿态达标 · 荧光绿
+              </span>
+            </div>
 
-          <!-- Floating Coaching Toast Banner -->
-          <div
-            v-if="activeBannerToast"
-            class="pointer-events-none absolute bottom-3 left-1/2 w-[90%] max-w-lg -translate-x-1/2 rounded-lg border px-4 py-2 text-center text-xs font-medium shadow-linear-elevated backdrop-blur-md"
-            :class="
-              activeBannerToast.severity === 'error'
-                ? 'border-athletic-crimson/60 bg-linear-canvas/90 text-rose-100'
-                : 'border-athletic-emerald/50 bg-linear-canvas/90 text-emerald-100'
-            "
-          >
-            {{ activeBannerToast.message }}
-          </div>
-
-          <!-- Graceful Camera Fallback Overlay (AC-05-2) -->
-          <div
-            v-if="sourceError"
-            class="absolute inset-0 flex flex-col items-center justify-center bg-linear-canvas/92 p-6 text-center backdrop-blur-sm"
-          >
+            <!-- Floating Coaching Toast Banner -->
             <div
-              class="linear-card max-w-md space-y-3 rounded-xl border-athletic-amber/35 p-5"
+              v-if="activeBannerToast"
+              class="pointer-events-none absolute bottom-3 left-1/2 w-[90%] max-w-lg -translate-x-1/2 rounded-lg border px-4 py-2 text-center text-xs font-medium shadow-linear-elevated backdrop-blur-md"
+              :class="
+                activeBannerToast.severity === 'error'
+                  ? 'border-athletic-crimson/60 bg-linear-canvas/90 text-rose-100'
+                  : 'border-athletic-emerald/50 bg-linear-canvas/90 text-emerald-100'
+              "
             >
-              <p class="text-sm font-semibold text-amber-200">视频输入源提示</p>
-              <p class="text-xs leading-relaxed text-linear-muted">{{ sourceError }}</p>
-              <div class="flex flex-wrap justify-center gap-2 pt-1">
-                <button
-                  type="button"
-                  class="linear-btn-primary rounded-lg px-3.5 py-1.5 text-xs font-medium"
-                  @click="switchToSandboxPreset"
-                >
-                  一键切换至沙盒预录视频流
-                </button>
-                <button
-                  type="button"
-                  class="linear-btn-ghost rounded-lg px-3.5 py-1.5 text-xs font-medium"
-                  @click="triggerLocalVideoPicker"
-                >
-                  上传本地训练视频
-                </button>
+              {{ activeBannerToast.message }}
+            </div>
+
+            <!-- Graceful Camera Fallback Overlay (AC-05-2) -->
+            <div
+              v-if="sourceError"
+              class="absolute inset-0 flex flex-col items-center justify-center bg-linear-canvas/92 p-6 text-center backdrop-blur-sm"
+            >
+              <div
+                class="linear-card max-w-md space-y-3 rounded-xl border-athletic-amber/35 p-5"
+              >
+                <p class="text-sm font-semibold text-amber-200">视频输入源提示</p>
+                <p class="text-xs leading-relaxed text-linear-muted">{{ sourceError }}</p>
+                <div class="flex flex-wrap justify-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    class="linear-btn-primary rounded-lg px-3.5 py-1.5 text-xs font-medium"
+                    @click="switchToSandboxPreset"
+                  >
+                    一键切换至沙盒预录视频流
+                  </button>
+                  <button
+                    type="button"
+                    class="linear-btn-ghost rounded-lg px-3.5 py-1.5 text-xs font-medium"
+                    @click="triggerLocalVideoPicker"
+                  >
+                    上传本地训练视频
+                  </button>
+                </div>
               </div>
             </div>
+          </div>
+
+          <!-- Demo Playback Transport Bar (FR-05 / AC-05-3 / AC-05-4) -->
+          <div
+            class="flex flex-wrap items-center gap-2.5 border-t border-white/[0.06] bg-linear-panel/95 px-3 py-2"
+          >
+            <button
+              type="button"
+              class="inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-40"
+              :class="
+                isPaused || isEnded
+                  ? 'border-linear-accent/50 bg-linear-accent/[0.16] text-indigo-100 hover:bg-linear-accent/[0.22]'
+                  : 'border-white/[0.1] bg-white/[0.04] text-linear-ink hover:border-white/[0.18] hover:bg-white/[0.08]'
+              "
+              :disabled="!canControlPlayback"
+              :aria-label="playbackButtonLabel"
+              @click.stop="handleTogglePlayback"
+            >
+              <svg
+                v-if="isPlaying"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                class="h-3.5 w-3.5"
+                aria-hidden="true"
+              >
+                <path d="M6 5h4v14H6zM14 5h4v14h-4z" />
+              </svg>
+              <svg
+                v-else-if="isEnded"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                class="h-3.5 w-3.5"
+                aria-hidden="true"
+              >
+                <path d="M1 4v6h6" />
+                <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
+              </svg>
+              <svg
+                v-else
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                class="h-3.5 w-3.5"
+                aria-hidden="true"
+              >
+                <path d="M8 5v14l11-7z" />
+              </svg>
+              <span>{{ playbackButtonLabel }}</span>
+            </button>
+
+            <template v-if="isSeekableTimeline">
+              <span class="shrink-0 font-mono text-[11px] tabular-nums text-linear-muted">
+                <strong class="text-linear-ink">{{ formattedPosition }}</strong>
+                / {{ formattedDuration }}
+              </span>
+              <div
+                ref="progressTrackRef"
+                role="slider"
+                tabindex="0"
+                aria-label="演示播放进度"
+                :aria-valuemin="0"
+                :aria-valuemax="Math.round(telemetry.durationMs / 1000)"
+                :aria-valuenow="Math.round(displayPositionMs / 1000)"
+                :aria-valuetext="`${formattedPosition} / ${formattedDuration}`"
+                :aria-disabled="!canControlPlayback"
+                title="点击或拖动定位，将从此处重新开始本组分析"
+                class="group relative h-6 min-w-[120px] flex-1 touch-none select-none rounded-md outline-none focus-visible:ring-2 focus-visible:ring-linear-accent/60"
+                :class="canControlPlayback ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'"
+                @pointerdown="handleProgressPointerDown"
+                @pointermove="handleProgressPointerMove"
+                @pointerup="handleProgressPointerEnd"
+                @pointercancel="handleProgressPointerCancel"
+                @keydown="handleProgressKeydown"
+              >
+                <div
+                  class="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 overflow-hidden rounded-full bg-white/10"
+                >
+                  <div
+                    class="h-full rounded-full transition-[width] duration-150"
+                    :class="hasActiveError ? 'bg-athletic-crimson' : 'bg-linear-accent'"
+                    :style="{ width: `${progressPercent}%` }"
+                  />
+                </div>
+                <span
+                  class="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-linear-accent shadow-[0_0_0_3px_rgba(99,102,241,0.25)] transition-transform group-hover:scale-110"
+                  :class="isScrubbing ? 'scale-125' : ''"
+                  :style="{ left: `${progressPercent}%` }"
+                />
+              </div>
+              <span
+                v-if="isScrubbing"
+                class="shrink-0 rounded border border-linear-accent/40 bg-linear-accent/[0.12] px-1.5 py-0.5 font-mono text-[10px] text-indigo-200"
+              >
+                松开定位 · 重新分析本组
+              </span>
+            </template>
+            <span v-else class="min-w-0 flex-1 truncate text-[11px] text-linear-subtle">
+              {{ transportHintText }}
+            </span>
           </div>
         </div>
 
