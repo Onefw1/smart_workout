@@ -143,27 +143,27 @@ export function getReadinessVisualMeta(level: ReadinessLevel): ReadinessVisualMe
   if (level === 'overtrained') {
     return {
       strokeColor: '#F43F5E',
-      trackColor: '#2A1822',
-      badgeClass: 'border-athletic-crimson/50 bg-athletic-crimson/15 text-rose-200',
+      trackColor: 'rgba(244, 63, 94, 0.14)',
+      badgeClass: 'border-athletic-crimson/35 bg-athletic-crimson/[0.08] text-rose-200',
       scoreTextClass: 'text-rose-300',
-      glowClass: 'shadow-[0_0_24px_rgba(244,63,94,0.16)]',
+      glowClass: 'border-athletic-crimson/25',
     }
   }
   if (level === 'moderate') {
     return {
       strokeColor: '#F59E0B',
-      trackColor: '#292216',
-      badgeClass: 'border-athletic-amber/50 bg-athletic-amber/15 text-amber-200',
+      trackColor: 'rgba(245, 158, 11, 0.14)',
+      badgeClass: 'border-athletic-amber/35 bg-athletic-amber/[0.08] text-amber-200',
       scoreTextClass: 'text-amber-300',
-      glowClass: 'shadow-[0_0_24px_rgba(245,158,11,0.14)]',
+      glowClass: 'border-athletic-amber/25',
     }
   }
   return {
     strokeColor: '#22C55E',
-    trackColor: '#13281D',
-    badgeClass: 'border-athletic-emerald/50 bg-athletic-emerald/15 text-emerald-200',
+    trackColor: 'rgba(34, 197, 94, 0.14)',
+    badgeClass: 'border-athletic-emerald/35 bg-athletic-emerald/[0.08] text-emerald-200',
     scoreTextClass: 'text-emerald-300',
-    glowClass: 'shadow-[0_0_24px_rgba(34,197,94,0.14)]',
+    glowClass: 'border-white/[0.07]',
   }
 }
 
@@ -211,7 +211,7 @@ export function getMuscleVisualTokens(level: FatigueLevel): MuscleVisualTokens {
       strokeHex: '#FDA4AF',
       activeFillHex: '#FB7185',
       textClass: 'text-rose-300',
-      badgeClass: 'border-athletic-crimson/60 bg-athletic-crimson/20 text-rose-100',
+      badgeClass: 'border-athletic-crimson/35 bg-athletic-crimson/[0.08] text-rose-200',
       barClass: 'bg-athletic-crimson',
     }
   }
@@ -221,7 +221,7 @@ export function getMuscleVisualTokens(level: FatigueLevel): MuscleVisualTokens {
       strokeHex: '#FCD34D',
       activeFillHex: '#FBBF24',
       textClass: 'text-amber-300',
-      badgeClass: 'border-athletic-amber/60 bg-athletic-amber/20 text-amber-100',
+      badgeClass: 'border-athletic-amber/35 bg-athletic-amber/[0.08] text-amber-200',
       barClass: 'bg-athletic-amber',
     }
   }
@@ -230,7 +230,7 @@ export function getMuscleVisualTokens(level: FatigueLevel): MuscleVisualTokens {
     strokeHex: '#86EFAC',
     activeFillHex: '#4ADE80',
     textClass: 'text-emerald-300',
-    badgeClass: 'border-athletic-emerald/60 bg-athletic-emerald/20 text-emerald-100',
+    badgeClass: 'border-athletic-emerald/35 bg-athletic-emerald/[0.08] text-emerald-200',
     barClass: 'bg-athletic-emerald',
   }
 }
@@ -349,33 +349,33 @@ export function getDiffChangeMeta(changeType: DiffChangeType): DiffChangeMeta {
     case 'removed':
       return {
         label: '已移除',
-        badgeClass: 'border-athletic-crimson/50 bg-athletic-crimson/15 text-rose-200',
-        borderClass: 'border-athletic-crimson/40 bg-athletic-crimson/5',
+        badgeClass: 'border-athletic-crimson/35 bg-athletic-crimson/[0.09] text-rose-200',
+        borderClass: 'border-athletic-crimson/25 bg-athletic-crimson/[0.03]',
       }
     case 'replaced':
       return {
         label: '已替换',
-        badgeClass: 'border-athletic-cyan/50 bg-athletic-cyan/15 text-cyan-200',
-        borderClass: 'border-athletic-cyan/40 bg-athletic-cyan/5',
+        badgeClass: 'border-linear-accent/45 bg-linear-accent/[0.12] text-indigo-200',
+        borderClass: 'border-linear-accent/30 bg-linear-accent/[0.04]',
       }
     case 'modified':
       return {
         label: '已调量',
-        badgeClass: 'border-athletic-amber/50 bg-athletic-amber/15 text-amber-200',
-        borderClass: 'border-athletic-amber/40 bg-athletic-amber/5',
+        badgeClass: 'border-athletic-amber/35 bg-athletic-amber/[0.09] text-amber-200',
+        borderClass: 'border-athletic-amber/25 bg-athletic-amber/[0.03]',
       }
     case 'added':
       return {
         label: '新增恢复',
-        badgeClass: 'border-athletic-emerald/50 bg-athletic-emerald/15 text-emerald-200',
-        borderClass: 'border-athletic-emerald/40 bg-athletic-emerald/5',
+        badgeClass: 'border-athletic-emerald/35 bg-athletic-emerald/[0.09] text-emerald-200',
+        borderClass: 'border-athletic-emerald/25 bg-athletic-emerald/[0.03]',
       }
     case 'kept':
     default:
       return {
         label: '保留',
-        badgeClass: 'border-obsidian-700 bg-obsidian-800 text-slate-300',
-        borderClass: 'border-obsidian-700 bg-obsidian-900/60',
+        badgeClass: 'border-white/[0.08] bg-white/[0.04] text-linear-muted',
+        borderClass: 'border-white/[0.06] bg-white/[0.015]',
       }
   }
 }

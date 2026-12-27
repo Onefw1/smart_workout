@@ -1,6 +1,6 @@
 # 06 — 系统部署与运维排障说明 (`smart-fitness-coach`)
 
-- **文档版本**：v1.1（本地原生启动主线版）
+- **文档版本**：v1.2（切片 6 全量收口验证版）
 - **部署策略约定**：当前阶段以**本地原生启动为主**（后端 Python `venv` + `uvicorn`，前端 Node.js + Vite `npm run dev`），**Docker 容器化作为后续可选阶段**，不作为当前工程基座必需项。
 - **上游事实来源**：
   - [AGENTS.md](../AGENTS.md)
@@ -186,8 +186,14 @@ docker compose down
      -d '{"persona_key":"normal_trainee","constraints":["time_15min","knee_discomfort"]}'
    ```
    预期在 `≤ 3.2s` 内返回 HTTP `200`，调整后计划 `estimated_duration_min <= 15` 且无高膝压动作（无 Key 时 `orchestration_source == "rule_fallback"`）。
-5. **前端 4 页面与暗黑视觉巡检**：访问 `http://localhost:5173`，依次浏览 **Dashboard**、**AI Trainer**、**Session Review**、**Analytics & Plan**，确认控制台 0 未捕获报错、无横向滚动条、暗黑运动科技风格一致。
-6. **AI Trainer 端侧零上传验证**：打开 DevTools Network 面板并播放预录深蹲测试视频 10 秒，确认除本地 `/mediapipe/` 与 `/sandbox/` 静态资产外，向后端上传视频流/帧请求数为 `0`。
+5. **周期双轨趋势与审计日志探活**：
+   ```bash
+   curl -s "http://localhost:8000/api/v1/analytics/trends?persona_key=overtrained_alert"
+   curl -s "http://localhost:8000/api/v1/analytics/audit-logs?persona_key=overtrained_alert"
+   ```
+   预期 `trends` 返回 `4` 条 `history_weeks`（`W-3..W0`）、`2` 条 `forecast_weeks`（`W+1..W+2`）及 `overtraining` 风险预警；`audit-logs` 按 `adopted_at` 倒序返回已采纳调优记录。
+6. **前端 4 页面与暗黑视觉巡检**：访问 `http://localhost:5173`，依次浏览 **Dashboard**、**AI Trainer**、**Session Review**、**Analytics & Plan**，确认控制台 0 未捕获报错、无横向滚动条、暗黑运动科技风格一致。
+7. **AI Trainer 端侧零上传验证**：打开 DevTools Network 面板并播放预录深蹲测试视频 10 秒，确认除本地 `/mediapipe/` 与 `/sandbox/` 静态资产外，向后端上传视频流/帧请求数为 `0`。
 
 ---
 

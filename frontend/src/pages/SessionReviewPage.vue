@@ -1,12 +1,24 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import RepTimelineChart from '@/components/RepTimelineChart.vue'
+import {
+  formatAngleUnit,
+  formatDurationMs,
+  formatErrorCodeLabel,
+  formatInflectionReasonLabel,
+  formatSignedDeviation,
+  formatSnapshotSizeKb,
+  getScoreColorClass,
+  selectInitialRepIndex,
+} from '@/components/reviewFormatters'
 import { getSessionReviewDetail, listTrainingSessions } from '@/services/sessionsApi'
-import type { SessionReviewDetail, SessionSummaryItem } from '@/services/types'
+import type { RepMetricDetail, SessionReviewDetail, SessionSummaryItem } from '@/services/types'
 import { useSandboxStore } from '@/stores/sandboxStore'
 import { useTrainerStore } from '@/stores/trainerStore'
 
 const route = useRoute()
+const router = useRouter()
 const sandboxStore = useSandboxStore()
 const trainerStore = useTrainerStore()
 
@@ -16,41 +28,121 @@ const selectedRepIndex = ref<number | null>(null)
 const isLoading = ref(false)
 const errorMessage = ref<string | null>(null)
 
+let loadSeq = 0
+
+const selectedRep = computed<RepMetricDetail | null>(() => {
+  if (!activeDetail.value || selectedRepIndex.value === null) {
+    return null
+  }
+  return (
+    activeDetail.value.reps.find((rep) => rep.rep_index === selectedRepIndex.value) ??
+    activeDetail.value.reps[0] ??
+    null
+  )
+})
+
+const errorSummaryEntries = computed(() => {
+  if (!activeDetail.value) {
+    return []
+  }
+  return Object.entries(activeDetail.value.error_summary).map(([code, count]) => ({
+    code,
+    label: formatErrorCodeLabel(code),
+    count,
+  }))
+})
+
+const anomalousRepsCount = computed(
+  () => activeDetail.value?.reps.filter((rep) => rep.is_anomalous).length ?? 0,
+)
+
+const snapshotCount = computed(
+  () => activeDetail.value?.reps.filter((rep) => rep.has_snapshot).length ?? 0,
+)
+
+function formatSessionTimestamp(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) {
+    return iso
+  }
+  return date.toLocaleString('zh-CN', {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  })
+}
+
 async function loadSessionsAndDetail(preferredSessionId?: number): Promise<void> {
+  const seq = ++loadSeq
+  const personaKey = sandboxStore.activePersonaKey
   isLoading.value = true
   errorMessage.value = null
+
   try {
-    const listResp = await listTrainingSessions(sandboxStore.activePersonaKey, 20)
+    const listResp = await listTrainingSessions(personaKey, 20)
+    if (seq !== loadSeq) {
+      return
+    }
     sessions.value = listResp.items
 
-    const targetId =
-      preferredSessionId ??
-      trainerStore.lastArchivedSessionId ??
-      listResp.items[0]?.session_id ??
-      null
+    const candidateIds = new Set(listResp.items.map((item) => item.session_id))
+    let targetId: number | null = null
+    if (preferredSessionId && candidateIds.has(preferredSessionId)) {
+      targetId = preferredSessionId
+    } else if (
+      trainerStore.lastArchivedSessionId &&
+      candidateIds.has(trainerStore.lastArchivedSessionId)
+    ) {
+      targetId = trainerStore.lastArchivedSessionId
+    } else {
+      targetId = listResp.items[0]?.session_id ?? null
+    }
 
     if (targetId !== null) {
-      const detail = await getSessionReviewDetail(targetId, sandboxStore.activePersonaKey)
+      const detail = await getSessionReviewDetail(targetId, personaKey)
+      if (seq !== loadSeq) {
+        return
+      }
       activeDetail.value = detail
-      const firstAnomalous = detail.reps.find((r) => r.is_anomalous)
-      selectedRepIndex.value = firstAnomalous?.rep_index ?? detail.reps[0]?.rep_index ?? null
+      selectedRepIndex.value = selectInitialRepIndex(detail)
     } else {
       activeDetail.value = null
       selectedRepIndex.value = null
     }
   } catch (err) {
+    if (seq !== loadSeq) {
+      return
+    }
     errorMessage.value = err instanceof Error ? err.message : '加载训练复盘记录失败'
   } finally {
-    isLoading.value = false
+    if (seq === loadSeq) {
+      isLoading.value = false
+    }
   }
 }
 
 async function selectSession(sessionId: number): Promise<void> {
+  if (!Number.isInteger(sessionId) || sessionId < 1) {
+    return
+  }
   await loadSessionsAndDetail(sessionId)
 }
 
+function goToTrainer(): void {
+  if (activeDetail.value) {
+    trainerStore.setExercisePreset(
+      activeDetail.value.exercise_code,
+      Math.max(6, Math.min(20, activeDetail.value.valid_reps)),
+      activeDetail.value.workout_plan_id,
+    )
+  }
+  void router.push({ name: 'trainer' })
+}
+
 watch(
-  () => sandboxStore.revisionTick,
+  [() => sandboxStore.activePersonaKey, () => sandboxStore.revisionTick],
   () => {
     trainerStore.clearArchivedSession()
     void loadSessionsAndDetail()
@@ -65,182 +157,429 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="space-y-4">
-    <div
-      class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-obsidian-700 bg-obsidian-850 px-5 py-4"
+  <section class="mx-auto max-w-[1480px] space-y-5">
+    <!-- Header + Historical Session Selector -->
+    <header
+      class="linear-card flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3.5"
     >
       <div>
-        <h2 class="text-base font-semibold text-slate-50">Session Review 练后诊断复盘</h2>
-        <p class="mt-0.5 text-xs text-slate-400">
-          已接入后端 `/api/v1/sessions` 归档与复盘详情接口（完整 ECharts 双指标时间轴将在复盘切片增强）。
+        <p class="linear-kicker font-mono">
+          Post-Workout Biomechanical Review · FR-09 / FR-10
         </p>
+        <h2 class="mt-0.5 text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
+          Session Review 练后诊断复盘
+        </h2>
       </div>
 
-      <div v-if="sessions.length > 0" class="flex items-center gap-2">
-        <label for="session-selector" class="text-xs text-slate-400">历史会话</label>
-        <select
-          id="session-selector"
-          class="rounded-xl border border-obsidian-700 bg-obsidian-900 px-3 py-1.5 text-xs text-slate-100"
-          :value="activeDetail?.session_id ?? ''"
-          @change="selectSession(Number(($event.target as HTMLSelectElement).value))"
+      <div class="flex flex-wrap items-center gap-2.5">
+        <div v-if="sessions.length > 0" class="flex items-center gap-2">
+          <label for="session-selector" class="text-xs text-linear-subtle">历史会话</label>
+          <select
+            id="session-selector"
+            class="rounded-lg border border-white/[0.08] bg-linear-canvas px-3 py-1.5 text-xs text-linear-ink transition-colors focus:border-linear-accent/70 focus:outline-none"
+            :value="activeDetail?.session_id ?? ''"
+            @change="selectSession(Number(($event.target as HTMLSelectElement).value))"
+          >
+            <option v-for="item in sessions" :key="item.session_id" :value="item.session_id">
+              #{{ item.session_id }} · {{ item.exercise_name }} ({{ item.valid_reps }}次 ·
+              {{ item.overall_score.toFixed(1) }}分{{
+                item.inflection_rep_index ? ` · 拐点#${item.inflection_rep_index}` : ''
+              }}
+              · {{ formatSessionTimestamp(item.ended_at) }})
+            </option>
+          </select>
+        </div>
+
+        <button
+          type="button"
+          class="linear-btn-primary rounded-lg px-3.5 py-1.5 text-xs font-medium"
+          @click="goToTrainer"
         >
-          <option v-for="item in sessions" :key="item.session_id" :value="item.session_id">
-            #{{ item.session_id }} · {{ item.exercise_name }} ({{ item.valid_reps }}次 · {{ item.overall_score.toFixed(1) }}分)
-          </option>
-        </select>
+          返回 AI Trainer 开练
+        </button>
       </div>
-    </div>
+    </header>
 
+    <!-- Error Banner -->
     <div
       v-if="errorMessage"
-      class="rounded-xl border border-athletic-crimson/60 bg-athletic-crimson/10 p-4 text-xs text-rose-200"
+      class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-athletic-crimson/35 bg-athletic-crimson/[0.08] p-4 text-xs text-rose-100"
     >
-      {{ errorMessage }}
+      <span>{{ errorMessage }}</span>
+      <button
+        type="button"
+        class="rounded-md border border-athletic-crimson/45 bg-athletic-crimson/20 px-3 py-1 font-medium text-white"
+        @click="loadSessionsAndDetail()"
+      >
+        重试
+      </button>
     </div>
 
+    <!-- Loading Skeleton -->
+    <div v-else-if="isLoading && !activeDetail" class="space-y-4">
+      <div class="grid grid-cols-1 gap-3.5 md:grid-cols-4">
+        <div
+          v-for="idx in 4"
+          :key="idx"
+          class="h-28 animate-pulse rounded-xl border border-white/[0.06] bg-linear-surface"
+        />
+      </div>
+      <div class="h-80 animate-pulse rounded-xl border border-white/[0.06] bg-linear-surface" />
+    </div>
+
+    <!-- Empty State -->
     <div
-      v-else-if="isLoading"
-      class="rounded-2xl border border-obsidian-700 bg-obsidian-850 p-6 text-sm text-slate-300"
+      v-else-if="!activeDetail"
+      class="rounded-xl border border-dashed border-white/[0.09] bg-linear-surface/50 p-10 text-center"
     >
-      正在加载复盘诊断数据...
+      <p class="text-sm font-medium text-linear-ink">当前角色暂无历史训练复盘记录</p>
+      <p class="mt-1 text-xs text-linear-subtle">
+        前往 AI Trainer 完成一组深蹲或俯卧撑后，系统将自动归档并生成双指标诊断报告。
+      </p>
     </div>
 
-    <template v-else-if="activeDetail">
-      <!-- Summary KPI Strip -->
-      <div class="grid grid-cols-1 gap-3 md:grid-cols-4">
-        <div class="rounded-2xl border border-obsidian-700 bg-obsidian-850 p-4">
-          <p class="text-xs text-slate-400">单组综合评分</p>
-          <p class="mt-1 font-mono text-3xl font-extrabold text-emerald-300">
-            {{ activeDetail.overall_score.toFixed(1) }}
-          </p>
-        </div>
-        <div class="rounded-2xl border border-obsidian-700 bg-obsidian-850 p-4">
-          <p class="text-xs text-slate-400">训练动作与次数</p>
-          <p class="mt-1 text-lg font-bold text-slate-100">
-            {{ activeDetail.exercise_name }} · {{ activeDetail.valid_reps }} 次
-          </p>
-        </div>
-        <div class="rounded-2xl border border-obsidian-700 bg-obsidian-850 p-4">
-          <p class="text-xs text-slate-400">力竭拐点判定</p>
-          <p
-            class="mt-1 text-sm font-semibold"
-            :class="activeDetail.inflection_rep_index ? 'text-rose-300' : 'text-emerald-300'"
-          >
-            {{ activeDetail.inflection_message }}
-          </p>
-        </div>
-        <div class="rounded-2xl border border-obsidian-700 bg-obsidian-850 p-4">
-          <p class="text-xs text-slate-400">本组有效负荷</p>
-          <p class="mt-1 font-mono text-2xl font-bold text-sky-300">
-            +{{ activeDetail.session_load_score.toFixed(1) }}
-          </p>
-        </div>
-      </div>
-
-      <!-- Diagnosis Summary -->
-      <div class="rounded-2xl border border-obsidian-700 bg-obsidian-850 p-5 space-y-2">
-        <p class="text-sm font-semibold text-slate-100">短板诊断与下一组建议</p>
-        <p class="text-xs leading-relaxed text-slate-200">{{ activeDetail.weakness_summary }}</p>
-        <p class="text-xs leading-relaxed text-emerald-200">{{ activeDetail.next_set_advice }}</p>
-      </div>
-
-      <!-- Per-Rep Selector + Snapshot & Angle Deviations Preview -->
-      <div class="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <div class="rounded-2xl border border-obsidian-700 bg-obsidian-850 p-4 lg:col-span-5">
-          <h3 class="text-sm font-semibold text-slate-100">逐次动作明细</h3>
-          <div class="mt-3 max-h-96 space-y-2 overflow-y-auto pr-1">
-            <button
-              v-for="rep in activeDetail.reps"
-              :key="rep.rep_index"
-              type="button"
-              class="flex w-full items-center justify-between rounded-xl border px-3 py-2.5 text-left text-xs transition"
-              :class="
-                selectedRepIndex === rep.rep_index
-                  ? 'border-athletic-cyan bg-athletic-cyan/15 text-white'
-                  : rep.is_anomalous
-                    ? 'border-athletic-crimson/40 bg-obsidian-900 text-rose-100 hover:border-athletic-crimson'
-                    : 'border-obsidian-700 bg-obsidian-900 text-slate-200 hover:border-slate-500'
-              "
-              @click="selectedRepIndex = rep.rep_index"
+    <template v-else>
+      <!-- 1. 顶部综合评分与短板摘要卡 -->
+      <div class="grid grid-cols-1 gap-3.5 xl:grid-cols-12">
+        <!-- Left 7 cols: 4 KPI cards -->
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:col-span-7">
+          <div class="linear-card rounded-xl p-4">
+            <p class="text-xs text-linear-subtle">单组综合评分</p>
+            <p
+              class="mt-1.5 font-mono text-3xl font-semibold tabular-nums tracking-tight"
+              :class="getScoreColorClass(activeDetail.overall_score)"
             >
-              <div>
-                <span class="font-semibold">Rep #{{ rep.rep_index }}</span>
-                <span
-                  v-if="rep.is_inflection_point"
-                  class="ml-2 rounded bg-athletic-crimson/25 px-1.5 py-0.5 text-[10px] text-rose-200"
-                >
-                  力竭拐点
-                </span>
-                <span
-                  v-if="rep.has_snapshot"
-                  class="ml-1.5 rounded bg-athletic-sky/20 px-1.5 py-0.5 text-[10px] text-sky-200"
-                >
-                  含抓拍
-                </span>
-                <p class="mt-0.5 text-[11px] text-slate-400">
-                  耗时 {{ rep.duration_sec.toFixed(2) }}s · 极值 {{ rep.min_primary_angle_deg }}°
-                </p>
-              </div>
-              <span class="font-mono text-base font-bold">{{ rep.quality_score.toFixed(0) }}</span>
-            </button>
+              {{ activeDetail.overall_score.toFixed(1) }}
+            </p>
+            <p class="mt-1 font-mono text-[11px] text-linear-subtle">
+              前 3 次基准 {{ activeDetail.baseline_score.toFixed(1) }} 分
+            </p>
+          </div>
+
+          <div class="linear-card rounded-xl p-4">
+            <p class="text-xs text-linear-subtle">动作与有效次数</p>
+            <p class="mt-1.5 text-base font-semibold text-linear-ink">
+              {{ activeDetail.exercise_name }}
+            </p>
+            <p class="mt-1 font-mono text-xs tabular-nums text-linear-accent-soft">
+              {{ activeDetail.valid_reps }} 次 ·
+              {{ formatDurationMs(activeDetail.total_duration_ms) }}
+            </p>
+          </div>
+
+          <div class="linear-card rounded-xl p-4">
+            <p class="text-xs text-linear-subtle">力竭拐点判定</p>
+            <p
+              class="mt-1.5 text-sm font-semibold leading-snug"
+              :class="activeDetail.inflection_rep_index ? 'text-rose-300' : 'text-emerald-300'"
+            >
+              {{ activeDetail.inflection_message }}
+            </p>
+            <p class="mt-1 text-[11px] leading-snug text-linear-subtle">
+              {{ formatInflectionReasonLabel(activeDetail.inflection_reason) }}
+            </p>
+          </div>
+
+          <div class="linear-card rounded-xl p-4">
+            <p class="text-xs text-linear-subtle">负荷与异常抓拍</p>
+            <p class="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-linear-accent-soft">
+              +{{ activeDetail.session_load_score.toFixed(1) }}
+            </p>
+            <p class="mt-1 text-[11px] text-linear-subtle">
+              异常 {{ anomalousRepsCount }} 次 · 抓拍 {{ snapshotCount }} 张
+            </p>
           </div>
         </div>
 
-        <div class="rounded-2xl border border-obsidian-700 bg-obsidian-850 p-4 lg:col-span-7">
-          <template
-            v-for="rep in activeDetail.reps.filter((r) => r.rep_index === selectedRepIndex)"
-            :key="rep.rep_index"
-          >
-            <div class="flex items-center justify-between">
-              <h3 class="text-sm font-semibold text-slate-100">
-                Rep #{{ rep.rep_index }} 抓拍与角度偏差对照
+        <!-- Right 5 cols: Weakness summary & Next-set advice -->
+        <article
+          class="linear-card flex flex-col justify-between rounded-xl p-4 xl:col-span-5"
+        >
+          <div class="space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-[13px] font-semibold tracking-[-0.01em] text-linear-ink">
+                短板诊断摘要与下组建议
               </h3>
-              <span class="font-mono text-xs text-slate-400">
-                得分 {{ rep.quality_score.toFixed(1) }}
+              <span
+                class="rounded border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-[11px] text-linear-muted"
+              >
+                {{ activeDetail.input_source === 'camera' ? '实时摄像头' : '预录测试视频流' }}
+              </span>
+            </div>
+            <p class="text-xs leading-relaxed text-linear-muted">
+              {{ activeDetail.weakness_summary }}
+            </p>
+            <p
+              class="rounded-lg border border-athletic-emerald/25 bg-athletic-emerald/[0.06] px-3 py-2 text-xs leading-relaxed text-emerald-100/90"
+            >
+              <span class="font-medium text-emerald-300">改进建议：</span>
+              {{ activeDetail.next_set_advice }}
+            </p>
+          </div>
+
+          <!-- Error frequency pills -->
+          <div class="mt-3 flex flex-wrap items-center gap-1.5 border-t border-white/[0.06] pt-2.5">
+            <span class="text-[11px] text-linear-subtle">错误频次：</span>
+            <template v-if="errorSummaryEntries.length > 0">
+              <span
+                v-for="item in errorSummaryEntries"
+                :key="item.code"
+                class="rounded-md border border-athletic-crimson/35 bg-athletic-crimson/[0.09] px-2 py-0.5 text-[11px] font-medium text-rose-200"
+              >
+                {{ item.label }} × {{ item.count }}
+              </span>
+            </template>
+            <span
+              v-else
+              class="rounded-md border border-athletic-emerald/30 bg-athletic-emerald/[0.08] px-2 py-0.5 text-[11px] font-medium text-emerald-200"
+            >
+              零代偿错误
+            </span>
+          </div>
+        </article>
+      </div>
+
+      <!-- 2. 中部：ECharts 5 逐次动作得分与发力时长双指标时间轴 -->
+      <RepTimelineChart
+        :detail="activeDetail"
+        :selected-rep-index="selectedRepIndex"
+        @select-rep="selectedRepIndex = $event"
+      />
+
+      <!-- 3. 底部联动诊断卡片（骨骼抓拍图 + 实测角度与标准区间对比 + 改进提示） -->
+      <article v-if="selectedRep" class="linear-card rounded-xl p-4 lg:p-5">
+        <div
+          class="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-3.5"
+        >
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 class="text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
+              Rep #{{ selectedRep.rep_index }} 异常抓拍与生物力学角度偏差诊断
+            </h3>
+            <span
+              v-if="selectedRep.is_inflection_point"
+              class="rounded-md border border-athletic-crimson/45 bg-athletic-crimson/[0.12] px-2 py-0.5 text-[11px] font-medium text-rose-200"
+            >
+              力竭拐点
+            </span>
+            <span
+              v-if="selectedRep.is_anomalous"
+              class="rounded-md border border-athletic-amber/40 bg-athletic-amber/[0.1] px-2 py-0.5 text-[11px] font-medium text-amber-200"
+            >
+              检出 {{ selectedRep.error_codes.length }} 项代偿
+            </span>
+            <span
+              v-else
+              class="rounded-md border border-athletic-emerald/35 bg-athletic-emerald/[0.08] px-2 py-0.5 text-[11px] font-medium text-emerald-200"
+            >
+              姿态达标
+            </span>
+          </div>
+
+          <div class="flex items-center gap-4 font-mono text-xs tabular-nums text-linear-muted">
+            <span>
+              质量分
+              <strong class="ml-1" :class="getScoreColorClass(selectedRep.quality_score)">
+                {{ selectedRep.quality_score.toFixed(1) }}
+              </strong>
+            </span>
+            <span>
+              总耗时 <strong class="text-linear-ink">{{ selectedRep.duration_sec.toFixed(2) }}s</strong>
+            </span>
+            <span>
+              离心 <strong class="text-linear-ink">{{ selectedRep.eccentric_ms }} ms</strong>
+            </span>
+          </div>
+        </div>
+
+        <div class="mt-4 grid grid-cols-1 gap-5 lg:grid-cols-12">
+          <!-- Left 5 cols: Offscreen Canvas Skeleton Overlay Snapshot -->
+          <div class="space-y-3 lg:col-span-5">
+            <div class="flex items-center justify-between text-xs text-linear-subtle">
+              <span>骨骼叠加异常关键帧抓拍</span>
+              <span v-if="selectedRep.snapshot_size_bytes" class="font-mono text-[11px]">
+                压缩体积 {{ formatSnapshotSizeKb(selectedRep.snapshot_size_bytes) }}
               </span>
             </div>
 
-            <div class="mt-3">
+            <div
+              v-if="selectedRep.snapshot_data_url || selectedRep.snapshot_path"
+              class="overflow-hidden rounded-lg border border-white/[0.08] bg-linear-canvas"
+            >
               <img
-                v-if="rep.snapshot_data_url"
-                :src="rep.snapshot_data_url"
-                :alt="`Rep #${rep.rep_index} 骨骼抓拍`"
-                class="aspect-video w-full rounded-xl border border-obsidian-700 bg-obsidian-950 object-contain"
+                :src="selectedRep.snapshot_data_url ?? selectedRep.snapshot_path ?? ''"
+                :alt="`Rep #${selectedRep.rep_index} 骨骼叠加抓拍图`"
+                class="aspect-video w-full object-contain"
               />
-              <div
-                v-else
-                class="rounded-xl border border-dashed border-obsidian-700 bg-obsidian-900/60 px-4 py-6 text-center text-xs text-slate-400"
+            </div>
+
+            <div
+              v-else
+              class="linear-dot-grid flex aspect-video flex-col items-center justify-center rounded-lg border border-dashed border-white/[0.09] px-6 text-center"
+            >
+              <p
+                class="text-xs font-medium"
+                :class="selectedRep.is_anomalous ? 'text-amber-200' : 'text-emerald-200'"
               >
                 {{
-                  rep.is_anomalous
-                    ? '本次异常动作未保留抓拍图（超出单组 5 张抓拍配额），下方仍提供完整角度偏差对照。'
-                    : '本次动作达标，未触发异常抓拍。'
+                  selectedRep.is_anomalous
+                    ? '本次异常未保留静态抓拍图（超出单组 5 张抓拍配额）'
+                    : '本次动作符合生物力学标准，未触发异常抓拍'
                 }}
+              </p>
+              <p class="mt-1.5 text-[11px] text-linear-subtle">
+                {{
+                  selectedRep.is_anomalous
+                    ? '右侧仍完整保留本次动作的实测关键关节角度、偏差幅度与纠偏指导。'
+                    : '点击时间轴上任意珊瑚红色数据点即可查看对应异常帧的骨骼叠加抓拍图。'
+                }}
+              </p>
+            </div>
+
+            <!-- Measured Key Joint Raw Summary -->
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div class="linear-subcard rounded-lg px-3 py-2.5">
+                <p class="text-[11px] text-linear-subtle">
+                  {{ activeDetail.exercise_code === 'squat' ? '最小膝关节角' : '最小肘关节角' }}
+                </p>
+                <p class="mt-0.5 font-mono text-base font-semibold tabular-nums text-linear-ink">
+                  {{ selectedRep.min_primary_angle_deg.toFixed(1) }}°
+                </p>
+              </div>
+              <div
+                v-if="selectedRep.max_trunk_lean_deg !== null"
+                class="linear-subcard rounded-lg px-3 py-2.5"
+              >
+                <p class="text-[11px] text-linear-subtle">最大躯干前倾角</p>
+                <p class="mt-0.5 font-mono text-base font-semibold tabular-nums text-linear-ink">
+                  {{ selectedRep.max_trunk_lean_deg.toFixed(1) }}°
+                </p>
+              </div>
+              <div
+                v-else-if="selectedRep.min_body_line_angle_deg !== null"
+                class="linear-subcard rounded-lg px-3 py-2.5"
+              >
+                <p class="text-[11px] text-linear-subtle">最小身体直线角</p>
+                <p class="mt-0.5 font-mono text-base font-semibold tabular-nums text-linear-ink">
+                  {{ selectedRep.min_body_line_angle_deg.toFixed(1) }}°
+                </p>
+              </div>
+              <div
+                v-if="selectedRep.min_knee_ankle_ratio !== null"
+                class="linear-subcard rounded-lg px-3 py-2.5"
+              >
+                <p class="text-[11px] text-linear-subtle">膝踝水平间距比</p>
+                <p class="mt-0.5 font-mono text-base font-semibold tabular-nums text-linear-ink">
+                  {{ selectedRep.min_knee_ankle_ratio.toFixed(2) }}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right 7 cols: Angle Deviation Comparison + Error Biomechanics Explanations -->
+          <div class="space-y-4 lg:col-span-7">
+            <!-- Quantitative Angle Deviation Table -->
+            <div>
+              <h4 class="linear-kicker font-mono">
+                实测角度 vs 标准参考区间定量对照
+              </h4>
+
+              <div v-if="selectedRep.angle_deviations.length > 0" class="mt-2.5 space-y-2">
+                <div
+                  v-for="dev in selectedRep.angle_deviations"
+                  :key="dev.metric_key"
+                  class="rounded-lg border px-3.5 py-2.5"
+                  :class="
+                    dev.is_error
+                      ? 'border-athletic-crimson/35 bg-athletic-crimson/[0.06]'
+                      : 'border-white/[0.06] bg-linear-panel'
+                  "
+                >
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                      <span class="text-[13px] font-medium text-linear-ink">
+                        {{ dev.joint_name }}
+                      </span>
+                      <span
+                        class="rounded border px-1.5 py-0.5 text-[10px] font-medium"
+                        :class="
+                          dev.is_error
+                            ? 'border-athletic-crimson/40 bg-athletic-crimson/[0.15] text-rose-200'
+                            : 'border-athletic-emerald/30 bg-athletic-emerald/[0.08] text-emerald-200'
+                        "
+                      >
+                        {{ dev.is_error ? '超出标准区间' : '符合标准' }}
+                      </span>
+                    </div>
+                    <span
+                      class="font-mono text-xs font-medium tabular-nums"
+                      :class="dev.is_error ? 'text-rose-200' : 'text-emerald-300'"
+                    >
+                      偏差 {{ formatSignedDeviation(dev.delta_deg, dev.unit) }}
+                    </span>
+                  </div>
+
+                  <div
+                    class="mt-2 grid grid-cols-2 gap-2.5 font-mono text-xs tabular-nums text-linear-muted"
+                  >
+                    <div class="rounded-md border border-white/[0.05] bg-linear-canvas/80 px-2.5 py-1.5">
+                      <span class="text-linear-subtle">实测值：</span>
+                      <strong class="text-linear-ink">
+                        {{ formatAngleUnit(dev.measured_deg, dev.unit) }}
+                      </strong>
+                    </div>
+                    <div class="rounded-md border border-white/[0.05] bg-linear-canvas/80 px-2.5 py-1.5">
+                      <span class="text-linear-subtle">标准范围：</span>
+                      <strong class="text-linear-accent-soft">{{ dev.target_range }}</strong>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div
+                v-else
+                class="mt-2.5 rounded-lg border border-white/[0.06] bg-linear-panel px-3.5 py-3 text-xs text-linear-subtle"
+              >
+                该历史记录未附加细粒度偏差条目，关键主关节实测角为
+                {{ selectedRep.min_primary_angle_deg.toFixed(1) }}°。
               </div>
             </div>
 
-            <div class="mt-4 space-y-2">
+            <!-- Biomechanical Causes & Coaching Cues -->
+            <div>
+              <h4 class="linear-kicker font-mono">
+                生物力学成因与纠偏指导
+              </h4>
+
+              <div v-if="selectedRep.error_explanations.length > 0" class="mt-2.5 space-y-2">
+                <div
+                  v-for="exp in selectedRep.error_explanations"
+                  :key="exp.error_code"
+                  class="rounded-lg border border-athletic-crimson/30 bg-linear-panel p-3.5"
+                >
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-semibold text-rose-200">{{ exp.label }}</span>
+                    <span class="font-mono text-[10px] text-linear-subtle">{{ exp.error_code }}</span>
+                  </div>
+                  <p class="mt-1.5 text-xs leading-relaxed text-linear-muted">
+                    <span class="text-linear-subtle">成因：</span>{{ exp.biomechanics_cause }}
+                  </p>
+                  <p class="mt-1 text-xs leading-relaxed text-emerald-200">
+                    <span class="font-medium text-emerald-300">纠偏提示：</span>
+                    {{ exp.correction_cue }}
+                  </p>
+                </div>
+              </div>
+
               <div
-                v-for="dev in rep.angle_deviations"
-                :key="dev.metric_key"
-                class="flex items-center justify-between rounded-xl border px-3 py-2 text-xs"
-                :class="
-                  dev.is_error
-                    ? 'border-athletic-crimson/50 bg-athletic-crimson/10 text-rose-100'
-                    : 'border-obsidian-700 bg-obsidian-900 text-slate-200'
-                "
+                v-else
+                class="mt-2.5 rounded-lg border border-athletic-emerald/30 bg-athletic-emerald/[0.06] px-3.5 py-3 text-xs text-emerald-100/90"
               >
-                <span class="font-medium">{{ dev.joint_name }}</span>
-                <span class="font-mono">
-                  实测 {{ dev.measured_deg }}{{ dev.unit === 'deg' ? '°' : dev.unit === 'ms' ? 'ms' : '' }}
-                  | 标准 {{ dev.target_range }}
-                  | 偏差 {{ dev.delta_deg > 0 ? `+${dev.delta_deg}` : dev.delta_deg }}
-                </span>
+                本次动作无代偿错误，核心稳定与关节活动幅度均落在安全高效区间内，请继续保持。
               </div>
             </div>
-          </template>
+          </div>
         </div>
-      </div>
+      </article>
     </template>
   </section>
 </template>

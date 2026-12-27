@@ -25,6 +25,35 @@ class RiskAlert(BaseModel):
     trigger_metrics: dict[str, float]
 
 
+WeekLabel = Literal["W-3", "W-2", "W-1", "W0", "W+1", "W+2"]
+
+
+class WeeklyTrendPoint(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    week_label: WeekLabel
+    week_start_date: date
+    week_end_date: date
+    is_forecast: bool
+    weekly_load: float = Field(ge=0.0)
+    avg_quality_score: float = Field(ge=0.0, le=100.0)
+    avg_readiness_score: float = Field(ge=0.0, le=100.0)
+    sessions_count: int = Field(ge=0)
+
+
+class AnalyticsTrendsResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    persona_key: PersonaKey
+    calculated_at: datetime
+    history_weeks: list[WeeklyTrendPoint] = Field(min_length=4, max_length=4)
+    forecast_weeks: list[WeeklyTrendPoint] = Field(min_length=2, max_length=2)
+    acwr_7d_28d: float = Field(ge=0.0)
+    consecutive_low_readiness_days: int = Field(ge=0)
+    quality_score_2w_delta: float
+    risk_alerts: list[RiskAlert]
+
+
 class AuditLogItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

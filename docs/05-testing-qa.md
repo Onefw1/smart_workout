@@ -1,7 +1,7 @@
 # 05 — 软件测试与质量保障 (`smart-fitness-coach`)
 
-- **文档版本**：v1.5（切片 5 Dashboard 智能状态总览页面更新版）
-- **运行与部署约定**：当前阶段以**本地原生启动为主**（后端 `uvicorn` + 前端 `npm run dev`），**Docker 容器化作为后续可选阶段**。
+- **文档版本**：v1.6（切片 6 全量收口与工程化闭环版）
+- **运行与部署约定**：当前阶段以**本地原生启动为主**（后端 `uvicorn` + 前端 `npm run dev`），CI 门禁已落地于 `.github/workflows/ci.yml`（不含 Docker 构建步骤）；**Docker 容器化作为后续可选阶段**。
 - **上游事实来源**：
   - [AGENTS.md](../AGENTS.md)
   - [01-requirements.md](./01-requirements.md)
@@ -16,38 +16,38 @@
 
 下表完整打通全部 12 项功能需求（`FR-01` ~ `FR-12`）与 7 项非功能需求（`NFR-01` ~ `NFR-07`）到每一条量化验收标准（`AC-01-1` ~ `AC-12-2`、`AC-NFR-01` ~ `AC-NFR-05`）、具体测试文件与用例函数名及自动化层级。
 
-| 需求编号 | 验收编号 | 对应测试文件与测试用例名称 | 自动化层级 | 追溯状态（当前进度） |
+| 需求编号 | 验收编号 | 对应测试文件与测试用例名称 | 自动化层级 | 追溯状态（全量闭环） |
 | :--- | :--- | :--- | :--- | :--- |
-| `FR-01` | `AC-01-1` | `backend/tests/integration/test_sandbox_api.py::test_persona_switch_and_isolation` + `frontend/tests/dashboardApi.spec.ts` | `Pytest Integration` + `Vitest Unit` | `部分完成（切片 1 & 5：角色查询/切换、双角色种子隔离、顶栏轻量切换与 Dashboard/SessionReview 实时刷新已通过；Analytics 页联动待后续切片）` |
-| `FR-01` | `AC-01-2` | `backend/tests/integration/test_sandbox_api.py::test_sandbox_reset_restores_seed_snapshot` + `frontend/tests/dashboardApi.spec.ts` | `Pytest Integration` + `Vitest Unit` | `已完成（切片 1 & 5：重置 SLA ≤ 1000ms、种子快照还原及前端重置刷新流均已通过）` |
-| `FR-02` | `AC-02-1` | `backend/tests/unit/test_fatigue_engine.py::test_72h_exponential_decay_and_color_boundaries` + `frontend/tests/dashboardFormatters.spec.ts` | `Pytest Unit` + `Vitest Unit` | `已完成（切片 4 & 5：72h 指数衰减误差 ≤0.01、超窗归零、[0,100] 钳位、绿/琥珀/深红边界及前端三色/准备度环映射单测全量通过）` |
-| `FR-02` | `AC-02-2` | `backend/tests/integration/test_dashboard_api.py::test_heatmap_returns_10_muscles_consistent_levels` + `frontend/tests/dashboardFormatters.spec.ts` + 浏览器沙盒核验清单 `M-01` | `Pytest Integration` + `Vitest Unit` + `Manual/Sandbox` | `已实现闭环（切片 4 & 5：后端 10 肌群接口及前端前后视图交互式 SVG 热力图、10 肌群分区静态校验、悬停提示与点击联动负荷/动作建议面板已完成；浏览器视感核验见 M-01）` |
-| `FR-03` | `AC-03-1` | `backend/tests/unit/test_plan_rules_engine.py::test_capsule_constraints_single_and_combined` + `frontend/tests/dashboardFormatters.spec.ts` + `frontend/tests/dashboardApi.spec.ts` | `Pytest Unit` + `Vitest Unit` | `已完成（切片 4 & 5：time_15min、knee_discomfort、poor_sleep 单选/多选组合规则引擎及前端胶囊切换/请求封装全量通过）` |
-| `FR-03`, `NFR-02` | `AC-03-2` | `backend/tests/integration/test_plan_adaptation_api.py::test_llm_fault_injection_4_scenarios_fallback_under_3_2s` + `frontend/tests/dashboardFormatters.spec.ts` + `frontend/tests/dashboardApi.spec.ts` | `Pytest Integration (Mock LLM)` + `Vitest Unit` | `已完成（切片 4 & 5：Mock LLM 正常 200、HTTP 500、5s 超时≤3.2s 截断、截断非法 JSON、缺字段非法 Schema、无 Key 降级及前端降级提示展示全量通过）` |
-| `FR-03` | `AC-03-3` | `backend/tests/integration/test_plan_adaptation_api.py::test_guardrail_blocks_red_zone_llm_hallucination` + `frontend/src/components/PlanDiffCard.vue` | `Pytest Integration (Mock LLM)` + `Vitest Unit` | `已完成（切片 4 & 5：overtrained_alert 红区股四头肌下安全护栏 100% 拦截 LLM 幻觉深蹲并自动修正，前端 Diff 卡片醒目标注护栏修正依据）` |
-| `FR-04` | `AC-04-1` | `backend/tests/integration/test_plan_adaptation_api.py::test_adopt_revision_updates_plan_and_writes_audit_log` + `frontend/tests/dashboardApi.spec.ts` | `Pytest Integration` + `Vitest Unit` | `已完成（切片 4 & 5：采纳草案原子更新当日/周课表并写入 adopted 审计日志，前端一键采纳并实时刷新 Dashboard 与顶栏状态）` |
-| `FR-04` | `AC-04-2` | `backend/tests/integration/test_plan_adaptation_api.py::test_discard_revision_has_zero_side_effect` + `frontend/tests/dashboardApi.spec.ts` + 浏览器沙盒核验清单 `M-02` | `Pytest Integration` + `Vitest Unit` + `Manual/Sandbox` | `已实现闭环（切片 4 & 5：前端 Diff 对比卡片原动作删除线/替换动作高亮/推理标签/降级提示及放弃重置零副作用链路已完成；浏览器交互核验见 M-02）` |
-| `FR-05` | `AC-05-1` | `frontend/tests/vision/geometry.spec.ts::computes_joint_angles_and_trunk_lean_within_0_1_deg` + `frontend/src/vision/poseRunner.ts` + `frontend/src/vision/skeletonRenderer.ts` + 浏览器沙盒核验清单 `M-03` | `Vitest Unit (Node)` + `Manual/Sandbox` | `已实现（切片 2–3：纯 TS 几何与滤波单测已通过；已本地托管 MediaPipe WASM/Pose 模型并实现荧光绿/珊瑚红变色骨骼与动态角度扇形叠加渲染；浏览器端人工视感核验见 M-03）` |
-| `FR-05` | `AC-05-2` | `frontend/src/vision/poseRunner.ts`（摄像头轨道释放与沙盒预录/本地上传切换）+ 浏览器沙盒核验清单 `M-04` | `Manual/Sandbox` | `已实现（切片 3：支持实时摄像头、沙盒预录演示流与本地视频上传一键切换、MediaStreamTrack 彻底 stop() 释放及无摄像头/拒权友好降级提示；人工实机切换核验见 M-04）` |
-| `FR-06` | `AC-06-1` | `frontend/tests/vision/squatStateMachine.spec.ts::counts_8_reps_detects_3_errors_zero_false_positive_with_jitter` + `frontend/tests/vision/scoringAndAggregator.spec.ts` | `Vitest Unit (纯 Node)` | `已完成（切片 2–3：核心状态机零修改保持全量通过并已接入 AI Trainer 实时循环）` |
-| `FR-06` | `AC-06-2` | `frontend/tests/vision/pushupStateMachine.spec.ts::counts_8_reps_detects_3_errors_zero_false_positive` + `frontend/tests/vision/scoringAndAggregator.spec.ts` | `Vitest Unit (纯 Node)` | `已完成（切片 2–3：核心状态机零修改保持全量通过并已接入 AI Trainer 实时循环）` |
-| `FR-07` | `AC-07-1` | `frontend/tests/vision/speechCooldown.spec.ts::enforces_4000ms_cooldown_and_graceful_muted_fallback` | `Vitest Unit (纯 Node)` | `已完成（切片 2：4000 ms 冷却窗口精准放行 2 次及静音/无 API 零异常 Toast 降级单测已通过）` |
-| `FR-07` | `AC-07-2` | `frontend/src/vision/speechSpeaker.ts` + `frontend/src/pages/TrainerPage.vue` + 浏览器沙盒核验清单 `M-05` | `Manual/Sandbox` | `已实现（切片 3：已接入 Web Speech API 中文语音播报、cancel() 防积压、4.0s 防抖冷却及一键静音降级为滚动提示；浏览器发声核验见 M-05）` |
-| `FR-08` | `AC-08-1` | `backend/tests/integration/test_sessions_api.py::test_create_session_persists_snapshots_and_increases_fatigue` + `frontend/tests/sessionsApi.spec.ts` | `Pytest Integration` + `Vitest Unit` | `已完成（切片 3：POST/GET /api/v1/sessions 归档 10 次动作 + 3 张压缩抓拍、完整回读及 quads/glutes 72h 疲劳增量联动已通过）` |
-| `FR-08` | `AC-08-2` | `backend/tests/integration/test_sessions_api.py::test_reject_over_5_snapshots_or_over_150kb` + `frontend/src/vision/snapshotCapture.ts` + 浏览器沙盒核验清单 `M-06` | `Pytest Integration` + `Manual/Sandbox` | `已完成后端与前端闭环（切片 3：离屏 Canvas 自动抓拍合成 ≤5 张且 ≤150 KB、后端 422 SNAPSHOT_LIMIT_EXCEEDED / UNSUPPORTED_EXERCISE_FOR_VISION 校验通过，结束本组后自动入库并跳转 /review；人工视感核验见 M-06）` |
-| `FR-09` | `AC-09-1` | `backend/tests/unit/test_session_diagnosis_engine.py::test_inflection_point_sequences_a_b_c` | `Pytest Unit (无DB/无网)` | `已完成（切片 3：纯 Python 诊断引擎精确通过序列 A/B/C 力竭拐点判定，0 误差）` |
-| `FR-09` | `AC-09-2` | 浏览器沙盒核验清单 `M-07`（ECharts 双纵轴时间轴与力竭拐点珊瑚红标注） | `Manual/Sandbox` | `部分完成（切片 3：SessionReviewPage 已直连后端复盘详情并展示摘要、拐点与抓拍对照；完整 ECharts 双指标时间轴待复盘切片实现）` |
-| `FR-10` | `AC-10-1` | 浏览器沙盒核验清单 `M-08`（点击时间轴异常红点联动骨骼抓拍与历史会话切换） | `Manual/Sandbox` | `部分完成（切片 3：历史会话下拉切换与逐次明细联动抓拍/偏差已可用；时间轴红点点击联动待复盘切片实现）` |
-| `FR-10` | `AC-10-2` | `backend/tests/integration/test_sessions_api.py::test_session_review_with_and_without_snapshot_reps` | `Pytest Integration` | `已完成（切片 3：带抓拍与超额无抓拍异常 rep 完整角度偏差返回、跨角色隔离 404 均已通过）` |
-| `FR-11` | `AC-11-1` | `backend/tests/unit/test_analytics_engine.py::test_deterministic_forecast_and_plateau_overtraining_alerts` | `Pytest Unit (无DB/无网)` | `待后续切片实现` |
-| `FR-11` | `AC-11-2` | `backend/tests/integration/test_analytics_audit_api.py::test_trends_alerts_differ_across_personas` + 浏览器沙盒核验清单 `M-09` | `Pytest Integration` + `Manual/Sandbox` | `待后续切片实现` |
-| `FR-12` | `AC-12-1` | `backend/tests/integration/test_plan_adaptation_api.py::test_adopt_revision_updates_plan_and_writes_audit_log`（后续合并至 `test_analytics_audit_api.py`） | `Pytest Integration` | `已完成后端 API（切片 4：/api/v1/plans/weekly 7天周课表同步与 /api/v1/analytics/audit-logs 按 adopted_at 严格降序追溯已通过）` |
-| `FR-12` | `AC-12-2` | 浏览器沙盒核验清单 `M-10`（审计日志折叠展开与今日待练快捷跳转 AI Trainer） | `Manual/Sandbox` | `待后续切片实现` |
-| `NFR-01` | `AC-NFR-01` | `frontend/src/vision/poseRunner.ts`（内置实时与均值 FPS 监视器）+ 浏览器沙盒核验清单 `M-11` | `Manual/Sandbox` | `已实现监测能力（切片 3：工作台左上角实时展示瞬时 FPS 与累计均值 FPS；60 秒实机帧率验收见 M-11）` |
-| `NFR-03` | `AC-NFR-02` | `backend/tests/integration/test_performance_sla.py::test_5_read_endpoints_p95_under_200ms` | `Pytest Integration` | `待后续切片实现` |
-| `NFR-04` | `AC-NFR-03` | `frontend/tests/vision/decouplingGuard.spec.ts::pure_vision_modules_have_zero_dom_imports` + `backend/tests/unit/test_architecture_boundaries.py::test_layer_dependencies_and_zero_gpu_packages` | `Vitest Unit` + `Pytest Unit` | `已完成（切片 1–4：纯视觉算法模块零 DOM 守卫、后端 engines/api/models 单向 DAG 守卫及零服务端 GPU 依赖守卫持续全量通过）` |
-| `NFR-05` | `AC-NFR-04` | `backend/tests/integration/test_migrations_and_seeds.py::test_alembic_upgrade_head_on_empty_sqlite_and_pg_compat` | `Pytest Integration` | `已完成（切片 1：空白 SQLite 迁移、幂等灌数与 PG 兼容静态检查已通过）` |
-| `NFR-06`, `NFR-07` | `AC-NFR-05` | `backend/tests/integration/test_sandbox_api.py::test_health_endpoint_reports_ok_and_rule_only_without_api_key` + `frontend/tests/apiContract.spec.ts` + 浏览器暗黑视口巡检 `M-12`（Docker 冒烟为后续可选阶段） | `Pytest Integration` + `Vitest Unit` + `Manual/Sandbox` | `部分完成（切片 1–5：/health 探活、契约对齐、本地原生启动、Dashboard & AI Trainer 暗黑布局已通过；全 4 页最终视口巡检待复盘/趋势切片完成，Docker 容器化为后续可选阶段）` |
+| `FR-01` | `AC-01-1` | `backend/tests/integration/test_sandbox_api.py::test_persona_switch_and_isolation` + `backend/tests/integration/test_analytics_audit_api.py::test_trends_alerts_differ_across_personas` + `frontend/tests/dashboardApi.spec.ts` | `Pytest Integration` + `Vitest Unit` | `已完成（全 4 页均已接入沙盒角色隔离切换与联动刷新，前后端自动化用例全量通过）` |
+| `FR-01` | `AC-01-2` | `backend/tests/integration/test_sandbox_api.py::test_sandbox_reset_restores_seed_snapshot` + `frontend/tests/dashboardApi.spec.ts` | `Pytest Integration` + `Vitest Unit` | `已完成（重置 SLA ≤ 1000ms、双角色种子快照原子还原及前端重置全页刷新通过）` |
+| `FR-02` | `AC-02-1` | `backend/tests/unit/test_fatigue_engine.py::test_72h_exponential_decay_and_color_boundaries` + `frontend/tests/dashboardFormatters.spec.ts` | `Pytest Unit` + `Vitest Unit` | `已完成（72h 指数衰减误差 ≤0.01、超窗归零、[0,100] 钳位、绿/琥珀/深红边界及前端映射通过）` |
+| `FR-02` | `AC-02-2` | `backend/tests/integration/test_dashboard_api.py::test_heatmap_returns_10_muscles_consistent_levels` + `frontend/tests/dashboardFormatters.spec.ts` + 浏览器沙盒核验清单 `M-01` | `Pytest Integration` + `Vitest Unit` + `Manual/Sandbox` | `已完成闭环（后端 10 肌群接口及前端前后视图 SVG 热力图交互面板已完成；人工视感核验见 M-01）` |
+| `FR-03` | `AC-03-1` | `backend/tests/unit/test_plan_rules_engine.py::test_capsule_constraints_single_and_combined` + `frontend/tests/dashboardFormatters.spec.ts` + `frontend/tests/dashboardApi.spec.ts` | `Pytest Unit` + `Vitest Unit` | `已完成（time_15min、knee_discomfort、poor_sleep 单选/多选组合规则引擎及前端胶囊链路通过）` |
+| `FR-03`, `NFR-02` | `AC-03-2` | `backend/tests/integration/test_plan_adaptation_api.py::test_llm_fault_injection_4_scenarios_fallback_under_3_2s` + `frontend/tests/dashboardFormatters.spec.ts` + `frontend/tests/dashboardApi.spec.ts` | `Pytest Integration (Mock LLM)` + `Vitest Unit` | `已完成（4 类故障注入与无 Key 降级均在 ≤ 3.2s 内无感返回 HTTP 200 rule_fallback）` |
+| `FR-03` | `AC-03-3` | `backend/tests/integration/test_plan_adaptation_api.py::test_guardrail_blocks_red_zone_llm_hallucination` + `backend/tests/unit/test_plan_rules_engine.py::test_guardrail_repairs_red_zone_llm_hallucination` | `Pytest Integration (Mock LLM)` + `Pytest Unit` | `已完成（红区肌群高负荷 LLM 幻觉 100% 拦截修正并附加安全护栏依据标签）` |
+| `FR-04` | `AC-04-1` | `backend/tests/integration/test_plan_adaptation_api.py::test_adopt_revision_updates_plan_and_writes_audit_log` + `frontend/tests/dashboardApi.spec.ts` | `Pytest Integration` + `Vitest Unit` | `已完成（采纳草案原子更新当日/周课表并写入不可篡改 adopted 审计日志）` |
+| `FR-04` | `AC-04-2` | `backend/tests/integration/test_plan_adaptation_api.py::test_discard_revision_has_zero_side_effect` + `frontend/tests/dashboardApi.spec.ts` + 浏览器沙盒核验清单 `M-02` | `Pytest Integration` + `Vitest Unit` + `Manual/Sandbox` | `已完成闭环（Diff 对比卡片逐项对照与放弃零副作用通过；浏览器交互核验见 M-02）` |
+| `FR-05` | `AC-05-1` | `frontend/tests/vision/geometry.spec.ts::computes_joint_angles_and_trunk_lean_within_0_1_deg` + `frontend/src/vision/poseRunner.ts` + `frontend/src/vision/skeletonRenderer.ts` + 浏览器沙盒核验清单 `M-03` | `Vitest Unit (Node)` + `Manual/Sandbox` | `已完成闭环（纯 TS 几何/滤波单测通过；端侧 MediaPipe 本地托管、变色骨骼与动态角度扇形已实现；人工视感见 M-03）` |
+| `FR-05` | `AC-05-2` | `frontend/src/vision/poseRunner.ts`（摄像头轨道释放与沙盒预录/本地上传切换）+ 浏览器沙盒核验清单 `M-04` | `Manual/Sandbox` | `已完成闭环（实时摄像头/沙盒预录/本地视频切换、MediaStreamTrack 释放及拒权降级已实现；实机切换核验见 M-04）` |
+| `FR-06` | `AC-06-1` | `frontend/tests/vision/squatStateMachine.spec.ts::counts_8_reps_detects_3_errors_zero_false_positive_with_jitter` + `frontend/tests/vision/scoringAndAggregator.spec.ts` | `Vitest Unit (纯 Node)` | `已完成（深蹲 0 误差计数、3 类错误 100% 检出、抖动 0 误报单测全量通过）` |
+| `FR-06` | `AC-06-2` | `frontend/tests/vision/pushupStateMachine.spec.ts::counts_8_reps_detects_3_errors_zero_false_positive` + `frontend/tests/vision/scoringAndAggregator.spec.ts` | `Vitest Unit (纯 Node)` | `已完成（俯卧撑 0 误差计数、3 类错误 100% 检出、0 误报单测全量通过）` |
+| `FR-07` | `AC-07-1` | `frontend/tests/vision/speechCooldown.spec.ts::enforces_4000ms_cooldown_and_graceful_muted_fallback` | `Vitest Unit (纯 Node)` | `已完成（4000 ms 冷却窗口精准放行 2 次及静音/无 API 零异常 Toast 降级单测通过）` |
+| `FR-07` | `AC-07-2` | `frontend/src/vision/speechSpeaker.ts` + `frontend/src/pages/TrainerPage.vue` + 浏览器沙盒核验清单 `M-05` | `Manual/Sandbox` | `已完成闭环（Web Speech API 中文纠偏、cancel() 防积压与静音降级已实现；浏览器发声核验见 M-05）` |
+| `FR-08` | `AC-08-1` | `backend/tests/integration/test_sessions_api.py::test_create_session_persists_snapshots_and_increases_fatigue` + `backend/tests/integration/test_dashboard_api.py::test_archived_session_immediately_updates_heatmap_fatigue` + `frontend/tests/sessionsApi.spec.ts` | `Pytest Integration` + `Vitest Unit` | `已完成（会话归档 10 rep + 3 抓拍完整回读及 72h 热力图疲劳增量联动全量通过）` |
+| `FR-08` | `AC-08-2` | `backend/tests/integration/test_sessions_api.py::test_reject_over_5_snapshots_or_over_150kb` + `frontend/src/vision/snapshotCapture.ts` + 浏览器沙盒核验清单 `M-06` | `Pytest Integration` + `Manual/Sandbox` | `已完成闭环（离屏抓拍 ≤5 张/≤150 KB、后端 422 校验及结束后自动跳转 /review 已实现；人工视感核验见 M-06）` |
+| `FR-09` | `AC-09-1` | `backend/tests/unit/test_session_diagnosis_engine.py::test_inflection_point_sequences_a_b_c` | `Pytest Unit (无DB/无网)` | `已完成（力竭拐点纯函数序列 A/B/C 0 误差全量通过）` |
+| `FR-09` | `AC-09-2` | `frontend/tests/sessionReview.spec.ts` + `frontend/src/components/RepTimelineChart.vue` + `frontend/src/pages/SessionReviewPage.vue` + 浏览器沙盒核验清单 `M-07` | `Vitest Unit` + `Manual/Sandbox` | `已完成闭环（顶部诊断摘要卡、ECharts 5 双纵轴时间轴、基准线与力竭拐点珊瑚红标注线及无拐点稳定文案已实现并通过单测；人工视感核验见 M-07）` |
+| `FR-10` | `AC-10-1` | `frontend/tests/sessionReview.spec.ts` + `frontend/src/pages/SessionReviewPage.vue` + 浏览器沙盒核验清单 `M-08` | `Vitest Unit` + `Manual/Sandbox` | `已完成闭环（点击时间轴任意异常红点/快速定位条同步切换骨骼抓拍图、成因与角度偏差定量对照及历史会话下拉切换已实现；人工交互核验见 M-08）` |
+| `FR-10` | `AC-10-2` | `backend/tests/integration/test_sessions_api.py::test_session_review_with_and_without_snapshot_reps` + `frontend/src/pages/SessionReviewPage.vue` | `Pytest Integration` | `已完成（带抓拍与超额无抓拍异常 rep 完整角度偏差返回、无图优雅占位及跨角色隔离 404 全量通过）` |
+| `FR-11` | `AC-11-1` | `backend/tests/unit/test_analytics_engine.py::test_deterministic_forecast_and_plateau_overtraining_alerts` + `test_evaluate_analytics_trends_from_raw_logs_and_sessions` | `Pytest Unit (无DB/无网)` | `已完成（4+2 确定性外推字节级一致、健康渐进 0 误报、平台期与过劳风险双分支 100% 检出全量通过）` |
+| `FR-11` | `AC-11-2` | `backend/tests/integration/test_analytics_audit_api.py::test_trends_alerts_differ_across_personas` + `frontend/tests/analyticsPlan.spec.ts` + `frontend/src/components/DualTrackTrendChart.vue` + 浏览器沙盒核验清单 `M-09` | `Pytest Integration` + `Vitest Unit` + `Manual/Sandbox` | `已完成闭环（近 4 周实线 + 未来 2 周虚线双轨 ECharts、实测/预测分界标识与双角色过劳横幅动态切换已实现并通过前后端测试；人工视感见 M-09）` |
+| `FR-12` | `AC-12-1` | `backend/tests/integration/test_analytics_audit_api.py::test_weekly_plan_sync_and_audit_logs_descending` + `backend/tests/integration/test_plan_adaptation_api.py::test_adopt_revision_updates_plan_and_writes_audit_log` | `Pytest Integration` | `已完成（7 天周课表同步“已智能调优”状态与审计日志按 adopted_at 严格降序完整追溯全量通过）` |
+| `FR-12` | `AC-12-2` | `frontend/tests/analyticsPlan.spec.ts` + `frontend/src/components/WeeklyPlanGrid.vue` + `frontend/src/components/AuditLogAccordion.vue` + 浏览器沙盒核验清单 `M-10` | `Vitest Unit` + `Manual/Sandbox` | `已完成闭环（7 天周历卡片、今日待练一键跳转 AI Trainer 预选动作及审计日志折叠展开 Diff/生理快照已实现；人工交互核验见 M-10）` |
+| `NFR-01` | `AC-NFR-01` | `frontend/src/vision/poseRunner.ts`（内置实时与均值 FPS 监视器）+ 浏览器沙盒核验清单 `M-11` | `Manual/Sandbox` | `已完成监测能力（工作台实时展示瞬时 FPS 与累计均值 FPS；60 秒实机帧率验收见 M-11）` |
+| `NFR-03` | `AC-NFR-02` | `backend/tests/integration/test_performance_sla.py::test_5_read_endpoints_p95_under_200ms` | `Pytest Integration` | `已完成（5 个核心读接口各连续 20 次请求 P95 耗时均 ≤ 200 ms、0% 错误率通过）` |
+| `NFR-04` | `AC-NFR-03` | `frontend/tests/vision/decouplingGuard.spec.ts::pure_vision_modules_have_zero_dom_imports` + `backend/tests/unit/test_architecture_boundaries.py::test_layer_dependencies_and_zero_gpu_packages` | `Vitest Unit` + `Pytest Unit` | `已完成（纯视觉零 DOM 守卫、后端严格单向 DAG 守卫及零服务端 GPU 包守卫全量通过）` |
+| `NFR-05` | `AC-NFR-04` | `backend/tests/integration/test_migrations_and_seeds.py::test_alembic_upgrade_head_on_empty_sqlite_and_pg_compat` | `Pytest Integration` | `已完成（空白 SQLite 迁移、幂等灌数及 PostgreSQL 方言兼容性检查全量通过）` |
+| `NFR-06`, `NFR-07` | `AC-NFR-05` | `backend/tests/integration/test_sandbox_api.py::test_health_endpoint_reports_ok_and_rule_only_without_api_key` + `frontend/tests/apiContract.spec.ts` + `.github/workflows/ci.yml` + 浏览器暗黑视口巡检 `M-12`（Docker 为后续可选阶段） | `Pytest Integration` + `Vitest Unit` + `Manual/Sandbox` | `已完成本地原生与 CI 闭环（全 4 页面暗黑运动科技风格与 CI 门禁均已落地，`/health` 启动探活通过；浏览器 1280×720 / 1920×1080 人工巡检见 M-12，Docker 容器化为后续可选阶段）` |
 
 ---
 
@@ -78,6 +78,9 @@
    - 校验前端 `services/types.ts` 导出的所有枚举常量（`MUSCLE_GROUP_KEYS`、`FORM_ERROR_CODES`、`STATE_CONSTRAINT_KEYS`、`PERSONA_KEYS`）与 `docs/contracts/api-schema.yaml` 完全一致。
 5. **Dashboard 交互逻辑与接口封装测试（`dashboardFormatters.spec.ts`, `dashboardApi.spec.ts`）**：
    - 校验准备度进度环几何计算、本周有效容量聚合、10 肌群三色色值与默认高疲劳肌群自动选中、红/琥珀/绿三态动作建议与过劳预警文案、状态胶囊单选/多选规范序切换、7 种降级原因与 5 种 Diff 变更类型中文映射、`MuscleHeatmapSvg.vue` 10 个标准肌群分区静态完整性，以及 `dashboardApi` / `plansApi` / `useSandboxStore` 角色切换与重置刷新链路。
+6. **Session Review 与 Analytics & Plan 图表配置及接口单测（`sessionReview.spec.ts`, `analyticsPlan.spec.ts`）**：
+   - 校验 Session Review ECharts 双纵轴时间轴配置（拐点珊瑚红竖向标注线、异常红点着色、初始焦点选中策略及角度偏差格式化）；
+   - 校验 Analytics & Plan 6 周双轨趋势图配置（近 4 周实线 + 未来 2 周虚线、`W0` 分界线、过劳/平台期标注及 4 种指标切换模式）以及 `getAnalyticsTrends` / `getPlanAuditLogs` 契约请求封装。
 
 ### 2.2 后端 Pytest 分层测试策略
 
@@ -132,78 +135,9 @@
 | 后端自动化测试 | Pytest + pytest-asyncio + coverage | `backend/pyproject.toml` | `pytest -v`（100% 通过） |
 | 契约与迁移 | OpenAPI YAML 语法校验 + Alembic | `docs/contracts/api-schema.yaml` | 解析校验 + 空白库 `alembic upgrade head` |
 
-### 3.2 `.github/workflows/ci.yml` 流水线设计
+### 3.2 `.github/workflows/ci.yml` 流水线实现说明
 
-触发条件：`push`（`main` / `develop` 分支）与 `pull_request`（面向 `main`）。流水线规划为 3 个核心本地门禁阶段（Docker 容器化冒烟作为后续可选阶段按需启用）：
-
-```yaml
-# .github/workflows/ci.yml 规划蓝图（开发阶段落地）
-name: CI Quality Gate
-
-on:
-  push:
-    branches: [main, develop]
-  pull_request:
-    branches: [main]
-
-jobs:
-  frontend-gate:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: 'npm'
-          cache-dependency-path: frontend/package-lock.json
-      - run: npm ci
-      - run: npx vue-tsc --noEmit
-      - run: npm run lint
-      - run: npx vitest run
-      - run: npm run build
-
-  backend-gate:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - run: pip install -r requirements.txt -r requirements-dev.txt
-      - run: ruff check app tests
-      - name: Verify clean SQLite migration & seed
-        env:
-          DATABASE_URL: sqlite:///./ci_verify.db
-        run: |
-          alembic upgrade head
-          python -m app.seeds.init_db
-          rm -f ci_verify.db
-      - name: Run unit & integration test suite
-        run: pytest -v --tb=short
-
-  openapi-contract-gate:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - run: pip install pyyaml openapi-spec-validator
-      - name: Validate OpenAPI 3.1 schema syntax & spec compliance
-        run: |
-          python -c "import yaml; from openapi_spec_validator import validate; spec=yaml.safe_load(open('docs/contracts/api-schema.yaml', encoding='utf-8')); validate(spec); print('OpenAPI 3.1 valid:', spec['info']['version'])"
-
-  # docker-build-verify（后续可选容器化阶段按需启用）
-  # docker-build-verify:
-  #   runs-on: ubuntu-latest
-  #   needs: [frontend-gate, backend-gate, openapi-contract-gate]
-  #   steps:
-  #     - uses: actions/checkout@v4
-  #     - run: docker compose up -d --build && docker compose down -v
-```
+流水线已落地于仓库根目录 [.github/workflows/ci.yml](../.github/workflows/ci.yml)，触发条件为 `push`（`main` / `develop`）与 `pull_request`（`main`），包含 3 个并行门禁 Job（不包含 Docker 构建步骤）：
+- `frontend-gate`：`npm ci` → `npx vue-tsc --noEmit` → `npm run lint` → `npx vitest run` → `npm run build`
+- `backend-gate`：安装 `requirements.txt` + `requirements-dev.txt` → `ruff check app tests` → 空白 SQLite 执行 `alembic upgrade head && python -m app.seeds.init_db` → `pytest -v --tb=short`
+- `openapi-contract-gate`：基于 `openapi-spec-validator` 校验 `docs/contracts/api-schema.yaml` OpenAPI 3.1 规范合规性。

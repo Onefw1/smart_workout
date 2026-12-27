@@ -12,27 +12,37 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="flex min-h-screen w-full overflow-x-hidden bg-obsidian-950 text-slate-100">
+  <div class="flex min-h-screen w-full overflow-x-hidden bg-linear-canvas text-linear-ink">
     <SideNavRail />
 
-    <div class="flex min-w-0 flex-1 flex-col">
+    <div
+      class="relative flex min-w-0 flex-1 flex-col bg-linear-panel md:my-2 md:mr-2 md:overflow-hidden md:rounded-xl md:border md:border-white/[0.07] md:shadow-[0_0_0_1px_rgba(0,0,0,0.4)]"
+    >
+      <!-- Subtle Linear ambient top glow -->
+      <div
+        class="pointer-events-none absolute inset-x-0 top-0 h-44 bg-[radial-gradient(ellipse_65%_50%_at_50%_-15%,rgba(94,106,210,0.12),transparent)]"
+        aria-hidden="true"
+      />
+
       <TopSandboxBar />
 
       <div
         v-if="sandboxStore.errorMessage"
-        class="mx-6 mt-4 rounded-xl border border-athletic-crimson/50 bg-athletic-crimson/10 px-4 py-2.5 text-xs text-rose-200"
+        class="relative z-10 mx-6 mt-3 flex items-center gap-2 rounded-lg border border-athletic-crimson/35 bg-athletic-crimson/[0.08] px-3.5 py-2 text-xs text-rose-200"
       >
-        {{ sandboxStore.errorMessage }}
+        <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-athletic-crimson" />
+        <span>{{ sandboxStore.errorMessage }}</span>
       </div>
 
       <div
         v-if="sandboxStore.lastFeedback"
-        class="mx-6 mt-4 rounded-xl border border-athletic-emerald/40 bg-athletic-emerald/10 px-4 py-2.5 text-xs text-emerald-200"
+        class="relative z-10 mx-6 mt-3 flex items-center gap-2 rounded-lg border border-athletic-emerald/35 bg-athletic-emerald/[0.08] px-3.5 py-2 text-xs text-emerald-200"
       >
-        {{ sandboxStore.lastFeedback }}
+        <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-athletic-emerald" />
+        <span>{{ sandboxStore.lastFeedback }}</span>
       </div>
 
-      <main class="min-w-0 flex-1 p-6">
+      <main class="relative z-10 min-w-0 flex-1 px-5 py-5 lg:px-7 lg:py-6">
         <slot />
       </main>
     </div>

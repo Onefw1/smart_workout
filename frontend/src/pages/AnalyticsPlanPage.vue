@@ -1,21 +1,191 @@
 <script setup lang="ts">
+import { onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import AuditLogAccordion from '@/components/AuditLogAccordion.vue'
+import DualTrackTrendChart from '@/components/DualTrackTrendChart.vue'
+import WeeklyPlanGrid from '@/components/WeeklyPlanGrid.vue'
+import { getRiskAlertBannerClass } from '@/components/analyticsFormatters'
+import { getAnalyticsTrends, getPlanAuditLogs } from '@/services/analyticsApi'
+import { getWeeklyPlan } from '@/services/plansApi'
+import type {
+  AnalyticsTrendsResponse,
+  AuditLogListResponse,
+  WeeklyPlanResponse,
+  WorkoutPlanDay,
+} from '@/services/types'
 import { useSandboxStore } from '@/stores/sandboxStore'
+import { useTrainerStore } from '@/stores/trainerStore'
 
+const router = useRouter()
 const sandboxStore = useSandboxStore()
+const trainerStore = useTrainerStore()
+
+const trends = ref<AnalyticsTrendsResponse | null>(null)
+const weeklyPlan = ref<WeeklyPlanResponse | null>(null)
+const auditLogs = ref<AuditLogListResponse | null>(null)
+const isLoading = ref(false)
+const errorMessage = ref<string | null>(null)
+
+let requestSeq = 0
+
+async function loadAnalyticsData(): Promise<void> {
+  const seq = ++requestSeq
+  const personaKey = sandboxStore.activePersonaKey
+  isLoading.value = true
+  errorMessage.value = null
+
+  try {
+    const [trendsRes, weeklyRes, logsRes] = await Promise.all([
+      getAnalyticsTrends(personaKey),
+      getWeeklyPlan(personaKey),
+      getPlanAuditLogs(personaKey, 20),
+    ])
+
+    if (seq !== requestSeq) {
+      return
+    }
+    trends.value = trendsRes
+    weeklyPlan.value = weeklyRes
+    auditLogs.value = logsRes
+  } catch (err) {
+    if (seq !== requestSeq) {
+      return
+    }
+    errorMessage.value = err instanceof Error ? err.message : '加载周期趋势与审计数据失败'
+  } finally {
+    if (seq === requestSeq) {
+      isLoading.value = false
+    }
+  }
+}
+
+function onLaunchTrainer(day: WorkoutPlanDay): void {
+  if (!day.can_launch_trainer || !day.default_vision_exercise) {
+    return
+  }
+  const matched = day.exercises.find((ex) => ex.exercise_code === day.default_vision_exercise)
+  trainerStore.setExercisePreset(
+    day.default_vision_exercise,
+    matched?.reps && matched.reps > 0 ? matched.reps : 12,
+    day.plan_id,
+  )
+  void router.push({
+    name: 'trainer',
+    query: { exercise: day.default_vision_exercise },
+  })
+}
+
+watch(
+  [() => sandboxStore.activePersonaKey, () => sandboxStore.revisionTick],
+  () => {
+    void loadAnalyticsData()
+  },
+)
+
+onMounted(() => {
+  void loadAnalyticsData()
+})
 </script>
 
 <template>
-  <section class="space-y-4">
-    <div class="rounded-2xl border border-obsidian-700 bg-obsidian-850 p-6">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="text-base font-semibold text-slate-50">Analytics &amp; Plan 周期趋势与追溯（切片 1 占位路由）</h2>
-        <span class="rounded-full border border-athletic-emerald/40 bg-athletic-emerald/10 px-3 py-1 font-mono text-xs text-emerald-200">
-          Active: {{ sandboxStore.activePersonaKey }}
+  <section class="mx-auto max-w-[1480px] space-y-5">
+    <!-- Page Header -->
+    <header
+      class="linear-card flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3.5"
+    >
+      <div>
+        <p class="linear-kicker font-mono">
+          Cycle Analytics, Forecast &amp; Audit Trail · FR-11 / FR-12
+        </p>
+        <h2 class="mt-0.5 text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
+          Analytics &amp; Plan 周期趋势与追溯
+        </h2>
+      </div>
+      <span
+        class="rounded-md border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 font-mono text-[11px] text-linear-muted"
+      >
+        当前角色 · {{ sandboxStore.activePersonaKey }}
+      </span>
+    </header>
+
+    <!-- Error State -->
+    <div
+      v-if="errorMessage"
+      class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-athletic-crimson/35 bg-athletic-crimson/[0.08] p-4 text-xs text-rose-100"
+    >
+      <span>{{ errorMessage }}</span>
+      <button
+        type="button"
+        class="rounded-md border border-athletic-crimson/45 bg-athletic-crimson/20 px-3 py-1 font-medium text-white"
+        @click="loadAnalyticsData"
+      >
+        重新加载
+      </button>
+    </div>
+
+    <!-- Loading Skeleton -->
+    <div v-else-if="isLoading && !trends" class="space-y-4">
+      <div class="h-24 animate-pulse rounded-xl border border-white/[0.06] bg-linear-surface" />
+      <div class="h-[420px] animate-pulse rounded-xl border border-white/[0.06] bg-linear-surface" />
+      <div class="h-64 animate-pulse rounded-xl border border-white/[0.06] bg-linear-surface" />
+    </div>
+
+    <template v-else-if="trends && weeklyPlan && auditLogs">
+      <!-- 1. 平台期 / 过劳风险预警横幅区 -->
+      <div v-if="trends.risk_alerts.length > 0" class="space-y-2.5">
+        <div
+          v-for="alert in trends.risk_alerts"
+          :key="alert.alert_type"
+          class="rounded-xl border p-4"
+          :class="getRiskAlertBannerClass(alert).container"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span
+                class="rounded-md border px-2 py-0.5 text-[11px] font-medium"
+                :class="getRiskAlertBannerClass(alert).badge"
+              >
+                {{ alert.alert_type === 'overtraining' ? '过劳高危预警' : '平台期提示' }}
+              </span>
+              <h3 class="text-[13px] font-semibold" :class="getRiskAlertBannerClass(alert).title">
+                {{ alert.title }}
+              </h3>
+            </div>
+            <span class="font-mono text-xs tabular-nums text-linear-muted">
+              ACWR {{ trends.acwr_7d_28d.toFixed(2) }}
+            </span>
+          </div>
+          <p class="mt-2 text-xs leading-relaxed text-linear-ink/90">{{ alert.message }}</p>
+          <p class="mt-1 text-xs leading-relaxed text-linear-muted">
+            <span class="font-medium text-linear-ink">处置建议：</span>{{ alert.recommendation }}
+          </p>
+        </div>
+      </div>
+
+      <div
+        v-else
+        class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-athletic-emerald/30 bg-athletic-emerald/[0.06] px-4 py-3 text-xs text-emerald-100"
+      >
+        <div class="flex items-center gap-2">
+          <span class="h-1.5 w-1.5 rounded-full bg-athletic-emerald" />
+          <span class="font-medium text-emerald-200">周期状态健康：</span>
+          <span class="text-linear-muted">
+            近 4 周保持良性渐进超负荷，未触发平台期或连续过劳风险预警。
+          </span>
+        </div>
+        <span class="font-mono tabular-nums text-emerald-300">
+          ACWR {{ trends.acwr_7d_28d.toFixed(2) }}
         </span>
       </div>
-      <p class="mt-3 text-sm text-slate-300">
-        近 4 周实测 + 未来 2 周确定性虚线预测 ECharts 5 看板、平台期/过劳风险预警、7 天周训练课表与可展开智能调优审计日志将在周期分析切片实现。
-      </p>
-    </div>
+
+      <!-- 2. 上半区：ECharts 5 双轨趋势看板（近 4 周实线 + 未来 2 周虚线） -->
+      <DualTrackTrendChart :trends="trends" />
+
+      <!-- 3. 下半区 A：7 天周训练课表视图 -->
+      <WeeklyPlanGrid :weekly-plan="weeklyPlan" @launch-trainer="onLaunchTrainer" />
+
+      <!-- 4. 下半区 B：可展开智能调优审计日志时间线 -->
+      <AuditLogAccordion :items="auditLogs.items" :total="auditLogs.total" />
+    </template>
   </section>
 </template>

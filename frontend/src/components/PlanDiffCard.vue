@@ -31,31 +31,31 @@ const volumeDeltaText = computed(() => formatSignedDelta(props.proposal.volume_d
 
 <template>
   <section
-    class="overflow-hidden rounded-2xl border border-athletic-cyan/45 bg-obsidian-900/95 shadow-[0_0_32px_rgba(6,182,212,0.12)] transition-all"
+    class="overflow-hidden rounded-xl border border-linear-accent/35 bg-linear-panel shadow-linear-elevated transition-all"
     aria-label="自适应课表变更对比卡片"
   >
     <!-- Top Banner: Reasoning Tags & Orchestration Source -->
-    <div class="border-b border-obsidian-700 bg-obsidian-950/80 px-5 py-4">
-      <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="border-b border-white/[0.06] bg-linear-canvas/80 px-4 py-3.5">
+      <div class="flex flex-wrap items-center justify-between gap-2.5">
         <div class="flex flex-wrap items-center gap-2">
           <span
-            class="rounded-full border px-2.5 py-0.5 text-[11px] font-semibold"
+            class="rounded-md border px-2 py-0.5 text-[11px] font-medium"
             :class="
               proposal.is_fallback
-                ? 'border-athletic-amber/55 bg-athletic-amber/15 text-amber-200'
-                : 'border-athletic-cyan/55 bg-athletic-cyan/15 text-cyan-200'
+                ? 'border-athletic-amber/35 bg-athletic-amber/[0.09] text-amber-200'
+                : 'border-linear-accent/45 bg-linear-accent/[0.14] text-indigo-200'
             "
           >
-            {{ proposal.is_fallback ? '规则引擎兜底 · Rule Fallback' : 'AI 混合编排 · LLM' }}
+            {{ proposal.is_fallback ? 'Rule Fallback · 规则兜底' : 'Hybrid LLM · 智能编排' }}
           </span>
           <span
             v-if="proposal.guardrail_triggered"
-            class="rounded-full border border-athletic-crimson/60 bg-athletic-crimson/20 px-2.5 py-0.5 text-[11px] font-semibold text-rose-100"
+            class="rounded-md border border-athletic-crimson/40 bg-athletic-crimson/[0.1] px-2 py-0.5 text-[11px] font-medium text-rose-200"
           >
             安全护栏已介入修正
           </span>
-          <span class="font-mono text-[11px] text-slate-400">
-            草案 #{{ proposal.revision_id }} · 耗时 {{ proposal.latency_ms }} ms
+          <span class="font-mono text-[11px] text-linear-subtle">
+            #{{ proposal.revision_id }} · {{ proposal.latency_ms }} ms
           </span>
         </div>
 
@@ -63,7 +63,7 @@ const volumeDeltaText = computed(() => formatSignedDelta(props.proposal.volume_d
           <span
             v-for="constraint in proposal.constraints"
             :key="constraint"
-            class="rounded-md border border-obsidian-700 bg-obsidian-850 px-2 py-0.5 text-[11px] text-slate-200"
+            class="rounded border border-white/[0.07] bg-white/[0.03] px-2 py-0.5 text-[11px] text-linear-muted"
           >
             {{ formatConstraintLabel(constraint) }}
           </span>
@@ -71,14 +71,14 @@ const volumeDeltaText = computed(() => formatSignedDelta(props.proposal.volume_d
       </div>
 
       <!-- Prominent Reasoning Tags -->
-      <div class="mt-3 flex flex-wrap items-center gap-2">
-        <span class="text-[11px] font-mono uppercase tracking-wider text-slate-400">
-          推理依据：
+      <div class="mt-2.5 flex flex-wrap items-center gap-1.5">
+        <span class="font-mono text-[10px] uppercase tracking-wider text-linear-subtle">
+          推理依据
         </span>
         <span
           v-for="tag in proposal.reasoning_tags"
           :key="tag"
-          class="rounded-lg border border-athletic-sky/45 bg-athletic-sky/15 px-2.5 py-1 text-xs font-semibold text-sky-100"
+          class="rounded-md border border-linear-accent/35 bg-linear-accent/[0.1] px-2 py-0.5 text-[11px] font-medium text-indigo-100"
         >
           {{ tag }}
         </span>
@@ -87,74 +87,76 @@ const volumeDeltaText = computed(() => formatSignedDelta(props.proposal.volume_d
       <!-- Fallback Notice -->
       <div
         v-if="proposal.is_fallback"
-        class="mt-3 rounded-xl border border-athletic-amber/40 bg-athletic-amber/10 px-3.5 py-2 text-xs text-amber-100"
+        class="mt-2.5 rounded-lg border border-athletic-amber/30 bg-athletic-amber/[0.07] px-3 py-2 text-xs text-amber-100/90"
       >
-        <span class="font-semibold">降级提示：</span>
+        <span class="font-medium text-amber-200">降级提示：</span>
         {{ fallbackNotice }}
       </div>
 
       <!-- Guardrail Notes -->
       <div
         v-if="proposal.guardrail_triggered && proposal.guardrail_notes.length > 0"
-        class="mt-2.5 rounded-xl border border-athletic-crimson/45 bg-athletic-crimson/10 px-3.5 py-2 text-xs text-rose-100"
+        class="mt-2 rounded-lg border border-athletic-crimson/35 bg-athletic-crimson/[0.07] px-3 py-2 text-xs text-rose-100/90"
       >
-        <p class="font-semibold">确定性安全护栏说明：</p>
+        <p class="font-medium text-rose-200">确定性安全护栏说明：</p>
         <ul class="mt-1 list-inside list-disc space-y-0.5">
           <li v-for="note in proposal.guardrail_notes" :key="note">{{ note }}</li>
         </ul>
       </div>
 
-      <p class="mt-3 text-xs leading-relaxed text-slate-200">
+      <p class="mt-2.5 text-xs leading-relaxed text-linear-muted">
         {{ proposal.explanation }}
       </p>
     </div>
 
     <!-- Summary Metrics Comparison Strip -->
-    <div class="grid grid-cols-1 gap-3 border-b border-obsidian-700 bg-obsidian-850/70 px-5 py-3.5 sm:grid-cols-3">
-      <div class="rounded-xl border border-obsidian-700/80 bg-obsidian-900 p-3">
-        <p class="text-[11px] text-slate-400">预计总时长对比</p>
-        <div class="mt-1 flex items-baseline gap-2 font-mono">
-          <span class="text-xs text-slate-400 line-through">
+    <div
+      class="grid grid-cols-1 gap-2.5 border-b border-white/[0.06] bg-white/[0.015] px-4 py-3 sm:grid-cols-3"
+    >
+      <div class="linear-subcard rounded-lg px-3 py-2.5">
+        <p class="text-[11px] text-linear-subtle">预计总时长对比</p>
+        <div class="mt-1 flex items-baseline gap-2 font-mono tabular-nums">
+          <span class="text-xs text-linear-subtle line-through">
             {{ proposal.before_plan.estimated_duration_min }}m
           </span>
-          <span class="text-slate-500">→</span>
-          <span class="text-base font-bold text-emerald-300">
+          <span class="text-linear-subtle">→</span>
+          <span class="text-sm font-semibold text-emerald-300">
             {{ proposal.after_plan.estimated_duration_min }} 分钟
           </span>
-          <span class="ml-auto text-xs text-athletic-sky">{{ durationDeltaText }}</span>
+          <span class="ml-auto text-[11px] text-linear-accent-soft">{{ durationDeltaText }}</span>
         </div>
       </div>
 
-      <div class="rounded-xl border border-obsidian-700/80 bg-obsidian-900 p-3">
-        <p class="text-[11px] text-slate-400">总训练容量对比</p>
-        <div class="mt-1 flex items-baseline gap-2 font-mono">
-          <span class="text-xs text-slate-400 line-through">
+      <div class="linear-subcard rounded-lg px-3 py-2.5">
+        <p class="text-[11px] text-linear-subtle">总训练容量对比</p>
+        <div class="mt-1 flex items-baseline gap-2 font-mono tabular-nums">
+          <span class="text-xs text-linear-subtle line-through">
             {{ proposal.before_plan.total_volume_score.toFixed(1) }}
           </span>
-          <span class="text-slate-500">→</span>
-          <span class="text-base font-bold text-athletic-sky">
+          <span class="text-linear-subtle">→</span>
+          <span class="text-sm font-semibold text-linear-ink">
             {{ proposal.after_plan.total_volume_score.toFixed(1) }}
           </span>
-          <span class="ml-auto text-xs text-amber-300">{{ volumeDeltaText }}</span>
+          <span class="ml-auto text-[11px] text-amber-300">{{ volumeDeltaText }}</span>
         </div>
       </div>
 
-      <div class="rounded-xl border border-obsidian-700/80 bg-obsidian-900 p-3">
-        <p class="text-[11px] text-slate-400">决策时生理快照</p>
+      <div class="linear-subcard rounded-lg px-3 py-2.5">
+        <p class="text-[11px] text-linear-subtle">决策时生理快照</p>
         <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
-          <span class="font-mono font-semibold text-slate-100">
+          <span class="font-mono font-medium tabular-nums text-linear-ink">
             准备度 {{ proposal.physiological_snapshot.readiness_score.toFixed(1) }}
           </span>
           <span
             v-for="rm in proposal.physiological_snapshot.red_muscles"
             :key="rm.muscle_key"
-            class="rounded bg-athletic-crimson/20 px-1.5 py-0.5 font-mono text-[10px] text-rose-200"
+            class="rounded border border-athletic-crimson/35 bg-athletic-crimson/[0.1] px-1.5 py-0.5 font-mono text-[10px] text-rose-200"
           >
-            红区 {{ rm.display_name }} {{ Math.round(rm.fatigue_score) }}
+            {{ rm.display_name }} {{ Math.round(rm.fatigue_score) }}
           </span>
           <span
             v-if="proposal.physiological_snapshot.red_muscles.length === 0"
-            class="rounded bg-athletic-emerald/15 px-1.5 py-0.5 text-[10px] text-emerald-200"
+            class="rounded border border-athletic-emerald/30 bg-athletic-emerald/[0.08] px-1.5 py-0.5 text-[10px] text-emerald-200"
           >
             无红区肌群
           </span>
@@ -163,38 +165,38 @@ const volumeDeltaText = computed(() => formatSignedDelta(props.proposal.volume_d
     </div>
 
     <!-- Per-Exercise Diff List -->
-    <div class="space-y-2.5 p-5">
-      <div class="flex items-center justify-between text-xs text-slate-400">
+    <div class="space-y-2 p-4">
+      <div class="flex items-center justify-between text-xs text-linear-subtle">
         <span>
-          原方案：<strong class="text-slate-300">{{ proposal.before_plan.title }}</strong>
+          原方案：<strong class="font-medium text-linear-muted">{{ proposal.before_plan.title }}</strong>
         </span>
         <span>
-          新方案：<strong class="text-emerald-300">{{ proposal.after_plan.title }}</strong>
+          新方案：<strong class="font-medium text-emerald-300">{{ proposal.after_plan.title }}</strong>
         </span>
       </div>
 
       <div
         v-for="(item, idx) in proposal.diff_items"
         :key="`${item.change_type}-${idx}`"
-        class="rounded-xl border p-3.5 transition-colors"
+        class="rounded-lg border p-3 transition-colors"
         :class="getDiffChangeMeta(item.change_type).borderClass"
       >
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2">
             <span
-              class="rounded-md border px-2 py-0.5 text-[11px] font-semibold"
+              class="rounded border px-1.5 py-0.5 text-[10px] font-medium"
               :class="getDiffChangeMeta(item.change_type).badgeClass"
             >
               {{ getDiffChangeMeta(item.change_type).label }}
             </span>
             <span
-              class="rounded-md bg-obsidian-950/75 px-2 py-0.5 font-mono text-[11px] text-sky-200"
+              class="rounded border border-white/[0.06] bg-linear-canvas px-1.5 py-0.5 font-mono text-[10px] text-linear-accent-soft"
             >
               {{ item.reason_tag }}
             </span>
           </div>
 
-          <div class="flex items-center gap-2 font-mono text-[11px] text-slate-300">
+          <div class="flex items-center gap-2 font-mono text-[11px] tabular-nums text-linear-muted">
             <span v-if="item.sets_delta !== 0">
               组数 {{ formatSignedDelta(item.sets_delta, '') }}
             </span>
@@ -207,34 +209,34 @@ const volumeDeltaText = computed(() => formatSignedDelta(props.proposal.volume_d
           </div>
         </div>
 
-        <div class="mt-2.5 grid grid-cols-1 gap-2.5 md:grid-cols-2">
+        <div class="mt-2.5 grid grid-cols-1 gap-2 md:grid-cols-2">
           <!-- Original Exercise -->
           <div
             v-if="item.before_exercise"
-            class="rounded-lg border border-obsidian-700/70 bg-obsidian-950/60 px-3 py-2"
+            class="rounded-md border border-white/[0.06] bg-linear-canvas/70 px-3 py-2"
             :class="
               item.change_type === 'removed' || item.change_type === 'replaced'
-                ? 'opacity-65'
+                ? 'opacity-60'
                 : ''
             "
           >
-            <p class="text-[10px] font-mono uppercase text-slate-500">原动作</p>
+            <p class="font-mono text-[10px] uppercase text-linear-subtle">原动作</p>
             <p
-              class="mt-0.5 text-sm font-medium"
+              class="mt-0.5 text-[13px] font-medium"
               :class="
                 item.change_type === 'removed' || item.change_type === 'replaced'
-                  ? 'text-slate-400 line-through'
-                  : 'text-slate-200'
+                  ? 'text-linear-muted line-through'
+                  : 'text-linear-ink'
               "
             >
               {{ item.before_exercise.name }}
             </p>
             <p
-              class="mt-0.5 font-mono text-xs"
+              class="mt-0.5 font-mono text-[11px]"
               :class="
                 item.change_type === 'removed' || item.change_type === 'replaced'
-                  ? 'text-slate-500 line-through'
-                  : 'text-slate-400'
+                  ? 'text-linear-subtle line-through'
+                  : 'text-linear-muted'
               "
             >
               {{ formatExercisePrescription(item.before_exercise) }} ·
@@ -243,7 +245,7 @@ const volumeDeltaText = computed(() => formatSignedDelta(props.proposal.volume_d
           </div>
           <div
             v-else
-            class="flex items-center rounded-lg border border-dashed border-obsidian-700/60 bg-obsidian-950/30 px-3 py-2 text-xs text-slate-500"
+            class="flex items-center rounded-md border border-dashed border-white/[0.08] bg-linear-canvas/35 px-3 py-2 text-xs text-linear-subtle"
           >
             原计划无此动作（本次新增）
           </div>
@@ -251,41 +253,41 @@ const volumeDeltaText = computed(() => formatSignedDelta(props.proposal.volume_d
           <!-- New / Replacement Exercise -->
           <div
             v-if="item.after_exercise"
-            class="rounded-lg border px-3 py-2"
+            class="rounded-md border px-3 py-2"
             :class="
               item.change_type === 'kept'
-                ? 'border-obsidian-700/70 bg-obsidian-900'
-                : 'border-athletic-emerald/45 bg-athletic-emerald/10'
+                ? 'border-white/[0.06] bg-linear-surface'
+                : 'border-athletic-emerald/30 bg-athletic-emerald/[0.06]'
             "
           >
-            <p class="text-[10px] font-mono uppercase text-emerald-300/80">
+            <p class="font-mono text-[10px] uppercase text-emerald-300/80">
               {{ item.change_type === 'kept' ? '保留执行' : '调整后动作' }}
             </p>
             <div class="mt-0.5 flex items-center gap-2">
-              <p class="text-sm font-semibold text-slate-50">
+              <p class="text-[13px] font-medium text-linear-ink">
                 {{ item.after_exercise.name }}
               </p>
               <span
                 v-if="item.after_exercise.vision_supported"
-                class="rounded bg-athletic-cyan/20 px-1.5 py-0.5 text-[10px] text-cyan-200"
+                class="rounded border border-linear-accent/40 bg-linear-accent/15 px-1.5 py-0.5 text-[10px] text-indigo-200"
               >
                 AI 纠偏支持
               </span>
             </div>
-            <p class="mt-0.5 font-mono text-xs text-emerald-200">
+            <p class="mt-0.5 font-mono text-[11px] text-emerald-300">
               {{ formatExercisePrescription(item.after_exercise) }} ·
               {{ item.after_exercise.estimated_min }} 分钟
             </p>
           </div>
           <div
             v-else
-            class="flex items-center rounded-lg border border-dashed border-athletic-crimson/35 bg-athletic-crimson/5 px-3 py-2 text-xs text-rose-200/80"
+            class="flex items-center rounded-md border border-dashed border-athletic-crimson/30 bg-athletic-crimson/[0.04] px-3 py-2 text-xs text-rose-200/80"
           >
             已安全移除该动作
           </div>
         </div>
 
-        <p class="mt-2 text-xs text-slate-300">
+        <p class="mt-2 text-xs text-linear-muted">
           {{ item.reason_detail }}
         </p>
       </div>
@@ -293,16 +295,16 @@ const volumeDeltaText = computed(() => formatSignedDelta(props.proposal.volume_d
 
     <!-- Action Bar -->
     <div
-      class="flex flex-wrap items-center justify-between gap-3 border-t border-obsidian-700 bg-obsidian-950/80 px-5 py-3.5"
+      class="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.06] bg-linear-canvas/80 px-4 py-3"
     >
-      <p class="text-xs text-slate-400">
+      <p class="text-xs text-linear-subtle">
         确认采纳后将实时更新今日/周训练课表，并自动写入不可篡改的智能调优审计日志。
       </p>
-      <div class="flex items-center gap-2.5">
+      <div class="flex items-center gap-2">
         <button
           type="button"
           :disabled="isAdopting || isDiscarding"
-          class="rounded-xl border border-obsidian-700 bg-obsidian-800 px-4 py-2 text-xs font-medium text-slate-200 transition-colors hover:border-slate-500 hover:bg-obsidian-700 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+          class="linear-btn-ghost rounded-lg px-3.5 py-1.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-45"
           @click="emit('discard')"
         >
           {{ isDiscarding ? '放弃中...' : '放弃并重置' }}
@@ -310,7 +312,7 @@ const volumeDeltaText = computed(() => formatSignedDelta(props.proposal.volume_d
         <button
           type="button"
           :disabled="isAdopting || isDiscarding"
-          class="rounded-xl border border-athletic-emerald/60 bg-athletic-emerald/20 px-5 py-2 text-xs font-semibold text-emerald-100 shadow-lg shadow-athletic-emerald/10 transition-colors hover:bg-athletic-emerald/30 disabled:cursor-not-allowed disabled:opacity-50"
+          class="linear-btn-primary rounded-lg px-4 py-1.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-45"
           @click="emit('adopt')"
         >
           {{ isAdopting ? '采纳应用中...' : '确认采纳此方案' }}

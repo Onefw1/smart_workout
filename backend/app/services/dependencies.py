@@ -3,11 +3,13 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.database import get_db
+from app.repositories.analytics_repository import AnalyticsRepository
 from app.repositories.dashboard_repository import DashboardRepository
 from app.repositories.plan_repository import PlanRepository
 from app.repositories.sandbox_repository import SandboxRepository
 from app.repositories.session_repository import SessionRepository
 from app.repositories.system_repository import SystemRepository
+from app.services.analytics_service import AnalyticsService
 from app.services.dashboard_service import DashboardService
 from app.services.health_service import HealthService
 from app.services.llm_client import OpenAICompatibleLLMClient
@@ -56,4 +58,11 @@ def get_plan_orchestrator_service(
         db=db,
         repo=PlanRepository(db),
         llm_client=llm_client,
+    )
+
+
+def get_analytics_service(db: Session = Depends(get_db)) -> AnalyticsService:
+    return AnalyticsService(
+        db=db,
+        repo=AnalyticsRepository(db),
     )

@@ -448,3 +448,57 @@ export interface SessionReviewDetail {
   next_set_advice: string
   reps: RepMetricDetail[]
 }
+
+// ---------- Analytics Dual-Track Trends & Audit Logs ----------
+export const WEEK_LABELS = ['W-3', 'W-2', 'W-1', 'W0', 'W+1', 'W+2'] as const
+export type WeekLabel = (typeof WEEK_LABELS)[number]
+
+export interface WeeklyTrendPoint {
+  week_label: WeekLabel
+  week_start_date: string
+  week_end_date: string
+  is_forecast: boolean
+  weekly_load: number
+  avg_quality_score: number
+  avg_readiness_score: number
+  sessions_count: number
+}
+
+export interface AnalyticsTrendsResponse {
+  persona_key: PersonaKey
+  calculated_at: string
+  history_weeks: WeeklyTrendPoint[]
+  forecast_weeks: WeeklyTrendPoint[]
+  acwr_7d_28d: number
+  consecutive_low_readiness_days: number
+  quality_score_2w_delta: number
+  risk_alerts: RiskAlert[]
+}
+
+export interface AuditLogItem {
+  revision_id: number
+  plan_date: string
+  adopted_at: string
+  status: 'adopted'
+  constraints: StateConstraintKey[]
+  custom_note: string | null
+  orchestration_source: OrchestrationSource
+  fallback_reason: FallbackReason | null
+  is_fallback: boolean
+  guardrail_triggered: boolean
+  guardrail_notes: string[]
+  reasoning_tags: string[]
+  explanation: string
+  physiological_snapshot: PhysiologicalSnapshot
+  before_plan: PlanSnapshot
+  after_plan: PlanSnapshot
+  diff_items: PlanDiffItem[]
+  duration_delta_min: number
+  volume_delta_pct: number
+}
+
+export interface AuditLogListResponse {
+  persona_key: PersonaKey
+  total: number
+  items: AuditLogItem[]
+}

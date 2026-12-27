@@ -57,15 +57,15 @@ let adaptRequestSeq = 0
 const todayPlanStatusClass = computed(() => {
   const status = overview.value?.today_plan.status
   if (status === 'adjusted') {
-    return 'border-athletic-cyan/50 bg-athletic-cyan/15 text-cyan-200'
+    return 'border-linear-accent/45 bg-linear-accent/[0.12] text-indigo-200'
   }
   if (status === 'completed') {
-    return 'border-athletic-emerald/50 bg-athletic-emerald/15 text-emerald-200'
+    return 'border-athletic-emerald/35 bg-athletic-emerald/[0.08] text-emerald-200'
   }
   if (status === 'rest') {
-    return 'border-obsidian-700 bg-obsidian-800 text-slate-300'
+    return 'border-white/[0.08] bg-white/[0.03] text-linear-muted'
   }
-  return 'border-athletic-sky/45 bg-athletic-sky/15 text-sky-200'
+  return 'border-white/[0.1] bg-white/[0.04] text-linear-ink'
 })
 
 async function loadDashboardData(preserveMuscleSelection = false): Promise<void> {
@@ -284,19 +284,19 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="mx-auto max-w-[1600px] space-y-6">
+  <section class="mx-auto max-w-[1480px] space-y-5">
     <!-- Error State -->
     <div
       v-if="loadError"
-      class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-athletic-crimson/60 bg-athletic-crimson/10 p-5 text-sm text-rose-100"
+      class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-athletic-crimson/35 bg-athletic-crimson/[0.08] p-4 text-xs text-rose-100"
     >
       <div>
-        <p class="font-semibold">无法加载 Dashboard 实时状态</p>
-        <p class="mt-1 text-xs text-rose-200/90">{{ loadError }}</p>
+        <p class="font-semibold text-rose-200">无法加载 Dashboard 实时状态</p>
+        <p class="mt-0.5 text-rose-200/80">{{ loadError }}</p>
       </div>
       <button
         type="button"
-        class="rounded-xl border border-athletic-crimson/60 bg-athletic-crimson/20 px-4 py-2 text-xs font-semibold text-white hover:bg-athletic-crimson/30"
+        class="rounded-lg border border-athletic-crimson/45 bg-athletic-crimson/20 px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-athletic-crimson/30"
         @click="loadDashboardData(false)"
       >
         重新加载
@@ -304,15 +304,17 @@ onMounted(() => {
     </div>
 
     <!-- Skeleton Loading State (initial load only) -->
-    <div v-else-if="isLoadingDashboard && !overview" class="space-y-6">
-      <div class="grid grid-cols-1 gap-4 xl:grid-cols-3">
+    <div v-else-if="isLoadingDashboard && !overview" class="space-y-4">
+      <div class="grid grid-cols-1 gap-3.5 xl:grid-cols-3">
         <div
           v-for="idx in 3"
           :key="idx"
-          class="h-40 animate-pulse rounded-2xl border border-obsidian-700 bg-obsidian-850"
+          class="h-36 animate-pulse rounded-xl border border-white/[0.06] bg-linear-surface"
         />
       </div>
-      <div class="h-[440px] animate-pulse rounded-2xl border border-obsidian-700 bg-obsidian-850" />
+      <div
+        class="h-[440px] animate-pulse rounded-xl border border-white/[0.06] bg-linear-surface"
+      />
     </div>
 
     <!-- Main Dashboard Content -->
@@ -330,100 +332,104 @@ onMounted(() => {
       />
 
       <!-- 3. 今日训练课表 + 快捷状态胶囊与自适应 Diff 视图 -->
-      <div class="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        <!-- Left: Today Plan Summary Card -->
-        <article
-          class="flex flex-col justify-between rounded-2xl border border-obsidian-700 bg-obsidian-850 p-5 xl:col-span-5"
-        >
-          <div class="space-y-4">
-            <div class="flex flex-wrap items-start justify-between gap-2 border-b border-obsidian-700 pb-3.5">
+      <div class="grid grid-cols-1 gap-4 xl:grid-cols-12">
+        <!-- Left: Today Plan Summary Card (Linear Issue-List Aesthetics) -->
+        <article class="linear-card flex flex-col justify-between rounded-xl p-4 xl:col-span-5">
+          <div class="space-y-3.5">
+            <div
+              class="flex flex-wrap items-start justify-between gap-2 border-b border-white/[0.06] pb-3"
+            >
               <div>
-                <p class="text-xs font-mono uppercase tracking-[0.16em] text-slate-400">
-                  Today's Workout Plan · {{ overview.today_plan.plan_date }}
+                <p class="linear-kicker font-mono">
+                  Today's Workout · {{ overview.today_plan.plan_date }}
                 </p>
-                <h2 class="mt-1 text-base font-semibold text-slate-50">
+                <h2 class="mt-0.5 text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
                   {{ overview.today_plan.title }}
                 </h2>
               </div>
               <span
-                class="rounded-full border px-2.5 py-0.5 text-[11px] font-semibold"
+                class="rounded-md border px-2 py-0.5 text-[11px] font-medium"
                 :class="todayPlanStatusClass"
               >
                 {{ getPlanStatusLabel(overview.today_plan.status) }}
               </span>
             </div>
 
-            <div class="grid grid-cols-3 gap-2.5 text-center">
-              <div class="rounded-xl border border-obsidian-700/80 bg-obsidian-900 p-2.5">
-                <p class="text-[11px] text-slate-400">预计耗时</p>
-                <p class="mt-0.5 font-mono text-base font-bold text-slate-100">
+            <div class="grid grid-cols-3 gap-2">
+              <div class="linear-subcard rounded-lg px-3 py-2">
+                <p class="text-[11px] text-linear-subtle">预计耗时</p>
+                <p class="mt-0.5 font-mono text-base font-semibold tabular-nums text-linear-ink">
                   {{ overview.today_plan.estimated_duration_min }}m
                 </p>
               </div>
-              <div class="rounded-xl border border-obsidian-700/80 bg-obsidian-900 p-2.5">
-                <p class="text-[11px] text-slate-400">今日容量</p>
-                <p class="mt-0.5 font-mono text-base font-bold text-athletic-sky">
+              <div class="linear-subcard rounded-lg px-3 py-2">
+                <p class="text-[11px] text-linear-subtle">今日容量</p>
+                <p
+                  class="mt-0.5 font-mono text-base font-semibold tabular-nums text-linear-accent-soft"
+                >
                   {{ overview.today_plan.total_volume_score.toFixed(1) }}
                 </p>
               </div>
-              <div class="rounded-xl border border-obsidian-700/80 bg-obsidian-900 p-2.5">
-                <p class="text-[11px] text-slate-400">动作数量</p>
-                <p class="mt-0.5 font-mono text-base font-bold text-emerald-300">
+              <div class="linear-subcard rounded-lg px-3 py-2">
+                <p class="text-[11px] text-linear-subtle">动作数量</p>
+                <p class="mt-0.5 font-mono text-base font-semibold tabular-nums text-emerald-300">
                   {{ overview.today_plan.exercises.length }} 项
                 </p>
               </div>
             </div>
 
-            <!-- Exercises List -->
-            <div class="space-y-2">
+            <!-- Exercises Linear List -->
+            <div class="divide-y divide-white/[0.05] overflow-hidden rounded-lg border border-white/[0.06] bg-linear-panel">
               <div
                 v-for="ex in overview.today_plan.exercises"
                 :key="ex.exercise_code"
-                class="flex items-center justify-between gap-3 rounded-xl border border-obsidian-700/80 bg-obsidian-900/90 px-3.5 py-2.5"
+                class="flex items-center justify-between gap-3 px-3 py-2.5 transition-colors hover:bg-white/[0.025]"
               >
                 <div class="min-w-0">
                   <div class="flex flex-wrap items-center gap-1.5">
-                    <span class="text-sm font-medium text-slate-100">{{ ex.name }}</span>
+                    <span class="text-[13px] font-medium text-linear-ink">{{ ex.name }}</span>
                     <span
                       v-if="ex.vision_supported"
-                      class="rounded bg-athletic-cyan/20 px-1.5 py-0.5 text-[10px] font-medium text-cyan-200"
+                      class="rounded border border-linear-accent/40 bg-linear-accent/[0.12] px-1.5 py-0.5 text-[10px] font-medium text-indigo-200"
                     >
                       视觉纠偏
                     </span>
                     <span
                       v-if="ex.knee_load === 'high'"
-                      class="rounded bg-athletic-amber/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-200"
+                      class="rounded border border-athletic-amber/35 bg-athletic-amber/[0.08] px-1.5 py-0.5 text-[10px] font-medium text-amber-200"
                     >
                       高膝压
                     </span>
                   </div>
-                  <p class="mt-0.5 text-[11px] text-slate-400">
+                  <p class="mt-0.5 text-[11px] text-linear-subtle">
                     主肌群：{{ ex.primary_muscles.map((m) => MUSCLE_NAME_MAP[m]).join('、') }}
                   </p>
                 </div>
 
-                <div class="shrink-0 text-right font-mono">
-                  <p class="text-xs font-semibold text-slate-100">
+                <div class="shrink-0 text-right font-mono tabular-nums">
+                  <p class="text-xs font-medium text-linear-ink">
                     {{ formatExercisePrescription(ex) }}
                   </p>
-                  <p class="text-[11px] text-slate-400">{{ ex.estimated_min }} 分钟</p>
+                  <p class="text-[11px] text-linear-subtle">{{ ex.estimated_min }} 分钟</p>
                 </div>
               </div>
             </div>
           </div>
 
-          <div class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-obsidian-700 pt-3.5">
-            <span class="text-[11px] text-slate-400">
+          <div
+            class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-3"
+          >
+            <span class="text-[11px] text-linear-subtle">
               {{
                 overview.today_plan.can_launch_trainer
-                  ? '今日包含支持端侧 MediaPipe 纠偏的动作'
-                  : '当前课表以低负荷恢复/无视觉动作组成'
+                  ? '今日包含端侧 MediaPipe 纠偏动作'
+                  : '当前课表以低负荷恢复动作组成'
               }}
             </span>
             <button
               v-if="overview.today_plan.can_launch_trainer"
               type="button"
-              class="rounded-xl border border-athletic-emerald/55 bg-athletic-emerald/20 px-4 py-2 text-xs font-semibold text-emerald-100 transition-colors hover:bg-athletic-emerald/30"
+              class="linear-btn-primary rounded-lg px-3.5 py-1.5 text-xs font-medium"
               @click="onLaunchTrainer"
             >
               前往 AI Trainer 实时纠偏
@@ -432,7 +438,7 @@ onMounted(() => {
         </article>
 
         <!-- Right: State Capsules + Expandable Diff Card -->
-        <div class="space-y-4 rounded-2xl border border-obsidian-700 bg-obsidian-850 p-5 xl:col-span-7">
+        <div class="linear-card space-y-4 rounded-xl p-4 xl:col-span-7">
           <StateCapsuleSelector
             :selected-constraints="selectedConstraints"
             :custom-note="customNote"
@@ -448,29 +454,33 @@ onMounted(() => {
           <!-- Feedback / Error Banners -->
           <div
             v-if="actionFeedback"
-            class="rounded-xl border border-athletic-emerald/45 bg-athletic-emerald/10 px-4 py-2.5 text-xs text-emerald-200"
+            class="flex items-center gap-2 rounded-lg border border-athletic-emerald/35 bg-athletic-emerald/[0.08] px-3.5 py-2 text-xs text-emerald-200"
           >
-            {{ actionFeedback }}
+            <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-athletic-emerald" />
+            <span>{{ actionFeedback }}</span>
           </div>
 
           <div
             v-if="adaptError"
-            class="rounded-xl border border-athletic-crimson/55 bg-athletic-crimson/10 px-4 py-2.5 text-xs text-rose-200"
+            class="flex items-center gap-2 rounded-lg border border-athletic-crimson/35 bg-athletic-crimson/[0.08] px-3.5 py-2 text-xs text-rose-200"
           >
-            {{ adaptError }}
+            <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-athletic-crimson" />
+            <span>{{ adaptError }}</span>
           </div>
 
           <!-- Adapting Loading State -->
           <div
             v-if="isAdapting"
-            class="flex items-center gap-3 rounded-2xl border border-athletic-cyan/40 bg-obsidian-900/90 px-5 py-6 text-xs text-cyan-100"
+            class="flex items-center gap-3 rounded-xl border border-linear-accent/35 bg-linear-canvas/80 px-4 py-5 text-xs text-indigo-100"
           >
             <span
-              class="h-4 w-4 animate-spin rounded-full border-2 border-athletic-cyan border-t-transparent"
+              class="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-linear-accent-soft border-t-transparent"
             />
             <div>
-              <p class="font-semibold">正在结合 72h 肌群疲劳分布与安全护栏实时重排课表...</p>
-              <p class="mt-0.5 text-slate-400">
+              <p class="font-medium text-linear-ink">
+                正在结合 72h 肌群疲劳分布与安全护栏实时重排课表...
+              </p>
+              <p class="mt-0.5 text-linear-subtle">
                 上游大模型硬超时 ≤ 3.0s，异常时将自动切换确定性规则引擎无感兜底。
               </p>
             </div>
@@ -491,7 +501,7 @@ onMounted(() => {
           <!-- Idle Hint when no capsule selected -->
           <div
             v-if="!activeProposal && !isAdapting"
-            class="rounded-2xl border border-dashed border-obsidian-700 bg-obsidian-900/50 px-5 py-6 text-center text-xs text-slate-400"
+            class="rounded-lg border border-dashed border-white/[0.09] bg-linear-canvas/40 px-4 py-6 text-center text-xs text-linear-subtle"
           >
             点击上方任意状态胶囊（可多选组合），实时预览「原计划 vs 调整后」结构化 Diff 对比卡片与推理依据标签。
           </div>
@@ -500,9 +510,9 @@ onMounted(() => {
 
       <!-- 4. 运动安全声明（NG-07 非医疗诊断边界） -->
       <footer
-        class="rounded-xl border border-obsidian-700/70 bg-obsidian-900/60 px-4 py-3 text-[11px] leading-relaxed text-slate-400"
+        class="rounded-lg border border-white/[0.05] bg-white/[0.015] px-4 py-2.5 text-[11px] leading-relaxed text-linear-subtle"
       >
-        <span class="font-semibold text-slate-300">运动安全提示：</span>
+        <span class="font-medium text-linear-muted">运动安全提示：</span>
         {{ overview.safety_disclaimer }}
       </footer>
     </template>
@@ -512,12 +522,12 @@ onMounted(() => {
 <style scoped>
 .diff-expand-enter-active,
 .diff-expand-leave-active {
-  transition: all 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: all 0.24s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .diff-expand-enter-from,
 .diff-expand-leave-to {
   opacity: 0;
-  transform: translateY(-8px) scale(0.99);
+  transform: translateY(-6px) scale(0.99);
 }
 </style>

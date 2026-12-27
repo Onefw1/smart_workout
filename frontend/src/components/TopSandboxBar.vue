@@ -8,16 +8,28 @@ const route = useRoute()
 const sandboxStore = useSandboxStore()
 
 const pageTitle = computed(() => String(route.meta.title ?? 'smart-fitness-coach'))
+const shortLabel = computed(() => String(route.meta.shortLabel ?? 'Workspace'))
+
+const readinessDotClass = computed(() => {
+  const level = sandboxStore.activePersona?.readiness_level
+  if (level === 'overtrained') {
+    return 'bg-athletic-crimson'
+  }
+  if (level === 'moderate') {
+    return 'bg-athletic-amber'
+  }
+  return 'bg-athletic-emerald'
+})
 
 const readinessBadgeClass = computed(() => {
   const level = sandboxStore.activePersona?.readiness_level
   if (level === 'overtrained') {
-    return 'border-athletic-crimson/50 bg-athletic-crimson/15 text-rose-200'
+    return 'border-athletic-crimson/35 bg-athletic-crimson/[0.08] text-rose-200'
   }
   if (level === 'moderate') {
-    return 'border-athletic-amber/50 bg-athletic-amber/15 text-amber-200'
+    return 'border-athletic-amber/35 bg-athletic-amber/[0.08] text-amber-200'
   }
-  return 'border-athletic-emerald/50 bg-athletic-emerald/15 text-emerald-200'
+  return 'border-athletic-emerald/35 bg-athletic-emerald/[0.08] text-emerald-200'
 })
 
 function onSelectPersona(personaKey: PersonaKey): void {
@@ -31,39 +43,28 @@ function onResetSandbox(): void {
 
 <template>
   <header
-    class="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-4 border-b border-obsidian-700 bg-obsidian-900/90 px-6 py-3 backdrop-blur-md"
+    class="sticky top-0 z-20 flex min-h-[52px] flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] bg-linear-panel/85 px-5 py-2 backdrop-blur-md lg:px-7"
   >
-    <div class="flex min-w-0 items-center gap-4">
-      <div class="min-w-0">
-        <p class="text-[11px] font-mono uppercase tracking-[0.18em] text-athletic-sky">
-          smart-fitness-coach · Demo Sandbox
-        </p>
-        <h1 class="truncate text-lg font-semibold tracking-tight text-slate-50">
-          {{ pageTitle }}
-        </h1>
-      </div>
-
-      <div
-        v-if="sandboxStore.health"
-        class="hidden items-center gap-2 rounded-full border border-obsidian-700 bg-obsidian-850 px-3 py-1 text-xs text-slate-300 xl:flex"
-      >
-        <span
-          class="h-2 w-2 rounded-full"
-          :class="
-            sandboxStore.health.status === 'ok' ? 'bg-athletic-emerald' : 'bg-athletic-crimson'
-          "
-        />
-        <span>API {{ sandboxStore.health.status.toUpperCase() }}</span>
-        <span class="text-slate-600">|</span>
-        <span class="font-mono text-slate-200">
-          {{ sandboxStore.health.llm_mode === 'hybrid_llm' ? 'Hybrid LLM' : 'Rule Fallback' }}
-        </span>
-      </div>
+    <!-- Left Breadcrumb -->
+    <div class="flex min-w-0 items-center gap-2">
+      <span class="hidden text-xs font-medium text-linear-subtle sm:inline">
+        Demo Sandbox
+      </span>
+      <span class="hidden text-xs text-white/20 sm:inline">/</span>
+      <span class="hidden font-mono text-[11px] text-linear-muted md:inline">
+        {{ shortLabel }}
+      </span>
+      <span class="hidden text-xs text-white/20 md:inline">/</span>
+      <h1 class="truncate text-[13px] font-semibold tracking-[-0.015em] text-linear-ink">
+        {{ pageTitle }}
+      </h1>
     </div>
 
-    <div class="flex flex-wrap items-center gap-2.5">
+    <!-- Right Controls -->
+    <div class="flex flex-wrap items-center gap-2">
+      <!-- Segmented Persona Switcher -->
       <div
-        class="inline-flex items-center rounded-xl border border-obsidian-700 bg-obsidian-950/90 p-1"
+        class="inline-flex items-center rounded-lg border border-white/[0.07] bg-linear-canvas p-0.5"
         role="group"
         aria-label="演示沙盒角色切换"
       >
@@ -73,18 +74,16 @@ function onResetSandbox(): void {
           type="button"
           :aria-pressed="persona.persona_key === sandboxStore.activePersonaKey"
           :disabled="sandboxStore.isLoading || sandboxStore.isResetting"
-          class="flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium transition-all disabled:opacity-60"
+          class="flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-all disabled:opacity-60"
           :class="
             persona.persona_key === sandboxStore.activePersonaKey
-              ? persona.persona_key === 'overtrained_alert'
-                ? 'bg-athletic-crimson/20 text-rose-100 shadow-sm ring-1 ring-athletic-crimson/60'
-                : 'bg-athletic-emerald/20 text-emerald-100 shadow-sm ring-1 ring-athletic-emerald/60'
-              : 'text-slate-400 hover:bg-obsidian-800 hover:text-slate-100'
+              ? 'bg-linear-hover text-linear-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] ring-1 ring-white/[0.1]'
+              : 'text-linear-muted hover:text-linear-ink'
           "
           @click="onSelectPersona(persona.persona_key)"
         >
           <span
-            class="h-2 w-2 rounded-full"
+            class="h-1.5 w-1.5 rounded-full"
             :class="
               persona.persona_key === 'overtrained_alert'
                 ? 'bg-athletic-crimson'
@@ -96,28 +95,31 @@ function onResetSandbox(): void {
 
         <span
           v-if="sandboxStore.personas.length === 0"
-          class="px-3 py-1.5 text-xs text-slate-400"
+          class="px-2.5 py-1 text-xs text-linear-muted"
         >
-          {{ sandboxStore.isLoading ? '正在加载沙盒角色...' : '后端未连接' }}
+          {{ sandboxStore.isLoading ? '加载角色中...' : '后端未连接' }}
         </span>
       </div>
 
+      <!-- Compact Readiness Telemetry Pill -->
       <div
         v-if="sandboxStore.activePersona"
-        class="hidden items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-mono lg:flex"
+        class="hidden items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-[11px] tabular-nums lg:flex"
         :class="readinessBadgeClass"
       >
+        <span class="h-1.5 w-1.5 rounded-full" :class="readinessDotClass" />
         <span>准备度 {{ Math.round(sandboxStore.activePersona.readiness_score) }}</span>
-        <span class="opacity-50">·</span>
+        <span class="opacity-40">·</span>
         <span>红区 {{ sandboxStore.activePersona.red_muscle_count }}</span>
       </div>
 
+      <!-- Reset Ghost Button -->
       <button
         type="button"
         :disabled="
           sandboxStore.isLoading || sandboxStore.isResetting || sandboxStore.personas.length === 0
         "
-        class="rounded-lg border border-obsidian-700 bg-obsidian-800 px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-athletic-cyan/50 hover:bg-obsidian-700 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+        class="linear-btn-ghost rounded-md px-2.5 py-1 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-45"
         @click="onResetSandbox"
       >
         {{ sandboxStore.isResetting ? '重置中...' : '重置演示数据' }}

@@ -284,25 +284,25 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="space-y-4">
+  <section class="mx-auto max-w-[1480px] space-y-4">
     <!-- Top Control Strip -->
     <div
-      class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-obsidian-700 bg-obsidian-850 px-5 py-3.5"
+      class="linear-card flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3"
     >
-      <div class="flex flex-wrap items-center gap-3">
+      <div class="flex flex-wrap items-center gap-2.5">
         <!-- Exercise Selector -->
         <div
-          class="inline-flex rounded-xl border border-obsidian-700 bg-obsidian-950 p-1"
+          class="inline-flex rounded-lg border border-white/[0.07] bg-linear-canvas p-0.5"
           role="group"
           aria-label="训练动作切换"
         >
           <button
             type="button"
-            class="rounded-lg px-3.5 py-1.5 text-xs font-semibold transition"
+            class="rounded-md px-3 py-1 text-xs font-medium transition"
             :class="
               exerciseCode === 'squat'
-                ? 'bg-athletic-emerald/20 text-emerald-200 ring-1 ring-athletic-emerald/60'
-                : 'text-slate-300 hover:text-white'
+                ? 'bg-linear-hover text-linear-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] ring-1 ring-white/[0.1]'
+                : 'text-linear-muted hover:text-linear-ink'
             "
             @click="switchExercise('squat')"
           >
@@ -310,11 +310,11 @@ onBeforeUnmount(() => {
           </button>
           <button
             type="button"
-            class="rounded-lg px-3.5 py-1.5 text-xs font-semibold transition"
+            class="rounded-md px-3 py-1 text-xs font-medium transition"
             :class="
               exerciseCode === 'pushup'
-                ? 'bg-athletic-emerald/20 text-emerald-200 ring-1 ring-athletic-emerald/60'
-                : 'text-slate-300 hover:text-white'
+                ? 'bg-linear-hover text-linear-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] ring-1 ring-white/[0.1]'
+                : 'text-linear-muted hover:text-linear-ink'
             "
             @click="switchExercise('pushup')"
           >
@@ -324,23 +324,23 @@ onBeforeUnmount(() => {
 
         <!-- Target Reps Stepper -->
         <div
-          class="flex items-center gap-2 rounded-xl border border-obsidian-700 bg-obsidian-900 px-3 py-1.5 text-xs text-slate-200"
+          class="flex items-center gap-2 rounded-lg border border-white/[0.07] bg-linear-panel px-2.5 py-1 text-xs text-linear-ink"
         >
-          <span class="text-slate-400">目标次数</span>
+          <span class="text-linear-subtle">目标次数</span>
           <button
             type="button"
-            class="flex h-5 w-5 items-center justify-center rounded bg-obsidian-800 text-slate-200 hover:bg-obsidian-700"
+            class="flex h-5 w-5 items-center justify-center rounded border border-white/[0.08] bg-white/[0.04] text-linear-ink transition hover:bg-white/[0.1]"
             aria-label="减少目标次数"
             @click="adjustTargetReps(-1)"
           >
             −
           </button>
-          <span class="w-6 text-center font-mono text-sm font-bold text-white">
+          <span class="w-6 text-center font-mono text-xs font-semibold tabular-nums text-white">
             {{ targetReps }}
           </span>
           <button
             type="button"
-            class="flex h-5 w-5 items-center justify-center rounded bg-obsidian-800 text-slate-200 hover:bg-obsidian-700"
+            class="flex h-5 w-5 items-center justify-center rounded border border-white/[0.08] bg-white/[0.04] text-linear-ink transition hover:bg-white/[0.1]"
             aria-label="增加目标次数"
             @click="adjustTargetReps(1)"
           >
@@ -352,17 +352,17 @@ onBeforeUnmount(() => {
       <!-- Input Source Switcher -->
       <div class="flex flex-wrap items-center gap-2">
         <div
-          class="inline-flex rounded-xl border border-obsidian-700 bg-obsidian-950 p-1"
+          class="inline-flex rounded-lg border border-white/[0.07] bg-linear-canvas p-0.5"
           role="group"
           aria-label="视频输入源切换"
         >
           <button
             type="button"
-            class="rounded-lg px-3 py-1.5 text-xs font-medium transition"
+            class="rounded-md px-2.5 py-1 text-xs font-medium transition"
             :class="
               sourceMode === 'sandbox_preset'
-                ? 'bg-athletic-cyan/20 text-sky-200 ring-1 ring-athletic-cyan/60'
-                : 'text-slate-300 hover:text-white'
+                ? 'bg-linear-accent/20 text-indigo-100 ring-1 ring-linear-accent/45'
+                : 'text-linear-muted hover:text-linear-ink'
             "
             @click="switchToSandboxPreset"
           >
@@ -370,11 +370,11 @@ onBeforeUnmount(() => {
           </button>
           <button
             type="button"
-            class="rounded-lg px-3 py-1.5 text-xs font-medium transition"
+            class="rounded-md px-2.5 py-1 text-xs font-medium transition"
             :class="
               sourceMode === 'camera'
-                ? 'bg-athletic-cyan/20 text-sky-200 ring-1 ring-athletic-cyan/60'
-                : 'text-slate-300 hover:text-white'
+                ? 'bg-linear-accent/20 text-indigo-100 ring-1 ring-linear-accent/45'
+                : 'text-linear-muted hover:text-linear-ink'
             "
             @click="switchToCamera"
           >
@@ -391,7 +391,7 @@ onBeforeUnmount(() => {
         />
         <button
           type="button"
-          class="rounded-xl border border-obsidian-700 bg-obsidian-900 px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-athletic-sky/60 hover:text-white"
+          class="linear-btn-ghost rounded-md px-2.5 py-1.5 text-xs font-medium"
           @click="triggerLocalVideoPicker"
         >
           {{ uploadedFileName ? `本地视频: ${uploadedFileName.slice(0, 14)}` : '上传本地视频' }}
@@ -399,7 +399,7 @@ onBeforeUnmount(() => {
 
         <button
           type="button"
-          class="rounded-xl border border-obsidian-700 bg-obsidian-900 px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-slate-500 hover:text-white"
+          class="linear-btn-ghost rounded-md px-2.5 py-1.5 text-xs font-medium"
           @click="handleResetSet"
         >
           重置本组
@@ -410,24 +410,23 @@ onBeforeUnmount(() => {
     <!-- Error Notice for Submission -->
     <div
       v-if="submitError"
-      class="flex items-center justify-between rounded-xl border border-athletic-crimson/60 bg-athletic-crimson/10 px-4 py-2.5 text-xs text-rose-200"
+      class="flex items-center justify-between rounded-lg border border-athletic-crimson/35 bg-athletic-crimson/[0.08] px-3.5 py-2 text-xs text-rose-200"
     >
-      <span>{{ submitError }}</span>
+      <span class="flex items-center gap-2">
+        <span class="h-1.5 w-1.5 rounded-full bg-athletic-crimson" />
+        {{ submitError }}
+      </span>
       <button type="button" class="text-rose-100 underline" @click="submitError = null">关闭</button>
     </div>
 
     <!-- Main 12-Column Workbench Grid -->
     <div class="grid grid-cols-1 gap-4 xl:grid-cols-12">
       <!-- Left 8 Columns: Real-Time Vision Stage + Live Metrics + Offscreen Snapshots -->
-      <div class="space-y-4 xl:col-span-8">
+      <div class="space-y-3.5 xl:col-span-8">
         <!-- Video + Full-Size Transparent Canvas Overlay -->
         <div
-          class="relative aspect-video w-full overflow-hidden rounded-2xl border bg-obsidian-950 shadow-xl transition-colors"
-          :class="
-            hasActiveError
-              ? 'border-athletic-crimson/80 shadow-athletic-crimson/10'
-              : 'border-obsidian-700'
-          "
+          class="relative aspect-video w-full overflow-hidden rounded-xl border bg-[#060708] shadow-linear-elevated transition-colors"
+          :class="hasActiveError ? 'border-athletic-crimson/65' : 'border-white/[0.08]'"
         >
           <video
             ref="videoRef"
@@ -443,18 +442,18 @@ onBeforeUnmount(() => {
           />
 
           <!-- Top-Left Engine & FPS HUD -->
-          <div class="pointer-events-none absolute left-3 top-3 flex flex-wrap items-center gap-2">
+          <div class="pointer-events-none absolute left-3 top-3 flex flex-wrap items-center gap-1.5">
             <span
-              class="inline-flex items-center gap-1.5 rounded-lg border border-obsidian-700/90 bg-obsidian-950/85 px-2.5 py-1 text-[11px] font-medium text-slate-100 backdrop-blur"
+              class="inline-flex items-center gap-1.5 rounded-md border border-white/[0.1] bg-linear-canvas/85 px-2.5 py-1 text-[11px] font-medium text-linear-ink backdrop-blur-md"
             >
               <span
-                class="h-2 w-2 rounded-full"
+                class="h-1.5 w-1.5 rounded-full"
                 :class="
                   engineStatus === 'ready'
                     ? 'bg-athletic-emerald'
                     : engineStatus === 'loading'
                       ? 'bg-athletic-amber animate-pulse'
-                      : 'bg-athletic-sky'
+                      : 'bg-linear-accent-soft'
                 "
               />
               {{
@@ -464,9 +463,10 @@ onBeforeUnmount(() => {
               }}
             </span>
             <span
-              class="rounded-lg border border-obsidian-700/90 bg-obsidian-950/85 px-2.5 py-1 font-mono text-[11px] text-sky-200 backdrop-blur"
+              class="rounded-md border border-white/[0.1] bg-linear-canvas/85 px-2.5 py-1 font-mono text-[11px] tabular-nums text-linear-muted backdrop-blur-md"
             >
-              FPS {{ telemetry.currentFps }} · 均值 {{ telemetry.averageFps.toFixed(1) }}
+              FPS <strong class="text-linear-ink">{{ telemetry.currentFps }}</strong> · 均值
+              {{ telemetry.averageFps.toFixed(1) }}
             </span>
           </div>
 
@@ -474,20 +474,22 @@ onBeforeUnmount(() => {
           <div class="pointer-events-none absolute right-3 top-3">
             <span
               v-if="telemetry.trackingLost"
-              class="inline-flex items-center gap-1.5 rounded-lg border border-athletic-amber/70 bg-obsidian-950/85 px-3 py-1 text-xs font-semibold text-amber-200 backdrop-blur"
+              class="inline-flex items-center gap-1.5 rounded-md border border-athletic-amber/45 bg-linear-canvas/85 px-2.5 py-1 text-xs font-medium text-amber-200 backdrop-blur-md"
             >
               未检测到完整人体关键点
             </span>
             <span
               v-else-if="hasActiveError"
-              class="inline-flex items-center gap-1.5 rounded-lg border border-athletic-crimson/80 bg-athletic-crimson/20 px-3 py-1 text-xs font-semibold text-rose-100 backdrop-blur"
+              class="inline-flex items-center gap-1.5 rounded-md border border-athletic-crimson/60 bg-athletic-crimson/20 px-2.5 py-1 text-xs font-medium text-rose-100 backdrop-blur-md"
             >
-              代偿告警 · {{ telemetry.activeErrors.map((c) => FORM_ERROR_METADATA[c].label).join(' / ') }}
+              代偿告警 ·
+              {{ telemetry.activeErrors.map((c) => FORM_ERROR_METADATA[c].label).join(' / ') }}
             </span>
             <span
               v-else
-              class="inline-flex items-center gap-1.5 rounded-lg border border-athletic-emerald/70 bg-athletic-emerald/15 px-3 py-1 text-xs font-semibold text-emerald-200 backdrop-blur"
+              class="inline-flex items-center gap-1.5 rounded-md border border-athletic-emerald/45 bg-linear-canvas/85 px-2.5 py-1 text-xs font-medium text-emerald-200 backdrop-blur-md"
             >
+              <span class="h-1.5 w-1.5 rounded-full bg-athletic-emerald" />
               骨骼姿态达标 · 荧光绿
             </span>
           </div>
@@ -495,11 +497,11 @@ onBeforeUnmount(() => {
           <!-- Floating Coaching Toast Banner -->
           <div
             v-if="activeBannerToast"
-            class="pointer-events-none absolute bottom-3 left-1/2 w-[90%] max-w-lg -translate-x-1/2 rounded-xl border px-4 py-2.5 text-center text-sm font-semibold shadow-lg backdrop-blur"
+            class="pointer-events-none absolute bottom-3 left-1/2 w-[90%] max-w-lg -translate-x-1/2 rounded-lg border px-4 py-2 text-center text-xs font-medium shadow-linear-elevated backdrop-blur-md"
             :class="
               activeBannerToast.severity === 'error'
-                ? 'border-athletic-crimson/80 bg-obsidian-950/90 text-rose-100'
-                : 'border-athletic-emerald/70 bg-obsidian-950/90 text-emerald-100'
+                ? 'border-athletic-crimson/60 bg-linear-canvas/90 text-rose-100'
+                : 'border-athletic-emerald/50 bg-linear-canvas/90 text-emerald-100'
             "
           >
             {{ activeBannerToast.message }}
@@ -508,24 +510,24 @@ onBeforeUnmount(() => {
           <!-- Graceful Camera Fallback Overlay (AC-05-2) -->
           <div
             v-if="sourceError"
-            class="absolute inset-0 flex flex-col items-center justify-center bg-obsidian-950/92 p-6 text-center backdrop-blur-sm"
+            class="absolute inset-0 flex flex-col items-center justify-center bg-linear-canvas/92 p-6 text-center backdrop-blur-sm"
           >
             <div
-              class="max-w-md space-y-3 rounded-2xl border border-athletic-amber/50 bg-obsidian-900 p-5"
+              class="linear-card max-w-md space-y-3 rounded-xl border-athletic-amber/35 p-5"
             >
               <p class="text-sm font-semibold text-amber-200">视频输入源提示</p>
-              <p class="text-xs leading-relaxed text-slate-200">{{ sourceError }}</p>
+              <p class="text-xs leading-relaxed text-linear-muted">{{ sourceError }}</p>
               <div class="flex flex-wrap justify-center gap-2 pt-1">
                 <button
                   type="button"
-                  class="rounded-xl bg-athletic-cyan px-4 py-2 text-xs font-semibold text-obsidian-950 transition hover:bg-athletic-sky"
+                  class="linear-btn-primary rounded-lg px-3.5 py-1.5 text-xs font-medium"
                   @click="switchToSandboxPreset"
                 >
                   一键切换至沙盒预录视频流
                 </button>
                 <button
                   type="button"
-                  class="rounded-xl border border-obsidian-700 bg-obsidian-850 px-4 py-2 text-xs font-medium text-slate-200 hover:border-slate-500"
+                  class="linear-btn-ghost rounded-lg px-3.5 py-1.5 text-xs font-medium"
                   @click="triggerLocalVideoPicker"
                 >
                   上传本地训练视频
@@ -537,12 +539,12 @@ onBeforeUnmount(() => {
 
         <!-- Live Biomechanics Metrics Row -->
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div class="rounded-xl border border-obsidian-700 bg-obsidian-850 px-4 py-3">
-            <div class="flex items-center justify-between text-xs text-slate-400">
+          <div class="linear-card rounded-xl px-4 py-3">
+            <div class="flex items-center justify-between text-xs text-linear-muted">
               <span>{{ primaryMetricLabel }}</span>
-              <span class="font-mono text-[11px] text-slate-300">{{ primaryMetricTarget }}</span>
+              <span class="font-mono text-[11px] text-linear-subtle">{{ primaryMetricTarget }}</span>
             </div>
-            <p class="mt-1.5 font-mono text-2xl font-bold text-slate-50">
+            <p class="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-linear-ink">
               {{
                 telemetry.primaryAngleDeg !== null
                   ? `${Math.round(telemetry.primaryAngleDeg)}°`
@@ -551,12 +553,12 @@ onBeforeUnmount(() => {
             </p>
           </div>
 
-          <div class="rounded-xl border border-obsidian-700 bg-obsidian-850 px-4 py-3">
-            <div class="flex items-center justify-between text-xs text-slate-400">
+          <div class="linear-card rounded-xl px-4 py-3">
+            <div class="flex items-center justify-between text-xs text-linear-muted">
               <span>{{ secondaryMetricLabel }}</span>
-              <span class="font-mono text-[11px] text-slate-300">{{ secondaryMetricTarget }}</span>
+              <span class="font-mono text-[11px] text-linear-subtle">{{ secondaryMetricTarget }}</span>
             </div>
-            <p class="mt-1.5 font-mono text-2xl font-bold text-slate-50">
+            <p class="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-linear-ink">
               {{
                 telemetry.secondaryAngleDeg !== null
                   ? `${Math.round(telemetry.secondaryAngleDeg)}°`
@@ -565,14 +567,14 @@ onBeforeUnmount(() => {
             </p>
           </div>
 
-          <div class="rounded-xl border border-obsidian-700 bg-obsidian-850 px-4 py-3">
-            <div class="flex items-center justify-between text-xs text-slate-400">
+          <div class="linear-card rounded-xl px-4 py-3">
+            <div class="flex items-center justify-between text-xs text-linear-muted">
               <span>{{ exerciseCode === 'squat' ? '膝踝水平间距比' : '本组实时均分' }}</span>
-              <span class="font-mono text-[11px] text-slate-300">
+              <span class="font-mono text-[11px] text-linear-subtle">
                 {{ exerciseCode === 'squat' ? '正面 ≥ 0.78' : '满分 100' }}
               </span>
             </div>
-            <p class="mt-1.5 font-mono text-2xl font-bold text-slate-50">
+            <p class="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-linear-ink">
               <template v-if="exerciseCode === 'squat'">
                 {{
                   telemetry.kneeAnkleRatio !== null ? telemetry.kneeAnkleRatio.toFixed(2) : '侧视忽略'
@@ -590,47 +592,48 @@ onBeforeUnmount(() => {
         </div>
 
         <!-- Offscreen Canvas Anomalous Snapshot Strip (<= 5 snapshots, <= 150 KB each) -->
-        <div class="rounded-2xl border border-obsidian-700 bg-obsidian-850 p-4">
+        <div class="linear-card rounded-xl p-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 class="text-sm font-semibold text-slate-100">
-                离屏 Canvas 异常骨骼自动抓拍（{{ telemetry.snapshots.length }} / {{ MAX_SNAPSHOTS_PER_SESSION }}）
+              <h3 class="text-[13px] font-semibold tracking-[-0.01em] text-linear-ink">
+                离屏 Canvas 异常骨骼自动抓拍（{{ telemetry.snapshots.length }} /
+                {{ MAX_SNAPSHOTS_PER_SESSION }}）
               </h3>
-              <p class="mt-0.5 text-xs text-slate-400">
+              <p class="mt-0.5 text-xs text-linear-subtle">
                 触发动作代偿或极值异常时自动抓取带骨骼与角度扇形的压缩帧（单张 ≤ 150 KB），原始视频流零上传。
               </p>
             </div>
-            <span class="font-mono text-[11px] text-slate-400">
+            <span class="font-mono text-[11px] text-linear-subtle">
               {{ engineStatusText }}
             </span>
           </div>
 
           <div
             v-if="telemetry.snapshots.length === 0"
-            class="mt-3 rounded-xl border border-dashed border-obsidian-700 bg-obsidian-900/60 px-4 py-5 text-center text-xs text-slate-400"
+            class="mt-3 rounded-lg border border-dashed border-white/[0.08] bg-linear-canvas/50 px-4 py-5 text-center text-xs text-linear-subtle"
           >
             暂未捕获异常抓拍帧。动作出现深度不足、躯干前倾、膝盖内扣或塌腰等代偿时将自动截取最差帧。
           </div>
 
-          <div v-else class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5">
+          <div v-else class="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-5">
             <article
               v-for="snap in telemetry.snapshots"
               :key="snap.repIndex"
-              class="overflow-hidden rounded-xl border border-athletic-crimson/50 bg-obsidian-900"
+              class="overflow-hidden rounded-lg border border-athletic-crimson/35 bg-linear-panel"
             >
               <img
                 :src="snap.dataUrl"
                 :alt="snap.caption"
                 class="aspect-video w-full object-cover"
               />
-              <div class="space-y-0.5 px-2.5 py-2">
-                <div class="flex items-center justify-between text-[11px] font-semibold text-rose-200">
+              <div class="space-y-0.5 px-2.5 py-1.5">
+                <div class="flex items-center justify-between text-[11px] font-medium text-rose-200">
                   <span>Rep #{{ snap.repIndex }}</span>
-                  <span class="font-mono text-slate-400">
+                  <span class="font-mono text-[10px] text-linear-subtle">
                     {{ (snap.sizeBytes / 1024).toFixed(1) }} KB
                   </span>
                 </div>
-                <p class="truncate text-[11px] text-slate-300" :title="snap.caption">
+                <p class="truncate text-[11px] text-linear-muted" :title="snap.caption">
                   {{ snap.errorCode ? FORM_ERROR_METADATA[snap.errorCode].label : '动作异常' }}
                 </p>
               </div>
@@ -640,12 +643,16 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- Right 4 Columns: Real-Time Telemetry Rail -->
-      <aside class="flex flex-col gap-4 xl:col-span-4">
+      <aside class="flex flex-col gap-3.5 xl:col-span-4">
         <!-- Large Rep Counter Ring Card -->
-        <div class="rounded-2xl border border-obsidian-700 bg-obsidian-850 p-5">
+        <div class="linear-card rounded-xl p-4">
           <div class="flex items-center justify-between">
-            <h3 class="text-sm font-semibold text-slate-100">实时动作计数环</h3>
-            <span class="font-mono text-xs text-slate-300">用时 {{ formattedElapsed }}</span>
+            <h3 class="text-[13px] font-semibold tracking-[-0.01em] text-linear-ink">
+              实时动作计数环
+            </h3>
+            <span class="font-mono text-xs tabular-nums text-linear-muted">
+              用时 {{ formattedElapsed }}
+            </span>
           </div>
 
           <div class="mt-4 flex items-center justify-around gap-4">
@@ -655,8 +662,8 @@ onBeforeUnmount(() => {
                   cx="74"
                   cy="74"
                   :r="ringRadius"
-                  stroke="#1F2D42"
-                  stroke-width="10"
+                  stroke="rgba(255, 255, 255, 0.07)"
+                  stroke-width="7.5"
                   fill="none"
                 />
                 <circle
@@ -664,7 +671,7 @@ onBeforeUnmount(() => {
                   cy="74"
                   :r="ringRadius"
                   :stroke="hasActiveError ? '#F43F5E' : '#22C55E'"
-                  stroke-width="10"
+                  stroke-width="7.5"
                   stroke-linecap="round"
                   fill="none"
                   :stroke-dasharray="ringCircumference"
@@ -673,17 +680,17 @@ onBeforeUnmount(() => {
                 />
               </svg>
               <div class="absolute inset-0 flex flex-col items-center justify-center">
-                <span class="font-mono text-4xl font-extrabold text-white">
+                <span class="font-mono text-4xl font-semibold tabular-nums text-white">
                   {{ telemetry.repCount }}
                 </span>
-                <span class="font-mono text-xs text-slate-400">/ {{ targetReps }} 次</span>
+                <span class="font-mono text-xs text-linear-subtle">/ {{ targetReps }} 次</span>
               </div>
             </div>
 
-            <div class="space-y-2.5 text-xs">
+            <div class="space-y-3 text-xs">
               <div>
-                <p class="text-slate-400">当前均分</p>
-                <p class="font-mono text-2xl font-bold text-emerald-300">
+                <p class="text-linear-subtle">当前均分</p>
+                <p class="mt-0.5 font-mono text-2xl font-semibold tabular-nums text-emerald-300">
                   {{
                     telemetry.sessionSummary.validReps > 0
                       ? telemetry.sessionSummary.overallScore.toFixed(1)
@@ -692,8 +699,8 @@ onBeforeUnmount(() => {
                 </p>
               </div>
               <div>
-                <p class="text-slate-400">异常抓拍配额</p>
-                <p class="font-mono text-sm font-semibold text-slate-100">
+                <p class="text-linear-subtle">异常抓拍配额</p>
+                <p class="mt-0.5 font-mono text-xs font-medium tabular-nums text-linear-ink">
                   已捕获 {{ telemetry.snapshots.length }} / {{ MAX_SNAPSHOTS_PER_SESSION }} 张
                 </p>
               </div>
@@ -701,11 +708,11 @@ onBeforeUnmount(() => {
           </div>
 
           <!-- Action Phase Progress Bar -->
-          <div class="mt-5 space-y-2">
+          <div class="mt-4 space-y-2">
             <div class="flex items-center justify-between text-xs">
-              <span class="text-slate-400">动作阶段状态机</span>
+              <span class="text-linear-subtle">动作阶段状态机</span>
               <span
-                class="font-mono font-semibold"
+                class="font-mono font-medium"
                 :class="hasActiveError ? 'text-rose-300' : 'text-emerald-300'"
               >
                 {{ telemetry.phase }}
@@ -715,18 +722,18 @@ onBeforeUnmount(() => {
               <div
                 v-for="(step, idx) in PHASE_STEPS"
                 :key="step.key"
-                class="rounded-lg border px-2 py-1.5 text-center transition"
+                class="rounded-md border px-2 py-1.5 text-center transition"
                 :class="
                   idx === activePhaseIndex
                     ? hasActiveError
-                      ? 'border-athletic-crimson bg-athletic-crimson/20 text-rose-100'
-                      : 'border-athletic-emerald bg-athletic-emerald/20 text-emerald-100'
+                      ? 'border-athletic-crimson/60 bg-athletic-crimson/[0.12] text-rose-100'
+                      : 'border-athletic-emerald/60 bg-athletic-emerald/[0.12] text-emerald-100'
                     : idx < activePhaseIndex
-                      ? 'border-athletic-emerald/40 bg-obsidian-900 text-emerald-300'
-                      : 'border-obsidian-700 bg-obsidian-900 text-slate-400'
+                      ? 'border-athletic-emerald/25 bg-linear-panel text-emerald-300/80'
+                      : 'border-white/[0.06] bg-linear-panel text-linear-subtle'
                 "
               >
-                <p class="text-[11px] font-semibold">{{ step.subLabel }}</p>
+                <p class="text-[11px] font-medium">{{ step.subLabel }}</p>
               </div>
             </div>
           </div>
@@ -735,7 +742,7 @@ onBeforeUnmount(() => {
           <button
             type="button"
             :disabled="telemetry.repCount < 1 || isSubmitting"
-            class="mt-5 w-full rounded-xl bg-athletic-emerald px-4 py-3 text-sm font-bold text-obsidian-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-obsidian-700 disabled:text-slate-400"
+            class="linear-btn-primary mt-4 w-full rounded-lg px-4 py-2.5 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-40"
             @click="handleFinishAndGenerateDiagnosis"
           >
             {{
@@ -750,11 +757,11 @@ onBeforeUnmount(() => {
 
         <!-- Voice Coaching Switch Card (FR-07) -->
         <div
-          class="flex items-center justify-between rounded-2xl border border-obsidian-700 bg-obsidian-850 px-4 py-3.5"
+          class="linear-card flex items-center justify-between gap-3 rounded-xl px-4 py-3"
         >
-          <div>
-            <p class="text-sm font-semibold text-slate-100">实时语音纠偏（Web Speech）</p>
-            <p class="mt-0.5 text-xs text-slate-400">
+          <div class="min-w-0">
+            <p class="text-[13px] font-medium text-linear-ink">实时语音纠偏（Web Speech）</p>
+            <p class="mt-0.5 text-[11px] text-linear-subtle">
               {{
                 !voiceSupported
                   ? '当前浏览器不支持语音合成，已自动降级为屏幕高亮提示'
@@ -766,11 +773,11 @@ onBeforeUnmount(() => {
           </div>
           <button
             type="button"
-            class="shrink-0 rounded-xl border px-3.5 py-2 text-xs font-semibold transition"
+            class="shrink-0 rounded-md border px-3 py-1.5 text-xs font-medium transition"
             :class="
               !voiceMuted && voiceSupported
-                ? 'border-athletic-emerald/70 bg-athletic-emerald/15 text-emerald-200 hover:bg-athletic-emerald/25'
-                : 'border-obsidian-700 bg-obsidian-900 text-slate-300 hover:text-white'
+                ? 'border-athletic-emerald/40 bg-athletic-emerald/[0.1] text-emerald-200 hover:bg-athletic-emerald/[0.16]'
+                : 'border-white/[0.08] bg-white/[0.03] text-linear-muted hover:text-linear-ink'
             "
             @click="handleToggleVoice"
           >
@@ -779,12 +786,12 @@ onBeforeUnmount(() => {
         </div>
 
         <!-- Scrolling Coaching Cues & Per-Rep Log -->
-        <div
-          class="flex flex-1 flex-col rounded-2xl border border-obsidian-700 bg-obsidian-850 p-4"
-        >
+        <div class="linear-card flex flex-1 flex-col rounded-xl p-4">
           <div class="flex items-center justify-between">
-            <h3 class="text-sm font-semibold text-slate-100">实时纠偏提示与逐次记录</h3>
-            <span class="font-mono text-[11px] text-slate-400">
+            <h3 class="text-[13px] font-semibold tracking-[-0.01em] text-linear-ink">
+              实时纠偏提示与逐次记录
+            </h3>
+            <span class="font-mono text-[11px] text-linear-subtle">
               {{ toastList.length }} 条提示
             </span>
           </div>
@@ -793,15 +800,15 @@ onBeforeUnmount(() => {
             <div
               v-for="item in toastList"
               :key="item.id"
-              class="rounded-xl border px-3 py-2 text-xs"
+              class="rounded-lg border px-3 py-2 text-xs"
               :class="
                 item.severity === 'error'
-                  ? 'border-athletic-crimson/50 bg-athletic-crimson/10 text-rose-100'
-                  : 'border-athletic-cyan/50 bg-athletic-cyan/10 text-sky-100'
+                  ? 'border-athletic-crimson/35 bg-athletic-crimson/[0.07] text-rose-100'
+                  : 'border-linear-accent/35 bg-linear-accent/[0.09] text-indigo-100'
               "
             >
-              <div class="flex items-center justify-between gap-2 text-[11px] opacity-80">
-                <span class="font-semibold">
+              <div class="flex items-center justify-between gap-2 text-[11px] opacity-75">
+                <span class="font-medium">
                   {{ item.severity === 'error' ? '实时纠偏' : '进度里程碑' }}
                 </span>
                 <span class="font-mono">
@@ -814,12 +821,12 @@ onBeforeUnmount(() => {
             <div
               v-for="rep in recentCompletedReps"
               :key="`rep-${rep.repIndex}`"
-              class="flex items-center justify-between rounded-xl border border-obsidian-700 bg-obsidian-900 px-3 py-2 text-xs"
+              class="linear-subcard flex items-center justify-between rounded-lg px-3 py-2 text-xs"
             >
               <div>
-                <p class="font-semibold text-slate-100">
+                <p class="font-medium text-linear-ink">
                   Rep #{{ rep.repIndex }}
-                  <span class="ml-1.5 font-mono text-slate-400">
+                  <span class="ml-1.5 font-mono text-[11px] text-linear-subtle">
                     {{ (rep.durationMs / 1000).toFixed(1) }}s · 极值 {{ rep.minPrimaryAngleDeg }}°
                   </span>
                 </p>
@@ -835,13 +842,13 @@ onBeforeUnmount(() => {
                 </p>
               </div>
               <span
-                class="rounded-lg px-2.5 py-1 font-mono text-sm font-bold"
+                class="rounded-md border px-2 py-0.5 font-mono text-xs font-semibold tabular-nums"
                 :class="
                   rep.qualityScore >= 85
-                    ? 'bg-athletic-emerald/15 text-emerald-200'
+                    ? 'border-athletic-emerald/30 bg-athletic-emerald/[0.08] text-emerald-200'
                     : rep.qualityScore >= 70
-                      ? 'bg-athletic-amber/15 text-amber-200'
-                      : 'bg-athletic-crimson/15 text-rose-200'
+                      ? 'border-athletic-amber/30 bg-athletic-amber/[0.08] text-amber-200'
+                      : 'border-athletic-crimson/30 bg-athletic-crimson/[0.08] text-rose-200'
                 "
               >
                 {{ rep.qualityScore.toFixed(0) }}
@@ -850,7 +857,7 @@ onBeforeUnmount(() => {
 
             <div
               v-if="toastList.length === 0 && recentCompletedReps.length === 0"
-              class="rounded-xl border border-dashed border-obsidian-700 bg-obsidian-900/50 px-3 py-6 text-center text-xs text-slate-400"
+              class="rounded-lg border border-dashed border-white/[0.08] bg-linear-canvas/45 px-3 py-6 text-center text-xs text-linear-subtle"
             >
               姿态识别运行中，完成动作或触发纠偏规则后将在此实时滚动记录。
             </div>
