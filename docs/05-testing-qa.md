@@ -36,6 +36,9 @@
 | `FR-05` | `AC-05-2` | `frontend/src/vision/poseRunner.ts`（摄像头轨道释放与沙盒预录/本地上传切换）+ 浏览器沙盒核验清单 `M-04` | `Manual/Sandbox` | `已完成闭环（实时摄像头/沙盒预录/本地视频切换、MediaStreamTrack 释放及拒权降级已实现；实机切换核验见 M-04）` |
 | `FR-05` | `AC-05-3` | `frontend/tests/vision/playbackClock.spec.ts`（暂停冻结/恢复续走/终点自动停/seek 重置有效计时）+ `frontend/src/vision/playbackClock.ts` + `frontend/src/vision/poseRunner.ts` + 浏览器沙盒核验清单 `M-04` | `Vitest Unit (纯 Node)` + `Manual/Sandbox` | `已完成（播放时钟纯 TS 单测通过；会话级暂停冻结推理/语音/计时、有效播放时长口径与归档时长已接入；实机暂停恢复核验见 M-04）` |
 | `FR-05` | `AC-05-4` | `frontend/src/pages/TrainerPage.vue`（演示播放控制条与键盘交互）+ `frontend/src/vision/poseRunner.ts`（有限剧本单次播放/seek/重播/摄像头适配）+ 浏览器沙盒核验清单 `M-04` | `Manual/Sandbox` | `已实现（进度条显示与拖动定位、有限单次播放与结束重播、摄像头模式隐藏进度条并支持暂停分析；实机核验见 M-04）` |
+| `FR-05` | `AC-05-5` | `frontend/tests/vision/cameraRecordingSession.spec.ts` + `frontend/src/vision/cameraRecordingSession.ts` + `frontend/src/vision/poseRunner.ts` + 浏览器沙盒核验清单 `M-15` | `Vitest Unit (纯 Node)` + `Manual/Sandbox` | `已完成（preview/recording/paused/completed 状态机、开始清零、暂停冻结、归档与抓拍门控单测通过；实机核验见 M-15）` |
+| `FR-05` | `AC-05-6` | `frontend/src/vision/cameraCompositeRecorder.ts` + `frontend/src/vision/poseRunner.ts` + 浏览器沙盒核验清单 `M-15` | `Manual/Sandbox` | `已实现（合成画面录像、暂停同步、结束回放、不支持降级；人工视感与录像核验见 M-15）` |
+| `FR-05`, `FR-08`, `FR-10` | `AC-05-7` | `backend/tests/integration/test_sessions_api.py::test_session_recording_upload_playback_and_sandbox_reset_cleanup` + `test_session_recording_validation_and_limits` + `frontend/tests/sessionsApi.spec.ts` + `frontend/tests/apiContract.spec.ts` + `frontend/src/pages/SessionReviewPage.vue` + 浏览器沙盒核验清单 `M-15` | `Pytest Integration` + `Vitest Unit` + `Manual/Sandbox` | `已完成（上传回读字节一致、413/422/404 校验、沙盒重置清理、前端上传与复盘回放契约通过；实机核验见 M-15）` |
 | `FR-06` | `AC-06-1` | `frontend/tests/vision/squatStateMachine.spec.ts::counts_8_reps_detects_3_errors_zero_false_positive_with_jitter` + `frontend/tests/vision/scoringAndAggregator.spec.ts` + `frontend/tests/vision/exerciseRegistry.spec.ts` | `Vitest Unit (纯 Node)` | `已完成（深蹲 0 误差计数、3 类错误 100% 检出、抖动 0 误报及策略注册表校验通过）` |
 | `FR-06` | `AC-06-2` | `frontend/tests/vision/pushupStateMachine.spec.ts::counts_8_reps_detects_3_errors_zero_false_positive` + `frontend/tests/vision/scoringAndAggregator.spec.ts` | `Vitest Unit (纯 Node)` | `已完成（俯卧撑 0 误差计数、3 类错误 100% 检出、0 误报单测全量通过）` |
 | `FR-06` | `AC-06-3` | `frontend/tests/vision/bicepCurlStateMachine.spec.ts::counts_7_reps_detects_range_and_swing_errors_zero_false_positive_with_jitter` + `aborts_micro_curl_and_debounces_2_frame_swing_glitches_and_detects_trunk_sway` | `Vitest Unit (纯 Node)` | `已完成（哑铃弯举 0 误差计数、上举幅度不足与肘部前移/躯干晃动 100% 检出、抖动与 2 帧毛刺 0 误报）` |
@@ -132,12 +135,13 @@
 - **P95 延迟 SLA 测试（`AC-NFR-02`）**：对 `/dashboard/overview`、`/dashboard/fatigue-heatmap`、`/sessions/{id}`、`/analytics/trends`、`/analytics/audit-logs` 各连续请求 20 次，计算第 95 百分位耗时断言 `≤ 200 ms` 且状态码全部 `200`。
 - **Alembic 迁移与方言兼容性测试（`AC-NFR-04`）**：在空白 SQLite 路径执行 `alembic upgrade head` 与种子脚本，同时静态检查迁移脚本不含 SQLite 专有 `AUTOINCREMENT` 或非标准列类型。
 
-### 2.3 人工/沙盒端到端验收清单（`M-01` ~ `M-14`）
+### 2.3 人工/沙盒端到端验收清单（`M-01` ~ `M-15`）
 
-针对浏览器视觉渲染、摄像头轨道释放、Web Speech 发声、ECharts 交互、3D WebGL 视图与桌面响应式排版等强感官指标，每次里程碑交付前在 Chrome/Edge 稳定版按 `M-01` ~ `M-14` 顺序逐项勾选（对应 `docs/02-acceptance-criteria.md` 中全部 `[Manual/Sandbox]` 项）。
+针对浏览器视觉渲染、摄像头轨道释放、Web Speech 发声、ECharts 交互、3D WebGL 视图与桌面响应式排版等强感官指标，每次里程碑交付前在 Chrome/Edge 稳定版按 `M-01` ~ `M-15` 顺序逐项勾选（对应 `docs/02-acceptance-criteria.md` 中全部 `[Manual/Sandbox]` 项）。
 
 - `M-13`（对应 `AC-02-4`）：在 `normal_trainee` 与 `overtrained_alert` 两个角色下分别切至 Dashboard 热力图 `3D` 视图，依次悬停与点击 `quads` / `chest` / `lower_back`，确认详情面板与 10 肌群快捷条实时同步且相机自动转向对应正/背面；使用 Chrome `--disable-webgl` 验证禁用 WebGL 时自动回退 2D SVG 并显示琥珀色提示、零白屏；在 3D 视图下切换至其他页面确认控制台无 WebGL 上下文泄漏告警。
 - `M-14`（对应 `AC-02-6`）：在 Dashboard 热力图模块拖动 `0h ~ 72h` 时间轴滑块并点击 `此刻 / +12h / +24h / +48h / +72h` 快捷刻度与 `预演今日课表负荷` 开关，确认 2D 与 3D 人体热力图实时同步变色、推演态显示准备度对照（如 `42.0 → 68.5 (+26.5)`）与选中肌群 `fatigue_delta` 徽章；点击 `回到此刻` 及切换沙盒角色/重置演示数据时自动复位至 `0h / 未预演`。
+- `M-15`（对应 `AC-05-5`, `AC-05-6`, `AC-05-7`）：在 Chrome/Edge 中切至「实时摄像头流」，确认预览阶段骨骼/角度/计数可见但无录像、无抓拍且「结束本组并生成诊断」禁用；点击「开始记录」确认计数清零并显示 REC 计时，完成动作后暂停 `≥ 3` 秒再继续，确认画面/推理/计时/录像冻结且有效时长不含暂停区间；点击「结束记录」确认页内可播放包含骨骼与角度标注的合成录像；点击「结束本组并生成诊断」确认归档成功并跳转复盘页，复盘页可播放持久化录像；随后切换角色/重置演示数据确认录像文件被清理且无报错；在禁用 `MediaRecorder` 的环境中确认出现降级提示且指标归档仍可用。
 
 ### 2.4 反作弊与质量门禁铁律（`AGENTS.md §6.2`）
 

@@ -138,3 +138,7 @@ class SessionReviewDetail(BaseModel):
     weakness_summary: str
     next_set_advice: str
     reps: list[RepMetricDetail] = Field(min_length=1)
+    has_recording: bool
+    recording_mime_type: Literal["video/webm", "video/mp4"] | None
+    recording_size_bytes: int | None = Field(default=None, ge=1, le=67_108_864)
+    recording_duration_ms: int | None = Field(default=None, ge=1, le=600_000)

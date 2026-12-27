@@ -256,6 +256,24 @@ $$\theta(A, B, C) = \arccos\!\left(\operatorname{clamp}\!\left(\frac{\vec{u} \cd
   - **纯函数**：`formatPlaybackTime(ms)`（`mm:ss`，分钟可超过 59）、`computeProgressRatio(positionMs, durationMs)`（`0..1` 钳位，`durationMs <= 0` 返回 0）、`clampPlaybackPosition(targetMs, durationMs)`。
 - 适配层 `poseRunner.ts` 集成约定：暂停时停止 `requestAnimationFrame` 推理循环、取消当前语音播报并保留最后遥测快照（`playbackStatus = 'paused'`）；恢复时重置 FPS 统计窗口；`seek` 后重置状态机、抓拍器、语音冷却、里程碑标记与叠加层（等同于从目标时间点重新开始本组分析）；合成演示流以注册表 `sandboxScriptDurationMs` 为有限时长，真实 MP4 与上传视频以 `video.duration` 为时长且 `loop = false`，播放结束停在终点等待重播。
 
+### 1.7 实时摄像头记录会话与合成录像（`cameraRecordingSession.ts` / `cameraCompositeRecorder.ts` / `poseRunner.ts`）
+
+- **纯 TypeScript 记录状态机 `cameraRecordingSession.ts`**（零 DOM/BOM，可脱离浏览器单测）：
+  - 状态集合：`idle`（未进入摄像头源）、`preview`（预览分析，不保存）、`recording`（正式记录与录像）、`paused`（分析/录像同步暂停）、`completed`（记录完成）。
+  - 合法迁移：`enterPreview()`（`idle -> preview`）、`start()`（仅 `preview -> recording`）、`pause()`（`recording -> paused`）、`resume()`（`paused -> recording`）、`finish()`（`recording|paused -> completed`）、`reset()`（`-> idle`）、`restartPreview()`（`completed|preview -> preview`）；非法迁移返回 `false` 且不改变状态。
+  - 派生约束：仅 `recording` 允许提交异常抓拍与绘制录像合成帧；仅 `completed`（且存在 ≥ 1 次有效动作）允许归档；对外展示的播放状态映射为 `preview -> idle`、`recording -> playing`、`paused -> paused`、`completed -> ended`。
+- **时间口径**：记录持续时间复用 `PlaybackClock`（`durationMs = 0` 直播模式）；`start()` 时调用 `clock.start(now, {durationMs: 0})` 并清零状态机/抓拍器/语音冷却/里程碑/起点时间；`pause()` 调用 `clock.pause(now)` 冻结有效时长；`finish()` 调用 `clock.markEnded(now)` 保留 `activeElapsedMs` 作为录像时长与归档 `total_duration_ms`（不含暂停区间）。`MediaPipe` 输入时间戳由独立且终身单调的 `monotonicTimestamp.ts` 分配，`resetAnalysisState` 不得回拨该序列。
+- **合成录像适配层 `cameraCompositeRecorder.ts`**：
+  - 以离屏 `<canvas>` 作为录制源，宽度上限 `640 px` 等比缩放，逐帧绘制顺序：深色底 $\rightarrow$ 水平镜像绘制的摄像头帧（与页面自拍预览一致） $\rightarrow$ 调用 `renderPoseOverlay(..., { mirrorX: true })` 叠加变色骨骼与角度扇形/度数标注；通过 `canvas.captureStream(30)` 生成视频轨并交给 `MediaRecorder`（`videoBitsPerSecond ≈ 1_200_000`）。
+  - MIME 协商顺序：`video/webm;codecs=vp9` → `video/webm;codecs=vp8` → `video/webm` → `video/mp4;codecs=h264` → `video/mp4`；`start(250)` 分片收集数据，`pause()` / `resume()` 同步控制录制状态，`stop()` 合并为 `Blob` 并生成 `ObjectURL`；`cancel()` / 重新录制 / 切换源 / 卸载时停止流轨并回收 `ObjectURL`。
+  - **降级**：`MediaRecorder` 或 `canvas.captureStream` 不可用时 `recordingSupported = false`，仅提示并继续记录动作指标与抓拍，不阻塞开始/暂停/结束/归档。
+- **适配层 `poseRunner.ts` 摄像头生命周期**：
+  - `startCameraSource()` 仅进入 `preview` 并启动预览推理循环（骨骼/角度/实时计数可见），不启动 `MediaRecorder`、不提交抓拍、不累计有效用时；
+  - `startCameraRecording()`：重置分析状态（计数/得分/用时/提示/抓拍清零，`started_at = now`），进入 `recording` 并启动合成录像；`pauseCameraRecording()` / `resumeCameraRecording()` 同步冻结/恢复推理循环、视频元素、时钟与 `MediaRecorder`；`finishCameraRecording()` 停止时钟与录制并生成录像产物（结束后 `completed`，页内可回放）；
+  - 仅 `recording` 阶段将状态机快照信号交给 `OffscreenSnapshotCapturer`；`buildSessionCreatePayload()` 在摄像头模式下仅在 `completed` 时返回载荷，`started_at` / `ended_at` 取开始与结束记录时刻，`total_duration_ms` 取 `clock.activeElapsedMs`；
+  - `startCameraRecording()` 或 `resetWorkoutState()`/`setExercise()`/源切换/`dispose()` 触发录制清理时，停止并释放 `MediaRecorder`、`MediaStreamTrack` 与 `ObjectURL`。
+- **后端录像持久化**：`POST /api/v1/sessions/{session_id}/recording` 以原始二进制请求体（`Content-Type: video/webm` 或 `video/mp4`）+ `duration_ms` 查询参数接收录像；`services/session_service.py` 流式校验 `≤ 64 MiB`、`100 ≤ duration_ms ≤ 600000` 并写入 `RECORDING_STORAGE_DIR/session_{id}.{webm|mp4}`，数据库仅保存相对文件名与元数据；`GET /api/v1/sessions/{session_id}/recording` 经 `FileResponse` 流式返回；沙盒重置删除会话前收集 `recording_path` 并同步清理磁盘文件。
+
 ---
 
 ## 2. 近 72 小时肌群疲劳衰减与准备度引擎（`backend/app/engines/fatigue.py`）
@@ -553,6 +571,8 @@ def deterministic_fallback_adapt(base_plan, safety_ctx, constraints, fallback_re
 ## 4. 离屏抓拍、力竭拐点与 2 周趋势预测算法
 
 ### 4.1 离屏 Canvas 异常最差帧抓拍规范（`frontend/src/vision/snapshotCapture.ts`）
+
+> **实时摄像头记录门控**：`preview`（未点击开始）与 `completed`（已结束记录）阶段不向 `OffscreenSnapshotCapturer` 提交任何抓拍信号，确保“开始前可分析但不保存记录”；仅 `recording` 阶段提交并受单组 `≤ 5` 张配额约束。
 
 1. **单次动作最差帧捕获时机**：
    - **过程型实时错误**（`SQUAT_EXCESSIVE_LEAN`、`SQUAT_KNEE_VALGUS`、`PUSHUP_HIP_SAG_OR_PIKE`、`BICEP_CURL_ELBOW_SWING`、`SHOULDER_PRESS_TRUNK_LEAN`、`LUNGE_EXCESSIVE_LEAN`）：在单次动作进行期间，首次触发错误帧立即抓拍至当前 rep 暂存槽 `pendingRepSnapshot`；若同一 rep 后续帧出现更严重的偏离极值（更大躯干倾角/上臂偏移角、更小膝踝比或更小身体直线角），覆盖更新该 rep 暂存槽，确保归档的是该次动作的**最差代偿帧**。

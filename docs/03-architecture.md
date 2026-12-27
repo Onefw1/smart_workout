@@ -13,7 +13,7 @@
 
 本系统严格遵循 `AGENTS.md` 定义的工程总纲，围绕**端侧视觉零云端 GPU**、**前后端核心算法强解耦**、**单向分层依赖**与**AI 编排 3 秒硬超时零中断降级**四大核心原则构建：
 
-1. **计算下沉与隐私边界（`NFR-01`, `NFR-04`）**：MediaPipe Pose Landmarker（33 关键点）模型与 WASM 运行时静态托管于前端 `public/mediapipe/`，视频解码、姿态推理、Canvas 骨骼渲染与语音合成 100% 在浏览器端完成；原始视频流永不离开客户端，仅在用户确认归档时传输限量压缩异常抓拍图（单组 `≤ 5` 张，单张解码后 `≤ 150 KB`）。
+1. **计算下沉与隐私边界（`NFR-01`, `NFR-04`）**：MediaPipe Pose Landmarker（33 关键点）模型与 WASM 运行时静态托管于前端 `public/mediapipe/`，视频解码、姿态推理、Canvas 骨骼渲染与语音合成 100% 在浏览器端完成；逐帧推理与预览原始帧不上传后端，仅在用户主动确认归档时传输限量压缩异常抓拍图（单组 `≤ 5` 张，单张解码后 `≤ 150 KB`）以及实时摄像头模式下用户点击「开始记录」并「结束记录」后生成的合成标注训练录像（WebM/MP4，单文件 `≤ 64 MiB`、有效时长 `≤ 10 min`，后端仅校验并原样存储，不转码）。
 2. **前端纯算法零 DOM 解耦（`AGENTS.md §3.1`）**：`frontend/src/vision/` 拆分为**纯 TypeScript 生物力学算法层**（几何角度、策略模式动作注册表 `exerciseRegistry.ts`、6 个计次动作状态机、14 条错误规则、评分与语音冷却控制器）与**浏览器适配层**（MediaPipe 加载、媒体流切换、按注册表配置的 Canvas 绘制、离屏抓拍与 `speechSynthesis` 发声）。纯算法层严禁引用任何 DOM/BOM、Vue/Pinia 或 MediaPipe 运行时对象，确保在纯 Node Vitest 环境中离线可测。
 3. **后端单向 DAG 四层架构（`AGENTS.md §3.2–§3.3`）**：
    - `api/`（路由层） $\rightarrow$ `services/`（应用服务编排层） $\rightarrow$ `engines/`（纯 Python 确定性计算引擎） & `repositories/`（数据仓储层） $\rightarrow$ `models/`（SQLAlchemy 2.0 ORM 实体）。
@@ -84,7 +84,7 @@ flowchart TB
 
 1. **沙盒状态总览与热力图流（`FR-01`, `FR-02`）**：前端顶栏切换 `persona_key` $\rightarrow$ Pinia Store 更新并触发页面刷新 $\rightarrow$ `GET /api/v1/dashboard/overview` 与 `GET /api/v1/dashboard/fatigue-heatmap` $\rightarrow$ `services` 通过 `repositories` 拉取近 72h `muscle_fatigue_logs` $\rightarrow$ 传入 `engines/fatigue.py`（显式注入 `now`）计算 10 肌群残余疲劳、三色等级、恢复时长与综合准备度 $\rightarrow$ 前端渲染 KPI 与前后视图 SVG 热力图。
 2. **混合自适应课表重排流（`FR-03`, `FR-04`）**：用户勾选快捷状态胶囊 $\rightarrow$ `POST /api/v1/plans/adapt` $\rightarrow$ `engines/plan_rules.py` 前置过滤红区肌群与伤病禁忌 $\rightarrow$ `services/llm_client.py` 限时 `≤ 3.0s` 请求 LLM $\rightarrow$ Pydantic v2 校验 + `engines/plan_rules.py` 安全护栏复核（异常/超时无缝切回确定性规则引擎） $\rightarrow$ 写入 `plan_revisions(status='proposed')` 返回 Diff 卡片 $\rightarrow$ 用户点击采纳 $\rightarrow$ `POST /api/v1/plans/revisions/{revision_id}/adopt` 原子更新 `workout_plans` 并将 `plan_revisions.status` 置为 `adopted`。
-3. **端侧视觉训练与复盘归档流（`FR-05` ~ `FR-10`）**：浏览器本地视频流（摄像头或 `public/sandbox/` 预录视频） $\rightarrow$ MediaPipe Pose 提取 33 关键点 $\rightarrow$ 纯 TS 状态机实时判定计数/错误/得分 $\rightarrow$ Overlay Canvas 实时渲染变色骨骼与角度扇形 + Web Speech 冷却播报 + 离屏 Canvas 自动截取最多 5 张压缩异常帧 $\rightarrow$ 用户结束本组 $\rightarrow$ `POST /api/v1/sessions` $\rightarrow$ `engines/session_diagnosis.py` 计算综合分、力竭拐点与短板诊断 $\rightarrow$ 原子写入 `training_sessions`、`rep_metrics` 与增量 `muscle_fatigue_logs` $\rightarrow$ 前端跳转 Session Review 渲染双指标时间轴与抓拍联动。
+3. **端侧视觉训练与复盘归档流（`FR-05` ~ `FR-10`）**：浏览器本地视频流（摄像头或 `public/sandbox/` 预录视频） $\rightarrow$ MediaPipe Pose 提取 33 关键点 $\rightarrow$ 纯 TS 状态机实时判定计数/错误/得分 $\rightarrow$ Overlay Canvas 实时渲染变色骨骼与角度扇形 + Web Speech 冷却播报 + 离屏 Canvas 自动截取最多 5 张压缩异常帧；实时摄像头另经纯 TS 记录状态机（`preview → recording ⇄ paused → completed`）在记录期间合成标注画面（摄像头镜像帧 + 骨骼 + 角度扇形）并由 `MediaRecorder` 录制 $\rightarrow$ 用户结束记录/本组 $\rightarrow$ `POST /api/v1/sessions` $\rightarrow$ `engines/session_diagnosis.py` 计算综合分、力竭拐点与短板诊断 $\rightarrow$ 原子写入 `training_sessions`、`rep_metrics` 与增量 `muscle_fatigue_logs` $\rightarrow$ 若存在合成录像则 `POST /api/v1/sessions/{session_id}/recording` 上传原始二进制并落盘至 `data/recordings/` $\rightarrow$ 前端跳转 Session Review 渲染双指标时间轴、抓拍联动与录像回放（`GET /api/v1/sessions/{session_id}/recording`）。
 4. **周期双轨趋势与审计追溯流（`FR-11`, `FR-12`）**：进入 Analytics & Plan $\rightarrow$ 并行请求 `GET /api/v1/analytics/trends`、`GET /api/v1/plans/weekly` 与 `GET /api/v1/analytics/audit-logs` $\rightarrow$ `engines/analytics.py` 聚合近 4 周实测并确定性外推未来 2 周趋势、评估平台期与过劳风险预警 $\rightarrow$ 渲染实虚双轨 ECharts 与可展开审计日志。
 5. **个人画像与小红书攻略 7 天计划生成流（`FR-13`, `FR-14`）**：进入 `/plan`（Profile & Plan 整合页） $\rightarrow$ 通过 `GET/PUT /api/v1/profile` 读取/维护个人画像与头像（前端离屏 Canvas 裁剪压缩 `≤ 120 KB`，后端校验 `≤ 150 KB`） $\rightarrow$ 点击“生成 7 天专属计划”调用 `POST /api/v1/plans/generate-weekly` $\rightarrow$ `services/xhs_collector.py` 执行可插拔搜索（Bocha/Tavily）与公开 SSR HTML 尽力抓取（仅 `https`、默认白名单 `xiaohongshu.com`/`xhslink.com`、逐跳 DNS 公网 IP 校验、手动重定向最多 3 跳、Cookie 仅限小红书官方域、候选 URL ≤ 5 且单响应 ≤ 2 MiB；遇不合规 URL/登录墙/超时自动回退搜索摘要/用户粘贴/精选攻略库并记录降级原因） $\rightarrow$ `services/weekly_plan_service.py` 调用 LLM 结构化提纯汇总（异常回退 `engines/weekly_planner.py`） $\rightarrow$ `engines/weekly_planner.py` 完成口语动作别名对齐（`EXERCISE_CATALOG`）、个人画像长期约束与 72h 红区疲劳安全护栏、保留本周 `completed` 天并持久化 `weekly_plan_proposals(status='proposed')` $\rightarrow$ 用户点击采纳 $\rightarrow$ `POST /api/v1/plans/weekly-proposals/{proposal_id}/adopt` 原子覆盖非 `completed` 日课表并同步写入 `plan_revisions` 审计记录。
 
@@ -97,7 +97,7 @@ flowchart TB
 | `frontend/src/pages/` | 5 个一级页面：`DashboardPage.vue`、`ProfilePlanPage.vue`（`/plan` 整合页）、`TrainerPage.vue`、`SessionReviewPage.vue`、`AnalyticsPlanPage.vue` | 仅负责视图装配、状态订阅与事件分发；禁止直接写裸 `fetch` 或生物力学公式 |
 | `frontend/src/components/` | **布局**：`AppShell.vue`、`SideNavRail.vue`、`TopSandboxBar.vue`（联动展示当前角色头像）<br>**Dashboard**：`ReadinessKpiStrip.vue`、`MuscleHeatmapSvg.vue`、`StateCapsuleSelector.vue`、`PlanDiffCard.vue`<br>**画像与周计划**：`UserProfileCard.vue`、`AvatarPickerModal.vue`（或内联头像选择器 + 纯 TS 裁剪/预设工具 `profileFormatters.ts` / `avatarUtils.ts`）、`WeeklyPlanGenerator.vue`、`GuideSourceList.vue`<br>**复盘/趋势/课表**：`RepTimelineChart.vue`、`DualTrackTrendChart.vue`、`WeeklyPlanGrid.vue`、`AuditLogAccordion.vue`<br>**通用输入**：`NumericStepperInput.vue` + 纯 TS 控制器 `numericStepper.ts`<br>**纯 TS 格式化**：`dashboardFormatters.ts`、`reviewFormatters.ts`、`analyticsFormatters.ts`、`profileFormatters.ts` | 纯展示/受控交互组件；统一样式遵循暗黑运动科技主题（WCAG AA `≥ 4.5:1`） |
 | `frontend/src/components/heatmap3d/` | **纯 TS 数据与规则**：`muscleBody3dLayout.ts`（程序化底模与 10 肌群图元常量布局）、`muscleBody3dMapping.ts`（网格命名、三色材质样式、红区呼吸与最短路径方位角插值）<br>**three.js 适配层**：`muscleBody3dScene.ts`（`MuscleBody3dScene` 渲染、Raycaster 拾取、OrbitControls 与资源释放）<br>**Vue 适配层**：`MuscleBody3dStage.vue`（canvas 挂载、WebGL 检测回退、指针事件节流与生命周期） | 仅由 `MuscleHeatmapSvg.vue` 通过 `defineAsyncComponent` 动态懒加载并拆分为独立 chunk；纯 TS 文件严禁导入 `three`、Vue 或 DOM/BOM；不使用外部模型素材 |
-| `frontend/src/vision/` | **纯算法**：`types.ts`、`geometry.ts`、`exerciseRegistry.ts`、`squatStateMachine.ts`、`pushupStateMachine.ts`、`bicepCurlStateMachine.ts`、`shoulderPressStateMachine.ts`、`lungeStateMachine.ts`、`gluteBridgeStateMachine.ts`、`scoring.ts`、`repAggregator.ts`、`speechCooldown.ts`、`playbackClock.ts`（演示播放有效时钟/暂停/定位纯状态机）<br>**浏览器适配**：`poseRunner.ts`、`skeletonRenderer.ts`、`snapshotCapture.ts`、`speechSpeaker.ts` | 纯算法文件严禁导入 DOM/BOM/Vue/Pinia/MediaPipe 实例；所有时间戳显式传参 |
+| `frontend/src/vision/` | **纯算法**：`types.ts`、`geometry.ts`、`exerciseRegistry.ts`、`squatStateMachine.ts`、`pushupStateMachine.ts`、`bicepCurlStateMachine.ts`、`shoulderPressStateMachine.ts`、`lungeStateMachine.ts`、`gluteBridgeStateMachine.ts`、`scoring.ts`、`repAggregator.ts`、`speechCooldown.ts`、`playbackClock.ts`（演示播放有效时钟/暂停/定位纯状态机）、`cameraRecordingSession.ts`（实时摄像头记录阶段状态机）、`monotonicTimestamp.ts`（MediaPipe 输入单调时间戳分配器）<br>**浏览器适配**：`poseRunner.ts`、`skeletonRenderer.ts`、`snapshotCapture.ts`、`speechSpeaker.ts`、`cameraCompositeRecorder.ts`（离屏合成画布 + `MediaRecorder` 适配） | 纯算法文件严禁导入 DOM/BOM/Vue/Pinia/MediaPipe 实例；所有时间戳显式传参 |
 | `frontend/src/services/` | `httpClient.ts`、`types.ts`、`systemApi.ts`、`sandboxApi.ts`、`profileApi.ts`、`dashboardApi.ts`、`plansApi.ts`、`sessionsApi.ts`、`analyticsApi.ts` | 字段名与枚举 100% 对齐 `docs/contracts/api-schema.yaml` |
 | `frontend/src/stores/` | `sandboxStore.ts`（当前角色、角色列表、头像同步与重置状态）、`trainerStore.ts`（预选动作、最近归档会话 ID） | 管理跨页面共享状态与沙盒角色联动刷新 |
 
@@ -224,6 +224,10 @@ erDiagram
         json error_summary
         text weakness_summary
         text next_set_advice
+        varchar recording_path "nullable relative file in data/recordings"
+        varchar recording_mime_type "nullable video/webm|video/mp4"
+        integer recording_size_bytes "nullable <= 64MiB"
+        integer recording_duration_ms "nullable <= 600000"
         timestamptz created_at
     }
 
@@ -362,6 +366,10 @@ erDiagram
 | `inflection_reason` | `VARCHAR(64)` | NULL | `CHECK (inflection_reason IS NULL OR inflection_reason IN ('consecutive_score_drop','duration_spike_low_score'))` | 触发拐点的判定分支 |
 | `session_load_score` | `DOUBLE PRECISION` | NOT NULL | `CHECK (session_load_score >= 0)` | 本组换算后的有效负荷值（含可选 RPE 校准） |
 | `rpe_score` | `SMALLINT` | NULL | `CHECK (rpe_score IS NULL OR (rpe_score >= 1 AND rpe_score <= 10))` | 可选练后主观疲劳度 RPE（1–10 整数；未填时按中性倍率 `1.00` 计算） |
+| `recording_path` | `VARCHAR(512)` | NULL | — | 可选实时摄像头合成录像相对文件名（如 `session_42.webm`，实际位于 `RECORDING_STORAGE_DIR`） |
+| `recording_mime_type` | `VARCHAR(64)` | NULL | `CHECK (recording_mime_type IS NULL OR recording_mime_type IN ('video/webm','video/mp4'))` | 录像容器 MIME 类型 |
+| `recording_size_bytes` | `INTEGER` | NULL | `CHECK (recording_size_bytes IS NULL OR (recording_size_bytes > 0 AND recording_size_bytes <= 67108864))` | 录像文件字节数（硬上限 `64 MiB`） |
+| `recording_duration_ms` | `INTEGER` | NULL | `CHECK (recording_duration_ms IS NULL OR (recording_duration_ms > 0 AND recording_duration_ms <= 600000))` | 记录态有效时长（不含暂停区间，上限 `10 min`） |
 | `error_summary` | `JSON` | NOT NULL | — | 错误类型频次统计对象（`{FormErrorCode: count}`） |
 | `weakness_summary` | `TEXT` | NOT NULL | — | 结构化短板诊断摘要 |
 | `next_set_advice` | `TEXT` | NOT NULL | — | 下一组可执行改进建议 |
@@ -459,7 +467,9 @@ erDiagram
 | **周课表** | `GET /api/v1/plans/weekly` | `FR-12`, `AC-12-1`, `AC-12-2` | 获取当前角色完整 7 天（周一至周日）课表及今日快捷开练入口参数 |
 | **训练复盘** | `POST /api/v1/sessions` | `FR-08`, `AC-08-1` | 归档端侧单组训练明细与限量离屏抓拍图（HTTP `201`），计算力竭拐点并自动追加肌群疲劳增量 |
 | **训练复盘** | `GET /api/v1/sessions` | `FR-10`, `AC-10-1` | 按时间倒序获取当前角色的历史训练会话列表 |
-| **训练复盘** | `GET /api/v1/sessions/{session_id}` | `FR-09`, `FR-10`, `AC-08-1`, `AC-10-2`, `AC-NFR-02` | 获取单组诊断摘要、力竭拐点、逐次明细、角度偏差对照与异常抓拍图 |
+| **训练复盘** | `GET /api/v1/sessions/{session_id}` | `FR-09`, `FR-10`, `AC-08-1`, `AC-10-2`, `AC-NFR-02` | 获取单组诊断摘要、力竭拐点、逐次明细、角度偏差对照、异常抓拍图及录像元数据 |
+| **训练复盘** | `POST /api/v1/sessions/{session_id}/recording` | `FR-05`, `FR-08`, `AC-05-7` | 上传实时摄像头合成录像原始二进制（`video/webm` / `video/mp4`，`≤ 64 MiB`）并持久化元数据 |
+| **训练复盘** | `GET /api/v1/sessions/{session_id}/recording` | `FR-10`, `AC-05-7` | 流式回放指定会话的持久化训练录像 |
 | **周期趋势** | `GET /api/v1/analytics/trends` | `FR-11`, `AC-11-1`, `AC-11-2`, `AC-NFR-02` | 获取近 4 周实测 + 未来 2 周确定性虚线预测数据、ACWR 与平台期/过劳风险预警 |
 | **审计日志** | `GET /api/v1/analytics/audit-logs` | `FR-12`, `AC-04-1`, `AC-12-1`, `AC-NFR-02` | 按 `adopted_at DESC` 获取已采纳的智能调优审计日志列表（含前后计划与生理快照） |
 | **个人画像** | `GET /api/v1/profile` | `FR-13`, `AC-13-1` | 获取当前角色个人画像档案、头像数据、实时 BMI 及自动派生的长期保护约束 |
@@ -524,6 +534,7 @@ erDiagram
 | `RESOURCE_NOT_FOUND` | `404` | 指定的 `session_id`、`workout_plan_id` 或 `revision_id` 不存在或不属于该角色 |
 | `REVISION_STATE_CONFLICT` | `409` | 对已采纳（`adopted`）或已放弃（`discarded`）的课表草案重复采纳或修改 |
 | `SNAPSHOT_LIMIT_EXCEEDED` | `422` | 单组归档异常抓拍图超过 `5` 张，或单张解码后体积超过 `150 KB`（`153600` 字节） |
+| `RECORDING_LIMIT_EXCEEDED` | `413` | 上传的训练录像体积超过 `64 MiB`（`67108864` 字节）硬上限 |
 | `UNSUPPORTED_EXERCISE_FOR_VISION` | `422` | 训练会话归档接口收到非 6 类受支持视觉动作编码（`squat`/`pushup`/`bicep_curl`/`shoulder_press`/`lunge`/`glute_bridge` 之外） |
 | `SANDBOX_RESET_FAILED` | `500` | 沙盒数据重置事务异常（自动回滚，不留脏数据） |
 | `INTERNAL_SERVER_ERROR` | `500` | 未预期系统异常（隐藏内部堆栈，仅返回 `request_id` 供日志定位） |
@@ -542,3 +553,4 @@ erDiagram
 | `ADR-04` | MediaPipe 静态模型本地托管 | 将 `@mediapipe/tasks-vision` WASM 文件与 `pose_landmarker_lite.task` 打包至 `frontend/public/mediapipe/`，避免答辩现场无外网或 CDN 抖动导致端侧推理加载失败。 |
 | `ADR-05` | 头像存储与客户端压缩策略 | 与 `ADR-01` 保持一致，`users.avatar_data` 存储预设标识符（`preset:*`）或经前端离屏 `<canvas>` 裁方（256×256）压缩后的 Base64 Data URL（前端目标 `≤ 120 KB`，后端硬上限 `150 KB`），零对象存储依赖且天然支持沙盒一键还原与跨数据库迁移。 |
 | `ADR-06` | 小红书攻略采集零 Cookie 强依赖、出站白名单与三级降级 | 不破解小红书私有搜索签名、不绕过验证码；采用“合规 Web 搜索 API（Bocha/Tavily）+ 标准 HTTP GET 公开 SSR 尽力解析（仅 `https`、主机限定 `XHS_ALLOWED_DOMAINS` 默认 `xiaohongshu.com`/`xhslink.com` 及其子域、DNS 解析结果拒绝私网/回环/链路本地/保留地址、关闭自动重定向改为最多 3 跳逐跳校验、`XHS_COOKIE` 仅发送至小红书官方域、候选 URL 上限 5 个且单响应体上限 2 MiB）+ 用户粘贴链接/正文 + 本地精选攻略库兜底”架构；任何不合规 URL 不发起网络请求，其失败原因进入 `PipelineStageTrace` 与降级原因字段，确保离线/风控/恶意输入环境下 100% 稳定可演示并返回合法 HTTP 200，在响应中透明标注每条攻略真实来源。 |
+| `ADR-07` | 实时摄像头合成录像的客户端录制与服务端持久化 | 浏览器端在实时摄像头记录态用离屏 `<canvas>` 合成「镜像摄像头画面 + 语义化变色骨骼 + 动态角度扇形」并经 `MediaRecorder` 录制为 `video/webm`/`video/mp4`，暂停时同步暂停录制；归档创建会话后以原始二进制上传，后端仅做 MIME/大小（`≤ 64 MiB`）/时长（`≤ 10 min`）校验并落盘至 `RECORDING_STORAGE_DIR`（默认 `backend/data/recordings`），`training_sessions` 仅存相对文件名与元数据，`GET /api/v1/sessions/{session_id}/recording` 流式回放；不引入服务端转码、对象存储或云端视频管线，沙盒重置时同步清理文件，保持 SQLite/PostgreSQL 可迁移与零重依赖。 |

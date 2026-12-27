@@ -8,8 +8,8 @@ import {
   getRpeBadgeClass,
   getRpeTierLabel,
 } from '@/components/reviewFormatters'
-import { createTrainingSession } from '@/services/sessionsApi'
-import type { VisionExerciseCode } from '@/services/types'
+import { createTrainingSession, uploadSessionRecording } from '@/services/sessionsApi'
+import type { SessionReviewDetail, VisionExerciseCode } from '@/services/types'
 import { useSandboxStore } from '@/stores/sandboxStore'
 import { useTrainerStore } from '@/stores/trainerStore'
 import {
@@ -50,6 +50,7 @@ const engineStatusText = ref('准备加载端侧姿态引擎...')
 const sourceError = ref<string | null>(null)
 const submitError = ref<string | null>(null)
 const isSubmitting = ref(false)
+const pendingArchiveDetail = ref<SessionReviewDetail | null>(null)
 const voiceMuted = ref(false)
 const voiceSupported = ref(true)
 
@@ -95,6 +96,10 @@ const telemetry = ref<LiveTelemetrySnapshot>({
   transportKind: 'seekable',
   positionMs: 0,
   durationMs: 0,
+  recordingStatus: 'idle',
+  recordingSupported: true,
+  localRecordingUrl: null,
+  recordingSizeBytes: null,
 })
 
 let runner: PoseWorkoutRunner | null = null
@@ -160,10 +165,62 @@ const isPlaying = computed(() => playbackStatus.value === 'playing')
 const isPaused = computed(() => playbackStatus.value === 'paused')
 const isEnded = computed(() => playbackStatus.value === 'ended')
 const isIdlePlayback = computed(() => playbackStatus.value === 'idle')
-const canControlPlayback = computed(() => !isIdlePlayback.value && !sourceError.value)
+const isCameraPreview = computed(
+  () => isCameraMode.value && telemetry.value.recordingStatus === 'preview',
+)
+const isCameraRecording = computed(
+  () => isCameraMode.value && telemetry.value.recordingStatus === 'recording',
+)
+const isCameraPaused = computed(
+  () => isCameraMode.value && telemetry.value.recordingStatus === 'paused',
+)
+const isCameraCompleted = computed(
+  () => isCameraMode.value && telemetry.value.recordingStatus === 'completed',
+)
+const canControlPlayback = computed(() => {
+  if (sourceError.value) return false
+  if (isCameraMode.value) {
+    return isCameraRecording.value || isCameraPaused.value
+  }
+  return !isIdlePlayback.value
+})
 const isSeekableTimeline = computed(
   () => telemetry.value.transportKind === 'seekable' && telemetry.value.durationMs > 0,
 )
+
+const canArchiveSession = computed(() => {
+  if (sourceError.value) return false
+  if (isCameraMode.value) {
+    return isCameraCompleted.value && telemetry.value.repCount >= 1
+  }
+  return telemetry.value.repCount >= 1
+})
+
+const recordingSizeLabel = computed(() => {
+  const size = telemetry.value.recordingSizeBytes
+  if (size === null || size <= 0) return '无录像文件'
+  if (size >= 1048576) return `${(size / 1048576).toFixed(1)} MB`
+  return `${Math.max(1, Math.round(size / 1024))} KB`
+})
+
+const archiveButtonLabel = computed(() => {
+  if (isSubmitting.value) {
+    return pendingArchiveDetail.value ? '正在重试上传录像...' : '正在归档会话并生成诊断...'
+  }
+  if (pendingArchiveDetail.value) {
+    return '会话已归档 · 重试上传录像并进入复盘'
+  }
+  if (isCameraMode.value) {
+    if (isCameraPreview.value) return '点击「开始记录」并完成记录后可生成诊断'
+    if (isCameraRecording.value || isCameraPaused.value) return '请先点击「结束记录」再生成诊断'
+    if (isCameraCompleted.value && telemetry.value.repCount < 1) {
+      return '完成至少 1 次动作后可生成诊断'
+    }
+  }
+  return telemetry.value.repCount >= 1
+    ? `结束本组并生成诊断（已记录 ${telemetry.value.repCount} 次）`
+    : '完成至少 1 次动作后可生成诊断'
+})
 
 const displayPositionMs = computed(() =>
   isScrubbing.value ? scrubPositionMs.value : telemetry.value.positionMs,
@@ -250,6 +307,70 @@ watch(playbackStatus, (status, prev) => {
 function handleTogglePlayback(): void {
   if (!canControlPlayback.value) return
   runner?.togglePlayback()
+}
+
+function hasDiscardableCameraRecording(): boolean {
+  if (sourceMode.value !== 'camera') return false
+  const status = telemetry.value.recordingStatus
+  return status === 'recording' || status === 'paused' || status === 'completed'
+}
+
+function confirmDiscardCameraRecording(actionLabel: string): boolean {
+  if (!hasDiscardableCameraRecording()) return true
+  if (pendingArchiveDetail.value) {
+    return window.confirm(
+      `会话已归档但录像尚未上传成功，${actionLabel}将丢弃待上传录像，是否继续？`,
+    )
+  }
+  const message =
+    telemetry.value.recordingStatus === 'completed'
+      ? `当前摄像头录像尚未归档，${actionLabel}将丢弃该录像，是否继续？`
+      : `当前正在记录中，${actionLabel}将停止并丢弃当前录像，是否继续？`
+  return window.confirm(message)
+}
+
+function handleBeforeUnload(event: BeforeUnloadEvent): void {
+  if (hasDiscardableCameraRecording()) {
+    event.preventDefault()
+    event.returnValue = ''
+  }
+}
+
+async function handleStartRecording(): Promise<void> {
+  if (!runner || !isCameraPreview.value) return
+  clearFloatingBanner()
+  toastList.value = []
+  submitError.value = null
+  pendingArchiveDetail.value = null
+  isScrubbing.value = false
+  await runner.startCameraRecording()
+}
+
+function handlePauseRecording(): void {
+  if (!isCameraRecording.value) return
+  runner?.pauseCameraRecording()
+}
+
+function handleResumeRecording(): void {
+  if (!isCameraPaused.value) return
+  runner?.resumeCameraRecording()
+}
+
+async function handleFinishRecording(): Promise<void> {
+  if (!runner || (!isCameraRecording.value && !isCameraPaused.value)) return
+  clearFloatingBanner()
+  await runner.finishCameraRecording()
+}
+
+function handleRestartRecording(): void {
+  if (!runner || !isCameraCompleted.value) return
+  if (!confirmDiscardCameraRecording('重新录制')) return
+  clearFloatingBanner()
+  toastList.value = []
+  submitError.value = null
+  pendingArchiveDetail.value = null
+  isScrubbing.value = false
+  runner.resetWorkoutState()
 }
 
 function commitSeek(targetMs: number): void {
@@ -366,6 +487,8 @@ function handleToggleVoice(): void {
 
 async function switchExercise(nextExercise: VisionExerciseCode): Promise<void> {
   if (exerciseCode.value === nextExercise) return
+  if (!confirmDiscardCameraRecording('切换动作')) return
+  pendingArchiveDetail.value = null
   exerciseCode.value = nextExercise
   const nextStrategy = getExerciseStrategy(nextExercise)
   targetReps.value = nextStrategy.defaultTargetReps
@@ -384,6 +507,8 @@ async function switchExercise(nextExercise: VisionExerciseCode): Promise<void> {
 }
 
 async function switchToSandboxPreset(): Promise<void> {
+  if (!confirmDiscardCameraRecording('切换输入源')) return
+  pendingArchiveDetail.value = null
   sourceMode.value = 'sandbox_preset'
   uploadedFileName.value = null
   sourceError.value = null
@@ -397,6 +522,9 @@ async function switchToSandboxPreset(): Promise<void> {
 }
 
 async function switchToCamera(): Promise<void> {
+  if (sourceMode.value === 'camera' && !sourceError.value) return
+  if (!confirmDiscardCameraRecording('切换输入源')) return
+  pendingArchiveDetail.value = null
   sourceMode.value = 'camera'
   uploadedFileName.value = null
   sourceError.value = null
@@ -417,6 +545,11 @@ async function handleLocalVideoChange(event: Event): Promise<void> {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   if (!file || !runner) return
+  if (!confirmDiscardCameraRecording('切换输入源')) {
+    input.value = ''
+    return
+  }
+  pendingArchiveDetail.value = null
 
   sourceMode.value = 'sandbox_upload'
   uploadedFileName.value = file.name
@@ -430,6 +563,8 @@ async function handleLocalVideoChange(event: Event): Promise<void> {
 }
 
 function handleResetSet(): void {
+  if (!confirmDiscardCameraRecording('重置本组')) return
+  pendingArchiveDetail.value = null
   clearFloatingBanner()
   toastList.value = []
   submitError.value = null
@@ -454,21 +589,42 @@ function handleTargetRepsUpdate(next: number): void {
 async function handleFinishAndGenerateDiagnosis(): Promise<void> {
   if (!runner || isSubmitting.value) return
   submitError.value = null
-
-  const payload = runner.buildSessionCreatePayload(
-    sandboxStore.activePersonaKey,
-    trainerStore.linkedWorkoutPlanId,
-    effectiveRpeScore.value,
-  )
-  if (!payload) {
-    submitError.value = '请至少完成 1 次有效动作后再结束本组并生成复盘诊断。'
-    return
-  }
-
   isSubmitting.value = true
   try {
-    const detail = await createTrainingSession(payload)
-    trainerStore.recordArchivedSession(detail)
+    let detail = pendingArchiveDetail.value
+    if (!detail) {
+      const payload = runner.buildSessionCreatePayload(
+        sandboxStore.activePersonaKey,
+        trainerStore.linkedWorkoutPlanId,
+        effectiveRpeScore.value,
+      )
+      if (!payload) {
+        submitError.value = isCameraMode.value
+          ? '请先在实时摄像头模式下点击「开始记录」、完成有效动作并点击「结束记录」后再生成诊断。'
+          : '请至少完成 1 次有效动作后再结束本组并生成复盘诊断。'
+        return
+      }
+      detail = await createTrainingSession(payload)
+      trainerStore.recordArchivedSession(detail)
+    }
+
+    const recording = runner.getRecordingArtifact()
+    if (isCameraMode.value && recording && recording.blob.size > 0) {
+      try {
+        detail = await uploadSessionRecording(detail.session_id, recording.blob, {
+          personaKey: sandboxStore.activePersonaKey,
+          durationMs: recording.durationMs,
+        })
+        trainerStore.recordArchivedSession(detail)
+      } catch (uploadErr) {
+        pendingArchiveDetail.value = detail
+        const message = uploadErr instanceof Error ? uploadErr.message : '网络异常'
+        submitError.value = `会话已归档（#${detail.session_id}），但训练录像上传失败：${message}。请点击「重试上传录像并进入复盘」。`
+        return
+      }
+    }
+
+    pendingArchiveDetail.value = null
     runner.stopCurrentMedia()
     await sandboxStore.refreshPersonas().catch(() => {
       // Non-blocking topbar refresh
@@ -489,6 +645,7 @@ watch(
   () => sandboxStore.activePersonaKey,
   () => {
     submitError.value = null
+    pendingArchiveDetail.value = null
   },
 )
 
@@ -529,10 +686,12 @@ onMounted(async () => {
     await runner.startSandboxPresetSource(exerciseCode.value)
   }
   window.addEventListener('keydown', handleGlobalKeydown)
+  window.addEventListener('beforeunload', handleBeforeUnload)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleGlobalKeydown)
+  window.removeEventListener('beforeunload', handleBeforeUnload)
   clearBannerTimer()
   runner?.dispose()
   runner = null
@@ -738,18 +897,25 @@ onBeforeUnmount(() => {
                 {{ telemetry.averageFps.toFixed(1) }}
               </span>
               <span
-                v-if="isPaused"
+                v-if="isCameraRecording"
+                class="inline-flex items-center gap-1.5 rounded-md border border-rose-400/50 bg-rose-500/[0.16] px-2.5 py-1 text-[11px] font-medium text-rose-100 backdrop-blur-md"
+              >
+                <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-rose-400" />
+                记录中 · 录像同步录制
+              </span>
+              <span
+                v-else-if="isPaused"
                 class="inline-flex items-center gap-1.5 rounded-md border border-athletic-amber/50 bg-athletic-amber/[0.14] px-2.5 py-1 text-[11px] font-medium text-amber-200 backdrop-blur-md"
               >
                 <span class="h-1.5 w-1.5 rounded-full bg-athletic-amber" />
-                已暂停 · 计时与语音已冻结
+                {{ isCameraMode ? '记录已暂停 · 计时与录像已冻结' : '已暂停 · 计时与语音已冻结' }}
               </span>
               <span
                 v-else-if="isEnded"
                 class="inline-flex items-center gap-1.5 rounded-md border border-athletic-emerald/45 bg-linear-canvas/85 px-2.5 py-1 text-[11px] font-medium text-emerald-200 backdrop-blur-md"
               >
                 <span class="h-1.5 w-1.5 rounded-full bg-athletic-emerald" />
-                演示完成 · 可重播或结束归档
+                {{ isCameraMode ? '记录完成 · 可回放复盘与归档' : '演示完成 · 可重播或结束归档' }}
               </span>
             </div>
 
@@ -760,6 +926,12 @@ onBeforeUnmount(() => {
                 class="inline-flex items-center gap-1.5 rounded-md border border-athletic-amber/45 bg-linear-canvas/85 px-2.5 py-1 text-xs font-medium text-amber-200 backdrop-blur-md"
               >
                 未检测到完整人体关键点
+              </span>
+              <span
+                v-else-if="isCameraPreview"
+                class="inline-flex items-center gap-1.5 rounded-md border border-athletic-amber/45 bg-linear-canvas/85 px-2.5 py-1 text-xs font-medium text-amber-200 backdrop-blur-md"
+              >
+                预览分析中 · 未记录
               </span>
               <span
                 v-else-if="hasActiveError"
@@ -773,7 +945,7 @@ onBeforeUnmount(() => {
                 class="inline-flex items-center gap-1.5 rounded-md border border-athletic-emerald/45 bg-linear-canvas/85 px-2.5 py-1 text-xs font-medium text-emerald-200 backdrop-blur-md"
               >
                 <span class="h-1.5 w-1.5 rounded-full bg-athletic-emerald" />
-                骨骼姿态达标 · 荧光绿
+                {{ isCameraCompleted ? '记录已完成 · 可回放复盘' : '骨骼姿态达标 · 荧光绿' }}
               </span>
             </div>
 
@@ -820,107 +992,209 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <!-- Demo Playback Transport Bar (FR-05 / AC-05-3 / AC-05-4) -->
+          <!-- Camera Recording Transport Bar / Demo Playback Transport Bar -->
           <div
             class="flex flex-wrap items-center gap-2.5 border-t border-white/[0.06] bg-linear-panel/95 px-3 py-2"
           >
-            <button
-              type="button"
-              class="inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-40"
-              :class="
-                isPaused || isEnded
-                  ? 'border-linear-accent/50 bg-linear-accent/[0.16] text-indigo-100 hover:bg-linear-accent/[0.22]'
-                  : 'border-white/[0.1] bg-white/[0.04] text-linear-ink hover:border-white/[0.18] hover:bg-white/[0.08]'
-              "
-              :disabled="!canControlPlayback"
-              :aria-label="playbackButtonLabel"
-              @click.stop="handleTogglePlayback"
-            >
-              <svg
-                v-if="isPlaying"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-                class="h-3.5 w-3.5"
-                aria-hidden="true"
+            <template v-if="isCameraMode">
+              <button
+                v-if="isCameraPreview"
+                type="button"
+                class="linear-btn-primary inline-flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-40"
+                :disabled="sourceError !== null || isSubmitting"
+                @click.stop="handleStartRecording"
               >
-                <path d="M6 5h4v14H6zM14 5h4v14h-4z" />
-              </svg>
-              <svg
-                v-else-if="isEnded"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                class="h-3.5 w-3.5"
-                aria-hidden="true"
-              >
-                <path d="M1 4v6h6" />
-                <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
-              </svg>
-              <svg
-                v-else
-                viewBox="0 0 24 24"
-                fill="currentColor"
-                class="h-3.5 w-3.5"
-                aria-hidden="true"
-              >
-                <path d="M8 5v14l11-7z" />
-              </svg>
-              <span>{{ playbackButtonLabel }}</span>
-            </button>
+                <svg viewBox="0 0 24 24" fill="currentColor" class="h-3.5 w-3.5" aria-hidden="true">
+                  <path d="M8 5v14l11-7z" />
+                </svg>
+                <span>开始记录</span>
+              </button>
+              <template v-else-if="isCameraRecording">
+                <button
+                  type="button"
+                  class="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-white/[0.1] bg-white/[0.04] px-2.5 py-1.5 text-xs font-medium text-linear-ink transition hover:border-white/[0.18] hover:bg-white/[0.08]"
+                  @click.stop="handlePauseRecording"
+                >
+                  暂停记录
+                </button>
+                <button
+                  type="button"
+                  class="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-athletic-crimson/50 bg-athletic-crimson/[0.14] px-2.5 py-1.5 text-xs font-medium text-rose-100 transition hover:bg-athletic-crimson/[0.22]"
+                  @click.stop="handleFinishRecording"
+                >
+                  结束记录
+                </button>
+              </template>
+              <template v-else-if="isCameraPaused">
+                <button
+                  type="button"
+                  class="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-linear-accent/50 bg-linear-accent/[0.16] px-2.5 py-1.5 text-xs font-medium text-indigo-100 transition hover:bg-linear-accent/[0.22]"
+                  @click.stop="handleResumeRecording"
+                >
+                  继续记录
+                </button>
+                <button
+                  type="button"
+                  class="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-athletic-crimson/50 bg-athletic-crimson/[0.14] px-2.5 py-1.5 text-xs font-medium text-rose-100 transition hover:bg-athletic-crimson/[0.22]"
+                  @click.stop="handleFinishRecording"
+                >
+                  结束记录
+                </button>
+              </template>
+              <template v-else-if="isCameraCompleted">
+                <button
+                  type="button"
+                  class="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-white/[0.1] bg-white/[0.04] px-2.5 py-1.5 text-xs font-medium text-linear-ink transition hover:border-white/[0.18] hover:bg-white/[0.08]"
+                  @click.stop="handleRestartRecording"
+                >
+                  重新录制
+                </button>
+              </template>
 
-            <template v-if="isSeekableTimeline">
-              <span class="shrink-0 font-mono text-[11px] tabular-nums text-linear-muted">
-                <strong class="text-linear-ink">{{ formattedPosition }}</strong>
-                / {{ formattedDuration }}
+              <span class="min-w-0 flex-1 truncate text-[11px] text-linear-subtle">
+                <template v-if="isCameraPreview">
+                  预览分析中 · 未保存记录；点击「开始记录」后清零并开始录像
+                </template>
+                <template v-else-if="isCameraRecording">
+                  ● 记录中 · 已录制 {{ formattedElapsed }}
+                  <template v-if="!telemetry.recordingSupported">
+                    · 当前浏览器不支持录像，仅记录动作指标
+                  </template>
+                </template>
+                <template v-else-if="isCameraPaused">
+                  已暂停记录 {{ formattedElapsed }} · 暂停期间不录像、不计时
+                </template>
+                <template v-else-if="isCameraCompleted">
+                  记录完成 · 时长 {{ formattedElapsed }} · {{ recordingSizeLabel }}
+                </template>
+                <template v-else>正在连接实时摄像头...</template>
               </span>
-              <div
-                ref="progressTrackRef"
-                role="slider"
-                tabindex="0"
-                aria-label="演示播放进度"
-                :aria-valuemin="0"
-                :aria-valuemax="Math.round(telemetry.durationMs / 1000)"
-                :aria-valuenow="Math.round(displayPositionMs / 1000)"
-                :aria-valuetext="`${formattedPosition} / ${formattedDuration}`"
-                :aria-disabled="!canControlPlayback"
-                title="点击或拖动定位，将从此处重新开始本组分析"
-                class="group relative h-6 min-w-[120px] flex-1 touch-none select-none rounded-md outline-none focus-visible:ring-2 focus-visible:ring-linear-accent/60"
-                :class="canControlPlayback ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'"
-                @pointerdown="handleProgressPointerDown"
-                @pointermove="handleProgressPointerMove"
-                @pointerup="handleProgressPointerEnd"
-                @pointercancel="handleProgressPointerCancel"
-                @keydown="handleProgressKeydown"
+            </template>
+
+            <template v-else>
+              <button
+                type="button"
+                class="inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-40"
+                :class="
+                  isPaused || isEnded
+                    ? 'border-linear-accent/50 bg-linear-accent/[0.16] text-indigo-100 hover:bg-linear-accent/[0.22]'
+                    : 'border-white/[0.1] bg-white/[0.04] text-linear-ink hover:border-white/[0.18] hover:bg-white/[0.08]'
+                "
+                :disabled="!canControlPlayback"
+                :aria-label="playbackButtonLabel"
+                @click.stop="handleTogglePlayback"
               >
+                <svg
+                  v-if="isPlaying"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  class="h-3.5 w-3.5"
+                  aria-hidden="true"
+                >
+                  <path d="M6 5h4v14H6zM14 5h4v14h-4z" />
+                </svg>
+                <svg
+                  v-else-if="isEnded"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  class="h-3.5 w-3.5"
+                  aria-hidden="true"
+                >
+                  <path d="M1 4v6h6" />
+                  <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
+                </svg>
+                <svg
+                  v-else
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  class="h-3.5 w-3.5"
+                  aria-hidden="true"
+                >
+                  <path d="M8 5v14l11-7z" />
+                </svg>
+                <span>{{ playbackButtonLabel }}</span>
+              </button>
+
+              <template v-if="isSeekableTimeline">
+                <span class="shrink-0 font-mono text-[11px] tabular-nums text-linear-muted">
+                  <strong class="text-linear-ink">{{ formattedPosition }}</strong>
+                  / {{ formattedDuration }}
+                </span>
                 <div
-                  class="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 overflow-hidden rounded-full bg-white/10"
+                  ref="progressTrackRef"
+                  role="slider"
+                  tabindex="0"
+                  aria-label="演示播放进度"
+                  :aria-valuemin="0"
+                  :aria-valuemax="Math.round(telemetry.durationMs / 1000)"
+                  :aria-valuenow="Math.round(displayPositionMs / 1000)"
+                  :aria-valuetext="`${formattedPosition} / ${formattedDuration}`"
+                  :aria-disabled="!canControlPlayback"
+                  title="点击或拖动定位，将从此处重新开始本组分析"
+                  class="group relative h-6 min-w-[120px] flex-1 touch-none select-none rounded-md outline-none focus-visible:ring-2 focus-visible:ring-linear-accent/60"
+                  :class="canControlPlayback ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'"
+                  @pointerdown="handleProgressPointerDown"
+                  @pointermove="handleProgressPointerMove"
+                  @pointerup="handleProgressPointerEnd"
+                  @pointercancel="handleProgressPointerCancel"
+                  @keydown="handleProgressKeydown"
                 >
                   <div
-                    class="h-full rounded-full transition-[width] duration-150"
-                    :class="hasActiveError ? 'bg-athletic-crimson' : 'bg-linear-accent'"
-                    :style="{ width: `${progressPercent}%` }"
+                    class="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 overflow-hidden rounded-full bg-white/10"
+                  >
+                    <div
+                      class="h-full rounded-full transition-[width] duration-150"
+                      :class="hasActiveError ? 'bg-athletic-crimson' : 'bg-linear-accent'"
+                      :style="{ width: `${progressPercent}%` }"
+                    />
+                  </div>
+                  <span
+                    class="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-linear-accent shadow-[0_0_0_3px_rgba(99,102,241,0.25)] transition-transform group-hover:scale-110"
+                    :class="isScrubbing ? 'scale-125' : ''"
+                    :style="{ left: `${progressPercent}%` }"
                   />
                 </div>
                 <span
-                  class="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-linear-accent shadow-[0_0_0_3px_rgba(99,102,241,0.25)] transition-transform group-hover:scale-110"
-                  :class="isScrubbing ? 'scale-125' : ''"
-                  :style="{ left: `${progressPercent}%` }"
-                />
-              </div>
-              <span
-                v-if="isScrubbing"
-                class="shrink-0 rounded border border-linear-accent/40 bg-linear-accent/[0.12] px-1.5 py-0.5 font-mono text-[10px] text-indigo-200"
-              >
-                松开定位 · 重新分析本组
+                  v-if="isScrubbing"
+                  class="shrink-0 rounded border border-linear-accent/40 bg-linear-accent/[0.12] px-1.5 py-0.5 font-mono text-[10px] text-indigo-200"
+                >
+                  松开定位 · 重新分析本组
+                </span>
+              </template>
+              <span v-else class="min-w-0 flex-1 truncate text-[11px] text-linear-subtle">
+                {{ transportHintText }}
               </span>
             </template>
-            <span v-else class="min-w-0 flex-1 truncate text-[11px] text-linear-subtle">
-              {{ transportHintText }}
+          </div>
+        </div>
+
+        <!-- Local Camera Recording Playback (after finishing capture) -->
+        <div v-if="isCameraCompleted" class="linear-card rounded-xl p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-[13px] font-semibold tracking-[-0.01em] text-linear-ink">
+              录像回放
+            </h3>
+            <span class="font-mono text-[11px] text-linear-subtle">
+              {{ formattedElapsed }} · {{ recordingSizeLabel }}
             </span>
           </div>
+          <video
+            v-if="telemetry.localRecordingUrl"
+            :src="telemetry.localRecordingUrl"
+            controls
+            playsinline
+            class="mt-3 aspect-video w-full rounded-lg bg-black object-contain"
+          />
+          <p
+            v-else
+            class="mt-3 rounded-lg border border-dashed border-white/[0.09] bg-linear-canvas/50 px-4 py-5 text-center text-xs text-linear-subtle"
+          >
+            当前浏览器不支持录像，已仅保留动作指标与异常抓拍，仍可继续归档复盘。
+          </p>
         </div>
 
         <!-- Live Biomechanics Metrics Row (Registry-Driven) -->
@@ -978,8 +1252,8 @@ onBeforeUnmount(() => {
                 异常动作自动抓拍（{{ telemetry.snapshots.length }} / {{ MAX_SNAPSHOTS_PER_SESSION }}）
               </h3>
               <InfoTip
-                text="动作代偿或极值异常时自动抓取带骨骼与角度标注的压缩帧（单张 ≤ 150 KB），原始视频帧不上传。"
-                label="查看异常抓拍说明"
+                text="动作代偿或极值异常时自动抓取带骨骼与角度标注的压缩帧（单张 ≤ 150 KB）；仅实时摄像头开始记录并归档后上传合成训练录像。"
+                label="查看异常抓拍与录像说明"
               />
             </div>
             <span class="font-mono text-[11px] text-linear-subtle">
@@ -1216,17 +1490,11 @@ onBeforeUnmount(() => {
           <!-- Primary CTA: Finish Set & Archive -->
           <button
             type="button"
-            :disabled="telemetry.repCount < 1 || isSubmitting"
+            :disabled="!canArchiveSession || isSubmitting"
             class="linear-btn-primary mt-3.5 w-full rounded-lg px-4 py-2.5 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-40"
             @click="handleFinishAndGenerateDiagnosis"
           >
-            {{
-              isSubmitting
-                ? '正在归档会话并生成诊断...'
-                : telemetry.repCount >= 1
-                  ? `结束本组并生成诊断（已记录 ${telemetry.repCount} 次）`
-                  : '完成至少 1 次动作后可生成诊断'
-            }}
+            {{ archiveButtonLabel }}
           </button>
         </div>
 

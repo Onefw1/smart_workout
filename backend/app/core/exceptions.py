@@ -81,6 +81,16 @@ class SnapshotLimitExceededError(AppError):
         )
 
 
+class RecordingLimitExceededError(AppError):
+    def __init__(self, message: str, details: dict[str, Any] | None = None) -> None:
+        super().__init__(
+            code=ErrorCode.RECORDING_LIMIT_EXCEEDED,
+            message=message,
+            status_code=413,
+            details=details,
+        )
+
+
 class UnsupportedExerciseForVisionError(AppError):
     def __init__(self, exercise_code: str) -> None:
         supported = [

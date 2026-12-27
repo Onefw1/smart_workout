@@ -278,6 +278,40 @@ describe('API contract alignment (api-schema.yaml)', () => {
     )
   })
 
+  it('defines realtime camera composite recording upload, playback and session metadata contract', () => {
+    const schemaPath = resolve(__dirname, '../../docs/contracts/api-schema.yaml')
+    const spec = yaml.load(readFileSync(schemaPath, 'utf-8')) as OpenApiSpec
+    const schemas = spec.components.schemas
+
+    const recordingPath = spec.paths['/api/v1/sessions/{session_id}/recording']
+    expect(recordingPath?.post?.operationId).toBe('uploadSessionRecording')
+    expect(recordingPath?.get?.operationId).toBe('getSessionRecording')
+
+    const uploadContent = recordingPath?.post?.requestBody?.content ?? {}
+    expect(uploadContent).toHaveProperty('video/webm')
+    expect(uploadContent).toHaveProperty('video/mp4')
+    const durationParam = (recordingPath?.post?.parameters ?? []).find(
+      (param) => param.name === 'duration_ms',
+    )
+    expect(durationParam?.in).toBe('query')
+    expect(durationParam?.schema?.minimum).toBe(100)
+    expect(durationParam?.schema?.maximum).toBe(600000)
+
+    const detail = schemas.SessionReviewDetail
+    for (const field of [
+      'has_recording',
+      'recording_mime_type',
+      'recording_size_bytes',
+      'recording_duration_ms',
+    ]) {
+      expect(detail?.required, `SessionReviewDetail missing ${field}`).toContain(field)
+      expect(detail?.properties, `SessionReviewDetail missing property ${field}`).toHaveProperty(
+        field,
+      )
+    }
+    expect(schemas.ErrorCode?.enum).toContain('RECORDING_LIMIT_EXCEEDED')
+  })
+
   it('parses successful responses and ErrorResponse envelopes in httpClient', async () => {
     const okFetch = (async (input: string | URL | Request) => {
       expect(String(input)).toBe('http://localhost:8000/health?check=true')

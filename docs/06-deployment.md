@@ -36,6 +36,9 @@
 | `APP_HOST` | 否 | `0.0.0.0` | FastAPI 监听地址 |
 | `APP_PORT` | 否 | `8000` | FastAPI 监听端口 |
 | `DATABASE_URL` | 否 | `sqlite:///./data/smart_fitness.db` | 数据库连接串；切换为 `postgresql+psycopg://user:pass@host:5432/smart_fitness` 即可无缝迁移 PostgreSQL（`NFR-05`） |
+| `RECORDING_STORAGE_DIR` | 否 | `./data/recordings` | 实时摄像头合成训练录像（WebM/MP4）本地落盘目录；需可写，沙盒重置时同步清理对应文件 |
+| `RECORDING_MAX_BYTES` | 否 | `67108864` | 单条训练录像上传字节上限（默认 `64 MiB`），超出返回 `413 RECORDING_LIMIT_EXCEEDED` |
+| `RECORDING_MAX_DURATION_MS` | 否 | `600000` | 单条训练录像有效时长上限（毫秒，默认 `10 min`），超出返回 `422 VALIDATION_ERROR` |
 | `CORS_ORIGINS` | 否 | `http://localhost:5173,http://127.0.0.1:5173` | 允许跨域的前端源列表（逗号分隔） |
 | `LLM_ENABLED` | 否 | `true` | 是否允许尝试调用上游 OpenAI 兼容 LLM；设为 `false` 时直接强制走纯规则降级模式 |
 | `LLM_API_KEY` | **否（可选）** | `""`（空） | 上游大模型 API Key（如 DeepSeek / Qwen）；**留空时自动启用纯规则引擎降级模式（`rule_only`），接口仍稳定返回 HTTP 200 与合法 Diff** |
@@ -61,6 +64,9 @@ APP_PORT=8000
 DATABASE_URL=sqlite:///./data/smart_fitness.db
 CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 AUTO_SEED_DEMO_DATA=true
+RECORDING_STORAGE_DIR=./data/recordings
+RECORDING_MAX_BYTES=67108864
+RECORDING_MAX_DURATION_MS=600000
 
 # === OpenAI-Compatible LLM (可选：留空即自动启用纯规则引擎降级演示模式) ===
 LLM_ENABLED=true

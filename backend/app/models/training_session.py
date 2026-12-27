@@ -61,6 +61,20 @@ class TrainingSession(Base):
             "rpe_score IS NULL OR (rpe_score >= 1 AND rpe_score <= 10)",
             name="ck_training_sessions_rpe_score",
         ),
+        CheckConstraint(
+            "recording_mime_type IS NULL OR recording_mime_type IN ('video/webm', 'video/mp4')",
+            name="ck_training_sessions_recording_mime_type",
+        ),
+        CheckConstraint(
+            "recording_size_bytes IS NULL OR "
+            "(recording_size_bytes > 0 AND recording_size_bytes <= 67108864)",
+            name="ck_training_sessions_recording_size_bytes",
+        ),
+        CheckConstraint(
+            "recording_duration_ms IS NULL OR "
+            "(recording_duration_ms > 0 AND recording_duration_ms <= 600000)",
+            name="ck_training_sessions_recording_duration_ms",
+        ),
         Index("idx_training_sessions_user_ended", "user_id", "ended_at"),
     )
 
@@ -92,6 +106,10 @@ class TrainingSession(Base):
     error_summary: Mapped[dict[str, int]] = mapped_column(JSON, nullable=False)
     weakness_summary: Mapped[str] = mapped_column(Text, nullable=False)
     next_set_advice: Mapped[str] = mapped_column(Text, nullable=False)
+    recording_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    recording_mime_type: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    recording_size_bytes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    recording_duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
     user: Mapped["User"] = relationship(back_populates="training_sessions")

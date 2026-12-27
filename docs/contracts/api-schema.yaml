@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: smart-fitness-coach API
-  version: 1.3.0
+  version: 1.4.0
   summary: 智能健身 Web 系统前后端唯一 API 契约（SSOT）
   description: |
     本契约是 `smart-fitness-coach` 前后端交互的唯一事实来源，严格对应
@@ -22,7 +22,7 @@ tags:
   - name: Plans
     description: 快捷状态胶囊自适应重排、Diff 采纳、7 天周课表与小红书攻略周计划生成（FR-03, FR-04, FR-12, FR-14）
   - name: Sessions
-    description: AI Trainer 单组训练归档、抓拍存储与 Session Review 复盘诊断（FR-08, FR-09, FR-10）
+    description: AI Trainer 单组训练归档、抓拍与合成录像存储及 Session Review 复盘诊断（FR-08, FR-09, FR-10）
   - name: Analytics
     description: 近 4 周实测 + 未来 2 周虚线预测、风险预警与调优审计日志（FR-11, FR-12）
 
@@ -337,6 +337,86 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationError'
 
+  /api/v1/sessions/{session_id}/recording:
+    post:
+      tags: [Sessions]
+      operationId: uploadSessionRecording
+      summary: 上传并持久化实时摄像头合成训练录像
+      description: |
+        请求体为浏览器端合成的带骨骼与角度标注的原始二进制视频流（WebM 或 MP4，不转码），
+        仅在实时摄像头会话点击“开始记录”并“结束记录”后、会话归档完成时上传。
+        单文件上限 64 MiB，有效记录时长上限 600000 ms（10 分钟）。
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          description: 训练会话主键 ID
+          schema:
+            type: integer
+            minimum: 1
+        - $ref: '#/components/parameters/PersonaKeyQuery'
+        - name: duration_ms
+          in: query
+          required: true
+          description: 记录态有效时长（毫秒，不含暂停区间）
+          schema:
+            type: integer
+            minimum: 100
+            maximum: 600000
+      requestBody:
+        required: true
+        content:
+          video/webm:
+            schema:
+              type: string
+              format: binary
+          video/mp4:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: 录像持久化成功并返回包含录像元数据的完整复盘诊断详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionReviewDetail'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '413':
+          $ref: '#/components/responses/PayloadTooLargeError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    get:
+      tags: [Sessions]
+      operationId: getSessionRecording
+      summary: 流式回放指定会话的持久化训练录像
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          description: 训练会话主键 ID
+          schema:
+            type: integer
+            minimum: 1
+        - $ref: '#/components/parameters/PersonaKeyQuery'
+      responses:
+        '200':
+          description: 返回录像原始字节流（支持浏览器视频控件播放与 Range 定位）
+          content:
+            video/webm:
+              schema:
+                type: string
+                format: binary
+            video/mp4:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
   /api/v1/analytics/trends:
     get:
       tags: [Analytics]
@@ -554,6 +634,12 @@ components:
             $ref: '#/components/schemas/ErrorResponse'
     InternalError:
       description: 服务端内部异常
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    PayloadTooLargeError:
+      description: 上传的训练录像体积超过 64 MiB 硬上限
       content:
         application/json:
           schema:
@@ -797,6 +883,7 @@ components:
         - RESOURCE_NOT_FOUND
         - REVISION_STATE_CONFLICT
         - SNAPSHOT_LIMIT_EXCEEDED
+        - RECORDING_LIMIT_EXCEEDED
         - UNSUPPORTED_EXERCISE_FOR_VISION
         - SANDBOX_RESET_FAILED
         - INTERNAL_SERVER_ERROR
@@ -1885,6 +1972,10 @@ components:
         - weakness_summary
         - next_set_advice
         - reps
+        - has_recording
+        - recording_mime_type
+        - recording_size_bytes
+        - recording_duration_ms
       properties:
         session_id:
           type: integer
@@ -1958,6 +2049,23 @@ components:
           minItems: 1
           items:
             $ref: '#/components/schemas/RepMetricDetail'
+        has_recording:
+          type: boolean
+          description: 是否已持久化实时摄像头合成训练录像（可经 GET /api/v1/sessions/{session_id}/recording 回放）
+        recording_mime_type:
+          type: [string, 'null']
+          enum: [video/webm, video/mp4, null]
+          description: 录像容器 MIME 类型（未上传录像时为 null）
+        recording_size_bytes:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 67108864
+          description: 录像字节数（硬上限 64 MiB；未上传时为 null）
+        recording_duration_ms:
+          type: [integer, 'null']
+          minimum: 100
+          maximum: 600000
+          description: 记录态有效时长（毫秒，不含暂停区间；未上传时为 null）
 
     # ---------- 周期双轨趋势、风险预警与审计日志 ----------
     WeeklyTrendPoint:

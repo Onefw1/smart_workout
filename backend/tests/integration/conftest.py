@@ -32,6 +32,9 @@ def isolated_db_url(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generato
     monkeypatch.setenv("SEARCH_API_KEY", "")
     monkeypatch.setenv("XHS_COOKIE", "")
     monkeypatch.setenv("AUTO_SEED_DEMO_DATA", "true")
+    monkeypatch.setenv("RECORDING_STORAGE_DIR", str(tmp_path / "recordings"))
+    monkeypatch.setenv("RECORDING_MAX_BYTES", "67108864")
+    monkeypatch.setenv("RECORDING_MAX_DURATION_MS", "600000")
 
     get_settings.cache_clear()
     reset_database_engine()

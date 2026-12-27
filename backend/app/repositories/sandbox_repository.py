@@ -68,8 +68,12 @@ class SandboxRepository:
         )
         return int(self._db.scalar(stmt) or 0)
 
-    def delete_user_domain_data(self, user_id: int) -> None:
-        """Delete workout plans, revisions, weekly proposals, sessions, reps, and fatigue logs."""
+    def delete_user_domain_data(self, user_id: int) -> list[str]:
+        """Delete workout plans, revisions, proposals, sessions, reps, and fatigue logs.
+
+        Returns relative filenames of persisted training recordings so the caller can
+        remove them after the database transaction commits.
+        """
         self._db.execute(delete(MuscleFatigueLog).where(MuscleFatigueLog.user_id == user_id))
         self._db.execute(delete(WeeklyPlanProposal).where(WeeklyPlanProposal.user_id == user_id))
         self._db.execute(delete(PlanRevision).where(PlanRevision.user_id == user_id))
@@ -78,7 +82,11 @@ class SandboxRepository:
                 select(TrainingSession).where(TrainingSession.user_id == user_id)
             ).all()
         )
+        recording_paths = [
+            session.recording_path for session in sessions if session.recording_path
+        ]
         for session in sessions:
             self._db.delete(session)
         self._db.execute(delete(WorkoutPlan).where(WorkoutPlan.user_id == user_id))
         self._db.flush()
+        return recording_paths

@@ -38,6 +38,10 @@ function makeSampleDetail(withInflection: boolean): SessionReviewDetail {
     error_summary: withInflection ? { SQUAT_INSUFFICIENT_DEPTH: 2 } : {},
     weakness_summary: '摘要',
     next_set_advice: '建议',
+    has_recording: false,
+    recording_mime_type: null,
+    recording_size_bytes: null,
+    recording_duration_ms: null,
     reps: [
       {
         rep_index: 1,

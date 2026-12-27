@@ -176,6 +176,7 @@ export const ERROR_CODES = [
   'RESOURCE_NOT_FOUND',
   'REVISION_STATE_CONFLICT',
   'SNAPSHOT_LIMIT_EXCEEDED',
+  'RECORDING_LIMIT_EXCEEDED',
   'UNSUPPORTED_EXERCISE_FOR_VISION',
   'SANDBOX_RESET_FAILED',
   'INTERNAL_SERVER_ERROR',
@@ -527,6 +528,10 @@ export interface SessionReviewDetail {
   weakness_summary: string
   next_set_advice: string
   reps: RepMetricDetail[]
+  has_recording: boolean
+  recording_mime_type: 'video/webm' | 'video/mp4' | null
+  recording_size_bytes: number | null
+  recording_duration_ms: number | null
 }
 
 // ---------- Analytics Dual-Track Trends & Audit Logs ----------

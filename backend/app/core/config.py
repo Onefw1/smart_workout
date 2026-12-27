@@ -23,6 +23,10 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     auto_seed_demo_data: bool = True
 
+    recording_storage_dir: str = "./data/recordings"
+    recording_max_bytes: int = 67_108_864
+    recording_max_duration_ms: int = 600_000
+
     llm_enabled: bool = True
     llm_api_key: str = ""
     llm_base_url: str = "https://api.deepseek.com/v1"

@@ -15,7 +15,11 @@ import {
   getScoreColorClass,
   selectInitialRepIndex,
 } from '@/components/reviewFormatters'
-import { getSessionReviewDetail, listTrainingSessions } from '@/services/sessionsApi'
+import {
+  getSessionRecordingUrl,
+  getSessionReviewDetail,
+  listTrainingSessions,
+} from '@/services/sessionsApi'
 import type { RepMetricDetail, SessionReviewDetail, SessionSummaryItem } from '@/services/types'
 import { useSandboxStore } from '@/stores/sandboxStore'
 import { useTrainerStore } from '@/stores/trainerStore'
@@ -63,6 +67,14 @@ const anomalousRepsCount = computed(
 const snapshotCount = computed(
   () => activeDetail.value?.reps.filter((rep) => rep.has_snapshot).length ?? 0,
 )
+
+const recordingVideoUrl = computed<string | null>(() => {
+  const detail = activeDetail.value
+  if (!detail || !detail.has_recording) {
+    return null
+  }
+  return getSessionRecordingUrl(detail.session_id, detail.persona_key)
+})
 
 function formatSessionTimestamp(iso: string): string {
   const date = new Date(iso)
@@ -364,6 +376,32 @@ onMounted(() => {
           </div>
         </article>
       </div>
+
+      <!-- 训练录像回放（仅 has_recording=true 的实时摄像头会话） -->
+      <article v-if="activeDetail.has_recording" class="linear-card rounded-xl p-4 lg:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-[13px] font-semibold tracking-[-0.01em] text-linear-ink">
+            训练录像回放
+          </h3>
+          <span class="font-mono text-[11px] text-linear-subtle">
+            {{
+              formatDurationMs(activeDetail.recording_duration_ms ?? activeDetail.total_duration_ms)
+            }}
+            <template v-if="activeDetail.recording_size_bytes">
+              · {{ (activeDetail.recording_size_bytes / 1048576).toFixed(1) }} MB
+            </template>
+          </span>
+        </div>
+        <video
+          v-if="recordingVideoUrl"
+          :key="recordingVideoUrl"
+          :src="recordingVideoUrl"
+          controls
+          playsinline
+          preload="metadata"
+          class="mt-3 aspect-video w-full rounded-lg bg-black object-contain"
+        />
+      </article>
 
       <!-- 2. 中部：ECharts 5 逐次动作得分与发力时长双指标时间轴 -->
       <RepTimelineChart

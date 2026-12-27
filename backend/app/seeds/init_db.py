@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_session_factory
+from app.core.recording_storage import delete_recording_file
 from app.models.muscle_fatigue_log import MuscleFatigueLog
 from app.models.plan_revision import PlanRevision
 from app.models.rep_metric import RepMetric
@@ -129,13 +130,14 @@ def reset_persona_seed(
     repo = SandboxRepository(db)
     bundle = build_persona_seed_bundle(persona_key, ref_now)
 
+    removed_recordings: list[str] = []
     user = repo.get_user_by_persona_key(persona_key.value)
     if user is None:
         user = User(**bundle.user_payload)
         db.add(user)
         db.flush()
     else:
-        repo.delete_user_domain_data(user.id)
+        removed_recordings = repo.delete_user_domain_data(user.id)
         user.display_name = bundle.user_payload["display_name"]
         user.description = bundle.user_payload["description"]
         user.fitness_level = bundle.user_payload["fitness_level"]
@@ -156,6 +158,8 @@ def reset_persona_seed(
 
     _populate_persona_domain_data(db, user, persona_key, ref_now)
     db.commit()
+    for recording_name in removed_recordings:
+        delete_recording_file(recording_name)
     db.refresh(user)
     return user
 

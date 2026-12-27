@@ -1,12 +1,24 @@
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime
+from pathlib import Path
+from uuid import uuid4
 
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.exceptions import (
     AppError,
     InvalidPersonaError,
+    RecordingLimitExceededError,
     ResourceNotFoundError,
     SnapshotLimitExceededError,
+)
+from app.core.recording_storage import (
+    ALLOWED_RECORDING_MIME_TO_EXT,
+    build_recording_filename,
+    delete_recording_file,
+    ensure_recording_storage_dir,
+    resolve_recording_path,
 )
 from app.engines.session_diagnosis import (
     MAX_SNAPSHOTS_PER_SESSION,
@@ -145,6 +157,23 @@ class SessionService:
             weakness_summary=session.weakness_summary,
             next_set_advice=session.next_set_advice,
             reps=[self._to_rep_detail(rep) for rep in ordered_reps],
+            has_recording=bool(
+                session.recording_path
+                and session.recording_mime_type
+                and session.recording_size_bytes is not None
+                and session.recording_duration_ms is not None
+            ),
+            recording_mime_type=session.recording_mime_type,
+            recording_size_bytes=(
+                int(session.recording_size_bytes)
+                if session.recording_size_bytes is not None
+                else None
+            ),
+            recording_duration_ms=(
+                int(session.recording_duration_ms)
+                if session.recording_duration_ms is not None
+                else None
+            ),
         )
 
     def create_session(
@@ -370,3 +399,137 @@ class SessionService:
                 },
             )
         return self._to_session_review_detail(session, PersonaKey(user.persona_key))
+
+    async def save_session_recording(
+        self,
+        *,
+        session_id: int,
+        persona_key: PersonaKey | None,
+        content_type: str,
+        duration_ms: int,
+        chunks: AsyncIterator[bytes],
+    ) -> SessionReviewDetail:
+        settings = get_settings()
+        normalized_type = (content_type or "").split(";")[0].strip().lower()
+        if normalized_type not in ALLOWED_RECORDING_MIME_TO_EXT:
+            raise AppError(
+                code=ErrorCode.VALIDATION_ERROR,
+                message="不支持的训练录像媒体类型，仅支持 video/webm 或 video/mp4",
+                status_code=422,
+                details={"content_type": content_type},
+            )
+        if duration_ms < 100 or duration_ms > settings.recording_max_duration_ms:
+            raise AppError(
+                code=ErrorCode.VALIDATION_ERROR,
+                message="训练录像有效时长超出允许范围",
+                status_code=422,
+                details={
+                    "duration_ms": duration_ms,
+                    "min_duration_ms": 100,
+                    "max_duration_ms": settings.recording_max_duration_ms,
+                },
+            )
+
+        user = self._resolve_user(persona_key)
+        session = self._repo.get_session_for_user(session_id=session_id, user_id=user.id)
+        if session is None:
+            raise ResourceNotFoundError(
+                "未找到指定的训练会话复盘记录",
+                details={"session_id": session_id, "persona_key": user.persona_key},
+            )
+
+        storage_dir = ensure_recording_storage_dir(settings)
+        final_name = build_recording_filename(session.id, normalized_type)
+        final_path = resolve_recording_path(final_name, settings)
+        temp_path = storage_dir / f".{final_name}.{uuid4().hex}.tmp"
+
+        total_bytes = 0
+        try:
+            with temp_path.open("wb") as handle:
+                async for chunk in chunks:
+                    if not chunk:
+                        continue
+                    total_bytes += len(chunk)
+                    if total_bytes > settings.recording_max_bytes:
+                        raise RecordingLimitExceededError(
+                            "训练录像体积超过服务端上限",
+                            details={
+                                "session_id": session_id,
+                                "max_bytes": settings.recording_max_bytes,
+                            },
+                        )
+                    handle.write(chunk)
+
+            if total_bytes <= 0:
+                raise AppError(
+                    code=ErrorCode.VALIDATION_ERROR,
+                    message="训练录像内容为空",
+                    status_code=422,
+                    details={"session_id": session_id},
+                )
+
+            old_name = session.recording_path
+            temp_path.replace(final_path)
+        except Exception:
+            temp_path.unlink(missing_ok=True)
+            raise
+
+        if old_name and old_name != final_name:
+            delete_recording_file(old_name, settings)
+
+        updated = self._repo.update_session_recording(
+            session_id=session.id,
+            user_id=user.id,
+            recording_path=final_name,
+            recording_mime_type=normalized_type,
+            recording_size_bytes=total_bytes,
+            recording_duration_ms=duration_ms,
+        )
+        if updated is None:  # pragma: no cover - defensive guard
+            final_path.unlink(missing_ok=True)
+            raise ResourceNotFoundError(
+                "训练会话不存在，无法关联录像",
+                details={"session_id": session_id},
+            )
+        self._db.commit()
+
+        loaded = self._repo.get_session_for_user(session_id=session.id, user_id=user.id)
+        if loaded is None:  # pragma: no cover - defensive guard
+            raise ResourceNotFoundError(
+                "录像上传后查询会话失败",
+                details={"session_id": session.id},
+            )
+        return self._to_session_review_detail(loaded, PersonaKey(user.persona_key))
+
+    def get_session_recording_path(
+        self,
+        *,
+        session_id: int,
+        persona_key: PersonaKey | None = None,
+    ) -> tuple[Path, str]:
+        settings = get_settings()
+        user = self._resolve_user(persona_key)
+        session = self._repo.get_session_for_user(session_id=session_id, user_id=user.id)
+        if session is None:
+            raise ResourceNotFoundError(
+                "未找到指定的训练会话复盘记录",
+                details={"session_id": session_id, "persona_key": user.persona_key},
+            )
+        if not session.recording_path or not session.recording_mime_type:
+            raise ResourceNotFoundError(
+                "该训练会话暂无可回放的训练录像",
+                details={"session_id": session_id},
+            )
+        try:
+            file_path = resolve_recording_path(session.recording_path, settings)
+        except ValueError as exc:
+            raise ResourceNotFoundError(
+                "训练录像路径非法",
+                details={"session_id": session_id},
+            ) from exc
+        if not file_path.is_file():
+            raise ResourceNotFoundError(
+                "训练录像文件不存在或已被清理",
+                details={"session_id": session_id},
+            )
+        return file_path, session.recording_mime_type

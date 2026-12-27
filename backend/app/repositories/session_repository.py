@@ -86,3 +86,23 @@ class SessionRepository:
             )
         )
         return self._db.scalar(stmt)
+
+    def update_session_recording(
+        self,
+        *,
+        session_id: int,
+        user_id: int,
+        recording_path: str,
+        recording_mime_type: str,
+        recording_size_bytes: int,
+        recording_duration_ms: int,
+    ) -> TrainingSession | None:
+        session = self.get_session_for_user(session_id=session_id, user_id=user_id)
+        if session is None:
+            return None
+        session.recording_path = recording_path
+        session.recording_mime_type = recording_mime_type
+        session.recording_size_bytes = recording_size_bytes
+        session.recording_duration_ms = recording_duration_ms
+        self._db.flush()
+        return session

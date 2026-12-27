@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, Path, Query, status
+from fastapi import APIRouter, Depends, Path, Query, Request, status
+from fastapi.responses import FileResponse
 
 from app.schemas.enums import PersonaKey
 from app.schemas.sessions import (
@@ -49,3 +50,46 @@ def get_session_review_detail(
     service: SessionService = Depends(get_session_service),
 ) -> SessionReviewDetail:
     return service.get_session_detail(session_id=session_id, persona_key=persona_key)
+
+
+@router.post(
+    "/{session_id}/recording",
+    response_model=SessionReviewDetail,
+    operation_id="uploadSessionRecording",
+)
+async def upload_session_recording(
+    request: Request,
+    session_id: int = Path(ge=1),
+    duration_ms: int = Query(ge=100, le=600_000),
+    persona_key: PersonaKey | None = Query(default=None),
+    service: SessionService = Depends(get_session_service),
+) -> SessionReviewDetail:
+    return await service.save_session_recording(
+        session_id=session_id,
+        persona_key=persona_key,
+        content_type=request.headers.get("content-type", ""),
+        duration_ms=duration_ms,
+        chunks=request.stream(),
+    )
+
+
+@router.get(
+    "/{session_id}/recording",
+    operation_id="getSessionRecording",
+    response_class=FileResponse,
+)
+def get_session_recording(
+    session_id: int = Path(ge=1),
+    persona_key: PersonaKey | None = Query(default=None),
+    service: SessionService = Depends(get_session_service),
+) -> FileResponse:
+    file_path, media_type = service.get_session_recording_path(
+        session_id=session_id,
+        persona_key=persona_key,
+    )
+    return FileResponse(
+        path=file_path,
+        media_type=media_type,
+        filename=file_path.name,
+        content_disposition_type="inline",
+    )

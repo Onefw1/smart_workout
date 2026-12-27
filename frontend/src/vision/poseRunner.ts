@@ -22,6 +22,13 @@ import {
   type VisionExerciseCode,
 } from './index'
 import { renderPoseOverlay } from './skeletonRenderer'
+import { nextMonotonicTimestamp } from './monotonicTimestamp'
+import { CameraCompositeRecorder, type RecordedVideoArtifact } from './cameraCompositeRecorder'
+import {
+  CameraRecordingSession,
+  MAX_CAMERA_RECORDING_MS,
+  type CameraRecordingStatus,
+} from './cameraRecordingSession'
 import { OffscreenSnapshotCapturer, type CapturedRepSnapshot } from './snapshotCapture'
 import { VoiceCoachSpeaker } from './speechSpeaker'
 import type { InputSource, PersonaKey, SessionCreateRequest } from '@/services/types'
@@ -66,6 +73,13 @@ export interface LiveTelemetrySnapshot {
   positionMs: number
   /** Finite timeline duration (ms); 0 for live camera / unknown duration. */
   durationMs: number
+  /** Camera-only recording lifecycle; `idle` for seekable demo sources. */
+  recordingStatus: CameraRecordingStatus
+  /** Whether this browser can record a composite video for the current camera session. */
+  recordingSupported: boolean
+  /** Local ObjectURL of the just-finished camera recording (for in-page replay). */
+  localRecordingUrl: string | null
+  recordingSizeBytes: number | null
 }
 
 export interface PoseRunnerCallbacks {
@@ -668,6 +682,13 @@ export class PoseWorkoutRunner {
   private landmarker: PoseLandmarker | null = null
   private engineStatus: PoseEngineStatus = 'idle'
 
+  private readonly cameraSession = new CameraRecordingSession()
+  private readonly compositeRecorder = new CameraCompositeRecorder()
+  private recordedVideo: RecordedVideoArtifact | null = null
+  private recordingCaptureFailed = false
+  private recordingStartedAtIso: string | null = null
+  private recordingEndedAtIso: string | null = null
+
   private videoEl: HTMLVideoElement | null = null
   private overlayCanvas: HTMLCanvasElement | null = null
 
@@ -680,6 +701,12 @@ export class PoseWorkoutRunner {
   private rafId: number | null = null
   private lastVideoTime = -1
   private lastDetectTsMs = 0
+  /**
+   * MediaPipe VIDEO mode requires strictly increasing frame timestamps for the entire
+   * lifetime of the landmarker. Keep this sequence independent from the playback timeline:
+   * seek / replay / reset-set / source or exercise switches must never rewind it.
+   */
+  private lastPoseInputTsMs = 0
 
   private readonly clock = new PlaybackClock()
   private sourceDurationMs = 0
@@ -728,12 +755,151 @@ export class PoseWorkoutRunner {
     this.videoEl.addEventListener('ended', this.handleVideoEnded)
   }
 
+  /** Returns the completed local recording artifact (blob + ObjectURL) if available. */
+  getRecordingArtifact(): RecordedVideoArtifact | null {
+    return this.recordedVideo
+  }
+
+  private get recordingSupported(): boolean {
+    return CameraCompositeRecorder.isSupported() && !this.recordingCaptureFailed
+  }
+
+  private get exposedPlaybackStatus(): PlaybackStatus {
+    if (this.sourceMode === 'camera') {
+      return this.cameraSession.exposedPlaybackStatus
+    }
+    return this.clock.status
+  }
+
+  private get displayedElapsedMs(): number {
+    if (this.sourceMode === 'camera' && this.cameraSession.isPreview) {
+      return 0
+    }
+    return this.clock.activeElapsedMs
+  }
+
+  private clearRecordedVideo(): void {
+    if (this.recordedVideo) {
+      URL.revokeObjectURL(this.recordedVideo.objectUrl)
+      this.recordedVideo = null
+    }
+  }
+
+  /** Start formal camera recording from preview: resets all pre-start analysis records. */
+  async startCameraRecording(): Promise<boolean> {
+    if (!this.videoEl || this.sourceMode !== 'camera') return false
+    if (!this.cameraSession.start()) return false
+
+    this.clearRecordedVideo()
+    this.recordingCaptureFailed = false
+    const now = performance.now()
+    this.clock.start(now, { durationMs: 0 })
+    this.resetAnalysisState(now)
+    this.recordingStartedAtIso = this.sessionStartedAtIso ?? new Date().toISOString()
+    this.recordingEndedAtIso = null
+
+    if (CameraCompositeRecorder.isSupported()) {
+      let started = false
+      try {
+        started = this.compositeRecorder.start(this.videoEl)
+      } catch {
+        started = false
+      }
+      if (!started) {
+        this.recordingCaptureFailed = true
+      }
+    }
+    if (this.videoEl.paused) {
+      try {
+        await this.videoEl.play()
+      } catch {
+        // Ignore autoplay rejection: the preview stream keeps driving the loop.
+      }
+    }
+    this.resetFpsWindow(now)
+    if (!this.running) {
+      this.startLoop()
+    }
+    this.emitIdleTelemetry()
+    return true
+  }
+
+  pauseCameraRecording(): void {
+    if (this.sourceMode !== 'camera' || !this.cameraSession.pause()) return
+    const now = performance.now()
+    const pausedOk = this.clock.pause(now)
+    if (!pausedOk) {
+      this.cameraSession.resume()
+      return
+    }
+    this.stopLoop()
+    this.speaker.cancelPending()
+    if (this.videoEl && !this.usingBuiltInSyntheticStream) {
+      this.videoEl.pause()
+    }
+    this.compositeRecorder.pause()
+    this.emitTransportTelemetry()
+  }
+
+  resumeCameraRecording(): void {
+    if (this.sourceMode !== 'camera' || !this.cameraSession.resume()) return
+    const now = performance.now()
+    this.clock.resume(now)
+    this.resetFpsWindow(now)
+    if (this.videoEl && !this.usingBuiltInSyntheticStream) {
+      void this.videoEl.play().catch(() => {
+        this.cameraSession.pause()
+        this.clock.pause(performance.now())
+        this.compositeRecorder.pause()
+        this.stopLoop()
+        this.emitTransportTelemetry()
+      })
+    }
+    this.compositeRecorder.resume()
+    this.startLoop()
+    this.emitTransportTelemetry()
+  }
+
+  async finishCameraRecording(): Promise<RecordedVideoArtifact | null> {
+    if (this.sourceMode !== 'camera' || !this.cameraSession.finish()) return null
+    const now = performance.now()
+    this.clock.markEnded(now)
+    this.stopLoop()
+    this.speaker.cancelPending()
+    if (this.videoEl && !this.usingBuiltInSyntheticStream) {
+      this.videoEl.pause()
+    }
+    this.recordingEndedAtIso = new Date().toISOString()
+    const durationMs = Math.max(0, Math.round(this.clock.activeElapsedMs))
+
+    let artifact: RecordedVideoArtifact | null = null
+    if (this.compositeRecorder.isActive) {
+      artifact = await this.compositeRecorder.stop(durationMs)
+      if (artifact) {
+        this.clearRecordedVideo()
+        this.recordedVideo = artifact
+      } else {
+        this.recordingCaptureFailed = true
+      }
+    }
+    this.emitTransportTelemetry()
+    return artifact
+  }
+
   private get transportKind(): TransportKind {
     return this.sourceMode === 'camera' ? 'live' : 'seekable'
   }
 
   /** Space key / primary control button entry: playing -> pause, paused -> resume, ended -> replay. */
   togglePlayback(): void {
+    if (this.sourceMode === 'camera') {
+      if (this.cameraSession.isRecording) {
+        this.pauseCameraRecording()
+      } else if (this.cameraSession.isPaused) {
+        this.resumeCameraRecording()
+      }
+      return
+    }
     const status = this.clock.status
     if (status === 'playing') {
       this.pausePlayback()
@@ -745,6 +911,10 @@ export class PoseWorkoutRunner {
   }
 
   pausePlayback(): void {
+    if (this.sourceMode === 'camera') {
+      this.pauseCameraRecording()
+      return
+    }
     if (this.clock.status !== 'playing') return
     const now = performance.now()
     const pausedOk = this.clock.pause(now)
@@ -762,6 +932,10 @@ export class PoseWorkoutRunner {
   }
 
   resumePlayback(): void {
+    if (this.sourceMode === 'camera') {
+      this.resumeCameraRecording()
+      return
+    }
     if (this.clock.status !== 'paused') return
     const now = performance.now()
     this.clock.resume(now)
@@ -779,6 +953,7 @@ export class PoseWorkoutRunner {
   }
 
   replayPlayback(): void {
+    if (this.sourceMode === 'camera') return
     if (!this.clock.isSeekable) return
     this.seekTo(0)
   }
@@ -904,10 +1079,52 @@ export class PoseWorkoutRunner {
   }
 
   /**
+   * Camera-only reset: stop/discard any active or completed recording, clear analysis
+   * records and return to preview while keeping the live stream and inference loop alive.
+   */
+  private resetCameraPreviewState(): void {
+    if (this.cameraSession.isRecording || this.cameraSession.isPaused) {
+      this.compositeRecorder.cancel()
+    }
+    this.clearRecordedVideo()
+    this.recordingCaptureFailed = false
+    this.recordingStartedAtIso = null
+    this.recordingEndedAtIso = null
+    this.cameraSession.reset()
+    this.cameraSession.enterPreview()
+
+    const now = performance.now()
+    this.clock.start(now, { durationMs: 0 })
+    this.stateMachine.reset()
+    this.capturer.reset()
+    this.speaker.reset()
+    this.sessionStartedAtIso = null
+    this.halfwayAnnounced = false
+    this.targetCompleteAnnounced = false
+    this.lastDetectTsMs = 0
+    this.lastVideoTime = -1
+    this.resetFpsWindow(now)
+    this.clearOverlayCanvas()
+    if (this.videoEl?.paused) {
+      void this.videoEl.play().catch(() => {
+        // Ignore autoplay rejection: preview frames resume on the next user gesture.
+      })
+    }
+    if (!this.running) {
+      this.startLoop()
+    }
+    this.emitIdleTelemetry()
+  }
+
+  /**
    * "重置本组": clears analysis and restarts the active demo from 00:00 in playing state
    * (exits pause / ended states for seekable timelines, resumes a frozen camera stream).
    */
   resetWorkoutState(): void {
+    if (this.sourceMode === 'camera') {
+      this.resetCameraPreviewState()
+      return
+    }
     const now = performance.now()
     const status = this.clock.status
     if (status === 'idle' || !this.videoEl) {
@@ -937,15 +1154,13 @@ export class PoseWorkoutRunner {
       return
     }
 
-    // Live camera source (or media without readable duration): restart the effective timer and resume.
+    // Media without readable duration (camera sources return earlier): restart from the beginning.
     this.clock.start(now, { durationMs: 0 })
     this.resetAnalysisState(now)
-    if (this.sourceMode !== 'camera') {
-      try {
-        this.videoEl.currentTime = 0
-      } catch {
-        // Ignore transient seek errors while the media element is loading
-      }
+    try {
+      this.videoEl.currentTime = 0
+    } catch {
+      // Ignore transient seek errors while the media element is loading
     }
     void this.videoEl.play().catch(() => {
       this.clock.pause(performance.now())
@@ -1027,6 +1242,12 @@ export class PoseWorkoutRunner {
 
   stopCurrentMedia(): void {
     this.stopLoop()
+    this.compositeRecorder.cancel()
+    this.clearRecordedVideo()
+    this.cameraSession.reset()
+    this.recordingCaptureFailed = false
+    this.recordingStartedAtIso = null
+    this.recordingEndedAtIso = null
     this.usingBuiltInSyntheticStream = false
     this.clock.stop()
     this.sourceDurationMs = 0
@@ -1093,8 +1314,7 @@ export class PoseWorkoutRunner {
 
       await this.initializeModel()
       this.sourceDurationMs = 0
-      this.clock.start(performance.now(), { durationMs: 0 })
-      this.startLoop()
+      this.resetCameraPreviewState()
       return true
     } catch (err) {
       const name = err instanceof Error ? err.name : ''
@@ -1278,8 +1498,10 @@ export class PoseWorkoutRunner {
       if (videoEl.currentTime !== this.lastVideoTime || this.sourceMode === 'camera') {
         this.lastVideoTime = videoEl.currentTime
         if (this.landmarker) {
+          const poseInputTsMs = nextMonotonicTimestamp(this.lastPoseInputTsMs, nowPerfMs)
+          this.lastPoseInputTsMs = poseInputTsMs
           try {
-            const result = this.landmarker.detectForVideo(videoEl, detectTsMs)
+            const result = this.landmarker.detectForVideo(videoEl, poseInputTsMs)
             const firstPose = result.landmarks[0]
             if (firstPose && firstPose.length > 0) {
               landmarks = firstPose.map((lm) => ({
@@ -1322,6 +1544,9 @@ export class PoseWorkoutRunner {
     }
 
     renderPoseOverlay(ctx, targetW, targetH, renderOpts)
+    if (this.sourceMode === 'camera' && this.cameraSession.allowsVideoFrames) {
+      this.compositeRecorder.drawFrame(videoEl, renderOpts)
+    }
 
     const primaryAngleDeg = output.metrics.primaryAngleDeg
     const secondaryAngleDeg = output.metrics.secondaryAngleDeg
@@ -1336,7 +1561,9 @@ export class PoseWorkoutRunner {
       }
     }
 
-    if (output.snapshotSignal.shouldCapture) {
+    const snapshotsAllowed =
+      this.sourceMode !== 'camera' || this.cameraSession.allowsSnapshots
+    if (snapshotsAllowed && output.snapshotSignal.shouldCapture) {
       const frameSource: HTMLVideoElement | HTMLCanvasElement =
         this.usingBuiltInSyntheticStream && this.syntheticCanvas ? this.syntheticCanvas : videoEl
       this.capturer.handleSignal(
@@ -1388,19 +1615,31 @@ export class PoseWorkoutRunner {
       activeSide: output.metrics.activeSide,
       currentFps,
       averageFps,
-      elapsedMs: Math.round(this.clock.activeElapsedMs),
+      elapsedMs: Math.round(this.displayedElapsedMs),
       lastCompletedRep: output.completedRep,
       completedReps,
       sessionSummary: summary,
       snapshots: this.capturer.getAllSnapshots(),
       trackingBadge,
-      playbackStatus: this.clock.status,
+      playbackStatus: this.exposedPlaybackStatus,
       transportKind: this.transportKind,
       positionMs: Math.round(this.clock.position),
       durationMs: Math.round(this.clock.duration),
+      recordingStatus: this.cameraSession.status,
+      recordingSupported: this.recordingSupported,
+      localRecordingUrl: this.recordedVideo?.objectUrl ?? null,
+      recordingSizeBytes: this.recordedVideo?.sizeBytes ?? null,
     }
     this.lastTelemetry = snapshot
     this.callbacks.onTelemetry(snapshot)
+
+    if (
+      this.sourceMode === 'camera' &&
+      this.cameraSession.isRecording &&
+      this.clock.activeElapsedMs >= MAX_CAMERA_RECORDING_MS
+    ) {
+      void this.finishCameraRecording()
+    }
     return true
   }
 
@@ -1437,16 +1676,20 @@ export class PoseWorkoutRunner {
       activeSide: null,
       currentFps: 0,
       averageFps: 0,
-      elapsedMs: Math.round(this.clock.activeElapsedMs),
+      elapsedMs: Math.round(this.displayedElapsedMs),
       lastCompletedRep: null,
       completedReps: [],
       sessionSummary: summary,
       snapshots: [],
       trackingBadge: this.usingBuiltInSyntheticStream ? 'sandbox_calibrated' : 'mediapipe_live',
-      playbackStatus: this.clock.status,
+      playbackStatus: this.exposedPlaybackStatus,
       transportKind: this.transportKind,
       positionMs: Math.round(this.clock.position),
       durationMs: Math.round(this.clock.duration),
+      recordingStatus: this.cameraSession.status,
+      recordingSupported: this.recordingSupported,
+      localRecordingUrl: this.recordedVideo?.objectUrl ?? null,
+      recordingSizeBytes: this.recordedVideo?.sizeBytes ?? null,
     }
     this.lastTelemetry = snapshot
     this.callbacks.onTelemetry(snapshot)
@@ -1458,15 +1701,19 @@ export class PoseWorkoutRunner {
       this.emitIdleTelemetry()
       return
     }
-    const status = this.clock.status
+    const status = this.exposedPlaybackStatus
     const snapshot: LiveTelemetrySnapshot = {
       ...this.lastTelemetry,
       playbackStatus: status,
       transportKind: this.transportKind,
       positionMs: Math.round(this.clock.position),
       durationMs: Math.round(this.clock.duration),
-      elapsedMs: Math.round(this.clock.activeElapsedMs),
+      elapsedMs: Math.round(this.displayedElapsedMs),
       currentFps: status === 'playing' ? this.lastTelemetry.currentFps : 0,
+      recordingStatus: this.cameraSession.status,
+      recordingSupported: this.recordingSupported,
+      localRecordingUrl: this.recordedVideo?.objectUrl ?? null,
+      recordingSizeBytes: this.recordedVideo?.sizeBytes ?? null,
     }
     this.lastTelemetry = snapshot
     this.callbacks.onTelemetry(snapshot)
@@ -1477,14 +1724,22 @@ export class PoseWorkoutRunner {
     workoutPlanId: number | null = null,
     rpeScore: number | null = null,
   ): SessionCreateRequest | null {
+    if (this.sourceMode === 'camera' && !this.cameraSession.canArchive) {
+      return null
+    }
     const completedReps = this.stateMachine.getCompletedReps()
     if (completedReps.length === 0) {
       return null
     }
 
-    const endedAt = new Date()
+    const endedAt =
+      this.sourceMode === 'camera' && this.recordingEndedAtIso
+        ? new Date(this.recordingEndedAtIso)
+        : new Date()
     const startedAtIso =
-      this.sessionStartedAtIso ?? new Date(endedAt.getTime() - 5000).toISOString()
+      this.sourceMode === 'camera'
+        ? (this.recordingStartedAtIso ?? new Date(endedAt.getTime() - 5000).toISOString())
+        : (this.sessionStartedAtIso ?? new Date(endedAt.getTime() - 5000).toISOString())
     // Effective playback/analysis duration: paused intervals are excluded.
     const totalDurationMs = Math.max(500, Math.round(this.clock.activeElapsedMs))
 
@@ -1519,5 +1774,6 @@ export class PoseWorkoutRunner {
       this.landmarker.close()
       this.landmarker = null
     }
+    this.lastPoseInputTsMs = 0
   }
 }

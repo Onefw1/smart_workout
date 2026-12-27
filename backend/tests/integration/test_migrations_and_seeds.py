@@ -69,6 +69,17 @@ def test_alembic_upgrade_head_on_empty_sqlite_and_pg_compat(
         assert "rpe_score" in session_cols
         assert session_cols["rpe_score"]["nullable"] is True
 
+        # Verify recording metadata columns exist on training_sessions (migration 0005)
+        expected_recording_cols = {
+            "recording_path",
+            "recording_mime_type",
+            "recording_size_bytes",
+            "recording_duration_ms",
+        }
+        assert expected_recording_cols.issubset(session_cols.keys())
+        for col_name in expected_recording_cols:
+            assert session_cols[col_name]["nullable"] is True
+
         # Verify all 8 documented indexes exist
         expected_indexes = {
             "workout_plans": {"idx_workout_plans_user_date"},

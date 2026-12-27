@@ -7,6 +7,7 @@ const ADAPTER_FILES = new Set([
   'skeletonRenderer.ts',
   'snapshotCapture.ts',
   'speechSpeaker.ts',
+  'cameraCompositeRecorder.ts',
 ])
 
 const FORBIDDEN_PATTERNS = [

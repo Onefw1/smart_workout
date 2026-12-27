@@ -26,6 +26,8 @@ export interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
   query?: Record<string, string | number | boolean | undefined>
   body?: unknown
+  rawBody?: Blob
+  headers?: Record<string, string>
   signal?: AbortSignal
   fetchImpl?: typeof fetch
   baseUrl?: string
@@ -39,7 +41,7 @@ function getDefaultBaseUrl(): string {
   return (envBase ?? '').replace(/\/+$/, '')
 }
 
-function buildUrl(
+export function buildApiUrl(
   path: string,
   query?: Record<string, string | number | boolean | undefined>,
   baseUrl?: string,
@@ -75,20 +77,35 @@ function isErrorResponse(value: unknown): value is ErrorResponse {
 }
 
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', query, body, signal, fetchImpl = fetch, baseUrl } = options
-  const url = buildUrl(path, query, baseUrl)
+  const {
+    method = 'GET',
+    query,
+    body,
+    rawBody,
+    headers: extraHeaders,
+    signal,
+    fetchImpl = fetch,
+    baseUrl,
+  } = options
+  const url = buildApiUrl(path, query, baseUrl)
 
   const headers: Record<string, string> = {
     Accept: 'application/json',
+    ...extraHeaders,
   }
-  if (body !== undefined) {
+  if (rawBody !== undefined) {
+    headers['Content-Type'] = headers['Content-Type'] ?? (rawBody.type || 'application/octet-stream')
+  } else if (body !== undefined) {
     headers['Content-Type'] = 'application/json'
   }
+
+  const requestBody =
+    rawBody !== undefined ? rawBody : body !== undefined ? JSON.stringify(body) : undefined
 
   const response = await fetchImpl(url, {
     method,
     headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    body: requestBody,
     signal,
   })
 
