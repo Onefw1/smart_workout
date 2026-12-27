@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, h, ref } from 'vue'
+import InfoTip from '@/components/InfoTip.vue'
 import {
   SIMULATION_TIMELINE_PRESETS,
   formatFatigueDeltaBadge,
@@ -286,11 +287,14 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
 <template>
   <section class="linear-card rounded-xl p-4 lg:p-5">
     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-3.5">
-      <div>
-        <p class="linear-kicker font-mono">72H Muscle Fatigue Heatmap · 10 Standard Zones · 2D / 3D</p>
-        <h2 class="mt-0.5 text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
-          近 72 小时交互式人体肌群疲劳热力图
+      <div class="flex flex-wrap items-center gap-2">
+        <h2 class="text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
+          近 72 小时肌群疲劳热力图
         </h2>
+        <InfoTip
+          text="疲劳值按近 72 小时时间衰减口径计算：0–39 为绿区、40–69 为琥珀区、70–100 为红区；红区肌群禁止高负荷超载。"
+          label="查看疲劳热力图口径"
+        />
       </div>
 
       <div class="flex flex-wrap items-center gap-3 text-xs text-linear-muted">
@@ -580,9 +584,9 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
           <!-- FRONT VIEW SVG -->
           <div class="flex flex-col items-center">
             <span
-              class="mb-2 rounded-md border border-white/[0.07] bg-linear-panel/90 px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-linear-muted"
+              class="mb-2 rounded-md border border-white/[0.07] bg-linear-panel/90 px-2.5 py-0.5 text-[10px] tracking-wider text-linear-muted"
             >
-              FRONT · 前视图 (4)
+              前视图 · 4 区
             </span>
             <svg
               viewBox="0 0 220 420"
@@ -783,9 +787,9 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
           <!-- BACK VIEW SVG -->
           <div class="flex flex-col items-center">
             <span
-              class="mb-2 rounded-md border border-white/[0.07] bg-linear-panel/90 px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-linear-muted"
+              class="mb-2 rounded-md border border-white/[0.07] bg-linear-panel/90 px-2.5 py-0.5 text-[10px] tracking-wider text-linear-muted"
             >
-              BACK · 后视图 (6)
+              后视图 · 6 区
             </span>
             <svg
               viewBox="0 0 220 420"
@@ -1060,9 +1064,6 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
                   {{ selectedMuscle.view_side === 'front' ? '前视图' : '后视图' }}
                 </span>
               </div>
-              <p class="mt-0.5 font-mono text-[11px] text-linear-subtle">
-                zone_key: {{ selectedMuscle.muscle_key }}
-              </p>
             </div>
             <span
               class="rounded-md border px-2 py-0.5 text-xs font-medium"

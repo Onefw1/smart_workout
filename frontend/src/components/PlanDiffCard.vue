@@ -46,7 +46,7 @@ const volumeDeltaText = computed(() => formatSignedDelta(props.proposal.volume_d
                 : 'border-linear-accent/45 bg-linear-accent/[0.14] text-indigo-200'
             "
           >
-            {{ proposal.is_fallback ? 'Rule Fallback · 规则兜底' : 'Hybrid LLM · 智能编排' }}
+            {{ proposal.is_fallback ? '规则引擎兜底' : '智能编排' }}
           </span>
           <span
             v-if="proposal.guardrail_triggered"
@@ -72,7 +72,7 @@ const volumeDeltaText = computed(() => formatSignedDelta(props.proposal.volume_d
 
       <!-- Prominent Reasoning Tags -->
       <div class="mt-2.5 flex flex-wrap items-center gap-1.5">
-        <span class="font-mono text-[10px] uppercase tracking-wider text-linear-subtle">
+        <span class="text-[10px] font-medium text-linear-subtle">
           推理依据
         </span>
         <span
@@ -220,7 +220,7 @@ const volumeDeltaText = computed(() => formatSignedDelta(props.proposal.volume_d
                 : ''
             "
           >
-            <p class="font-mono text-[10px] uppercase text-linear-subtle">原动作</p>
+            <p class="text-[10px] font-medium text-linear-subtle">原动作</p>
             <p
               class="mt-0.5 text-[13px] font-medium"
               :class="
@@ -260,7 +260,7 @@ const volumeDeltaText = computed(() => formatSignedDelta(props.proposal.volume_d
                 : 'border-athletic-emerald/30 bg-athletic-emerald/[0.06]'
             "
           >
-            <p class="font-mono text-[10px] uppercase text-emerald-300/80">
+            <p class="text-[10px] font-medium text-emerald-300/80">
               {{ item.change_type === 'kept' ? '保留执行' : '调整后动作' }}
             </p>
             <div class="mt-0.5 flex items-center gap-2">
@@ -271,7 +271,7 @@ const volumeDeltaText = computed(() => formatSignedDelta(props.proposal.volume_d
                 v-if="item.after_exercise.vision_supported"
                 class="rounded border border-linear-accent/40 bg-linear-accent/15 px-1.5 py-0.5 text-[10px] text-indigo-200"
               >
-                AI 纠偏支持
+                视觉纠偏支持
               </span>
             </div>
             <p class="mt-0.5 font-mono text-[11px] text-emerald-300">
@@ -298,7 +298,7 @@ const volumeDeltaText = computed(() => formatSignedDelta(props.proposal.volume_d
       class="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.06] bg-linear-canvas/80 px-4 py-3"
     >
       <p class="text-xs text-linear-subtle">
-        确认采纳后将实时更新今日/周训练课表，并自动写入不可篡改的智能调优审计日志。
+        确认采纳后实时更新今日与周课表，并写入审计日志。
       </p>
       <div class="flex items-center gap-2">
         <button

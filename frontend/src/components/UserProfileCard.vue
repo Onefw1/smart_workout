@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import InfoTip from '@/components/InfoTip.vue'
 import NumericStepperInput from '@/components/NumericStepperInput.vue'
 import {
   AVATAR_PRESETS,
@@ -238,33 +239,26 @@ async function onSave(): Promise<void> {
     <div
       class="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] bg-linear-canvas/60 px-4 py-3.5 lg:px-5"
     >
-      <div>
-        <p class="linear-kicker font-mono">Personal Profile &amp; Avatar Archive · FR-13</p>
-        <h3 class="mt-0.5 text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <h3 class="text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
           个人画像与头像档案
         </h3>
-        <p class="mt-0.5 text-xs text-linear-muted">
-          头像、体征与长期目标按沙盒角色隔离存储；慢性伤病与无器械条件会自动派生为长期保护底线。
-        </p>
+        <InfoTip
+          text="头像、体征与长期目标按沙盒角色隔离存储；慢性伤病与器械条件会自动派生为长期保护约束。"
+          label="查看个人画像说明"
+        />
       </div>
-      <span
-        class="rounded-md border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 font-mono text-[11px] text-linear-muted"
-      >
-        当前角色 · {{ personaKey }}
-      </span>
     </div>
 
     <div class="space-y-5 p-4 lg:p-5">
       <!-- Avatar management -->
       <div class="linear-subcard rounded-xl p-4">
-        <div class="flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <p class="text-[13px] font-semibold text-linear-ink">头像管理</p>
-            <p class="mt-0.5 text-xs text-linear-muted">
-              6 款暗黑运动风 SVG 预设一键切换，或上传本地图片自动居中裁方 256×256 并压缩至 ≤ 120 KB。
-            </p>
-          </div>
-          <span class="font-mono text-[10px] text-linear-subtle">后端硬上限 ≤ 150 KB</span>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <p class="text-[13px] font-semibold text-linear-ink">头像管理</p>
+          <InfoTip
+            text="支持 6 款内置 SVG 预设或上传本地图片；上传会自动居中裁方为 256×256 并压缩至 ≤ 120 KB（后端上限 150 KB）。"
+            label="查看头像规格说明"
+          />
         </div>
 
         <div class="mt-3.5 grid grid-cols-1 gap-4 lg:grid-cols-[auto_1fr]">
@@ -286,7 +280,7 @@ async function onSave(): Promise<void> {
               <p class="font-mono text-[10px] text-linear-subtle">
                 {{
                   avatarData && avatarData.startsWith('data:image/')
-                    ? '已上传 · Canvas 压缩 Data URL'
+                    ? '已上传 · 本地压缩头像'
                     : '内置 SVG 预设头像'
                 }}
               </p>
@@ -633,14 +627,13 @@ async function onSave(): Promise<void> {
 
       <!-- Derived long-term protection constraints -->
       <div class="rounded-xl border border-athletic-emerald/25 bg-athletic-emerald/[0.04] p-4">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-2">
-            <span class="h-1.5 w-1.5 rounded-full bg-athletic-emerald" />
-            <p class="text-[13px] font-semibold text-emerald-100">自动生效的长期保护约束</p>
-          </div>
-          <span class="font-mono text-[10px] text-emerald-300/80">
-            Dashboard 当日微调 + 7 天周计划生成共用
-          </span>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="h-1.5 w-1.5 rounded-full bg-athletic-emerald" />
+          <p class="text-[13px] font-semibold text-emerald-100">自动生效的长期保护约束</p>
+          <InfoTip
+            text="由慢性伤病与器械条件自动合并去重，同时作用于状态总览当日微调与 7 天周计划生成的安全护栏；仅提供运动安全约束，不构成医疗诊断。"
+            label="查看长期保护约束说明"
+          />
         </div>
         <div class="mt-2.5 flex flex-wrap items-center gap-2">
           <span
@@ -659,9 +652,6 @@ async function onSave(): Promise<void> {
             当前未选择慢性伤病且器械齐全，暂无额外长期保护底线
           </span>
         </div>
-        <p class="mt-2 text-[11px] leading-relaxed text-linear-muted">
-          慢性伤病（膝 / 肩 / 下背）与无器械条件（未同时具备哑铃与弹力带）将自动合并去重到当日调优与整周计划生成的安全护栏中；本页面仅提供运动安全约束，不构成医疗诊断。
-        </p>
       </div>
     </div>
 

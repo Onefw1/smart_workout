@@ -46,12 +46,9 @@ watch(
     <div
       class="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-3.5"
     >
-      <div>
-        <p class="linear-kicker font-mono">Immutable Adaptation Audit Trail · FR-12</p>
-        <h3 class="mt-0.5 text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
-          智能调优审计日志时间线（按采纳时间倒序）
-        </h3>
-      </div>
+      <h3 class="text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
+        智能调优审计日志（按采纳时间倒序）
+      </h3>
       <span
         class="rounded-md border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 font-mono text-[11px] text-linear-muted"
       >
@@ -63,7 +60,7 @@ watch(
       v-if="items.length === 0"
       class="mt-4 rounded-lg border border-dashed border-white/[0.09] bg-linear-canvas/45 px-5 py-8 text-center text-xs text-linear-subtle"
     >
-      暂无已采纳的课表调优审计记录。可在 Dashboard 点击状态胶囊并采纳调整方案后在此追溯。
+      暂无已采纳的课表调优审计记录。可在状态总览点击状态胶囊并采纳调整方案后在此追溯。
     </div>
 
     <div
@@ -99,7 +96,7 @@ watch(
                     : 'border-athletic-amber/35 bg-athletic-amber/[0.09] text-amber-200'
                 "
               >
-                {{ item.orchestration_source === 'llm' ? 'LLM 编排' : '规则引擎兜底' }}
+                {{ item.orchestration_source === 'llm' ? '大模型编排' : '规则引擎兜底' }}
               </span>
               <span
                 v-if="item.guardrail_triggered"
@@ -269,7 +266,7 @@ watch(
 
           <!-- Itemized Diff List -->
           <div v-if="item.diff_items.length > 0" class="space-y-2">
-            <p class="linear-kicker font-mono">逐项变更 Diff 明细</p>
+            <p class="text-[11px] font-medium text-linear-muted">逐项变更明细</p>
             <div
               v-for="(diff, idx) in item.diff_items"
               :key="idx"

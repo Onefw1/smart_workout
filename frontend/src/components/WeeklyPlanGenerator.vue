@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import GuideSourceList from '@/components/GuideSourceList.vue'
+import InfoTip from '@/components/InfoTip.vue'
 import {
   formatExercisePrescription,
   formatFallbackReason,
@@ -97,14 +98,14 @@ const urlValidationError = computed(() => {
 
 const searchProviderHint = computed(() =>
   props.profile?.search_provider_configured
-    ? '后端已配置合规搜索服务（Bocha / Tavily），勾选后优先检索小红书公开攻略'
-    : '后端未配置搜索 Key：将自动降级至搜索摘要 / 粘贴正文 / 内置精选攻略库',
+    ? '已配置在线搜索服务，开启后优先检索公开攻略'
+    : '未配置搜索密钥，将自动降级至搜索摘要、粘贴正文或精选攻略库',
 )
 
 const GENERATION_WAIT_STEPS = [
   { key: 'discover', label: '攻略发现', hint: '检索公开攻略与粘贴内容', startMs: 0 },
-  { key: 'ssr_parse', label: '公开 SSR 解析', hint: '标准 GET 解析笔记正文', startMs: 1200 },
-  { key: 'llm_synthesize', label: 'LLM 结构化提纯', hint: '汇总 7 天分化与要点', startMs: 2600 },
+  { key: 'ssr_parse', label: '公开页面解析', hint: '解析公开笔记正文', startMs: 1200 },
+  { key: 'llm_synthesize', label: '大模型结构化提纯', hint: '汇总 7 天分化与要点', startMs: 2600 },
   { key: 'align_guardrail', label: '动作对齐与护栏', hint: '对齐标准目录并安全复核', startMs: 8500 },
 ] as const
 
@@ -296,20 +297,15 @@ function diffCardClass(diff: WeeklyPlanDayDiff): string {
     <div
       class="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] bg-linear-canvas/60 px-4 py-3.5 lg:px-5"
     >
-      <div>
-        <p class="linear-kicker font-mono">XHS Guide Extraction &amp; 7-Day Plan Generation · FR-14</p>
-        <h3 class="mt-0.5 text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
-          小红书攻略四阶段提纯与 7 天周计划生成
+      <div class="flex flex-wrap items-center gap-1.5">
+        <h3 class="text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
+          小红书攻略提纯与 7 天周计划生成
         </h3>
-        <p class="mt-0.5 text-xs text-linear-muted">
-          结合当前个人画像、自定义目标与可选粘贴内容，生成可解释的 7 天计划草案；采纳时自动保留已完成历史天。
-        </p>
+        <InfoTip
+          text="结合个人画像、目标与可选攻略内容生成 7 天计划草案；采纳时自动保留已完成历史训练日，放弃则不改动原计划。"
+          label="查看周计划生成说明"
+        />
       </div>
-      <span
-        class="rounded-md border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 font-mono text-[11px] text-linear-muted"
-      >
-        当前角色 · {{ personaKey }}
-      </span>
     </div>
 
     <div class="space-y-4 p-4 lg:p-5">
@@ -340,7 +336,7 @@ function diffCardClass(diff: WeeklyPlanDayDiff): string {
             </span>
             启用在线检索
             <span class="font-mono text-[10px] opacity-80">
-              {{ enableOnlineSearch ? 'ON' : 'OFF' }}
+              {{ enableOnlineSearch ? '已开启' : '已关闭' }}
             </span>
           </button>
           <span class="font-mono text-[10px] text-linear-subtle">{{ searchProviderHint }}</span>
@@ -371,7 +367,13 @@ function diffCardClass(diff: WeeklyPlanDayDiff): string {
         <!-- Temporary preference input (narrowed semantics, never overlaps profile goal) -->
         <label class="block space-y-1.5">
           <span class="flex items-center justify-between text-[11px] text-linear-muted">
-            <span>本次临时追加偏好（选填，留空自动沿用上方画像目标）</span>
+            <span class="flex flex-wrap items-center gap-1.5">
+              <span>本次临时追加偏好（选填，留空自动沿用上方画像目标）</span>
+              <InfoTip
+                text="留空时自动沿用上方已保存的画像目标；填写后仅作为本次临时偏好与画像目标合并使用，不会改写画像。"
+                label="查看临时偏好说明"
+              />
+            </span>
             <span
               class="font-mono text-[10px]"
               :class="
@@ -390,16 +392,17 @@ function diffCardClass(diff: WeeklyPlanDayDiff): string {
             placeholder="仅填本次临时偏好，例如：本周想重点强化臀腿与核心，避免跳跃扰民"
             class="w-full rounded-lg border border-white/[0.08] bg-linear-canvas px-3 py-2 text-xs text-linear-ink placeholder-linear-subtle transition-colors focus:border-linear-accent/70 focus:outline-none"
           />
-          <span class="block text-[10px] leading-relaxed text-linear-subtle">
-            留空时由后端自动沿用上方已保存的个人画像目标；若填写则作为本次临时追加偏好与画像目标合并使用，不会改写画像。
-          </span>
         </label>
 
         <!-- Pasted URLs + text -->
         <div class="grid grid-cols-1 gap-3 lg:grid-cols-2">
           <div class="space-y-2">
-            <span class="block text-[11px] text-linear-muted">
-              可选粘贴小红书公开笔记链接（最多 3 条，标准 SSR 解析，遇登录墙自动降级）
+            <span class="flex flex-wrap items-center gap-1.5 text-[11px] text-linear-muted">
+              <span>可选粘贴小红书公开笔记链接（最多 3 条）</span>
+              <InfoTip
+                text="公开笔记页仅使用标准 HTTP GET 解析 SSR 正文，遇登录墙或访问限制自动降级，不绕过平台限制。"
+                label="查看链接解析说明"
+              />
             </span>
             <input
               v-model="pastedUrl1"
@@ -448,9 +451,6 @@ function diffCardClass(diff: WeeklyPlanDayDiff): string {
         <div class="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.06] pt-3">
           <div class="min-w-0 flex-1 space-y-1">
             <p v-if="generateError" class="text-xs text-rose-300">{{ generateError }}</p>
-            <p v-else class="text-[11px] leading-relaxed text-linear-subtle">
-              全链路零中断：检索与 SSR 解析总超时 ≤ 4.0s，LLM 提纯 ≤ 8.0s，异常自动回退确定性规则引擎与精选攻略库。
-            </p>
           </div>
           <div class="flex shrink-0 flex-wrap items-center justify-end gap-2">
             <span
@@ -460,6 +460,11 @@ function diffCardClass(diff: WeeklyPlanDayDiff): string {
             >
               上方个人画像有未保存修改，建议先保存画像再生成
             </span>
+            <InfoTip
+              text="检索与页面解析总超时 ≤ 4.0 秒，模型提纯 ≤ 8.0 秒；任一环节异常自动回退确定性规则引擎与精选攻略库，流程不中断。"
+              label="查看生成超时与降级说明"
+              align="right"
+            />
             <button
               type="button"
               :disabled="isGenerating || isAdopting || isDiscarding"
@@ -541,7 +546,7 @@ function diffCardClass(diff: WeeklyPlanDayDiff): string {
         </div>
 
         <p class="mt-2.5 text-[11px] leading-relaxed text-linear-subtle">
-          阶段提示为前端预估，完成后将展示后端返回的真实阶段状态、耗时与降级说明。
+          阶段时间为前端预估，完成后以真实耗时与状态为准。
         </p>
         <p v-if="elapsedMs >= 20000" class="mt-1 text-[11px] text-amber-200">
           已等待超过 20 秒，网络可能较慢；若后端触发超时，将自动切换确定性规则引擎兜底并正常返回，不会中断。
@@ -562,7 +567,7 @@ function diffCardClass(diff: WeeklyPlanDayDiff): string {
                     : 'border-linear-accent/45 bg-linear-accent/[0.14] text-indigo-200'
                 "
               >
-                {{ proposal.is_fallback ? 'Rule Fallback · 规则引擎兜底' : 'LLM Structuring · 智能提纯' }}
+                {{ proposal.is_fallback ? '规则引擎兜底' : '智能提纯' }}
               </span>
               <span
                 v-if="showSafetyGuardrailBadge"
@@ -599,9 +604,6 @@ function diffCardClass(diff: WeeklyPlanDayDiff): string {
                 {{ proposal.preserved_completed_days }} 天
               </span>
             </div>
-            <span class="font-mono text-[11px] text-linear-subtle">
-              当前角色 · {{ proposal.persona_key }}
-            </span>
           </div>
 
           <div
@@ -697,12 +699,9 @@ function diffCardClass(diff: WeeklyPlanDayDiff): string {
         <!-- 7-day diff view -->
         <div class="linear-subcard rounded-xl p-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p class="linear-kicker font-mono">7-Day Plan Diff</p>
-              <h4 class="mt-0.5 text-[13px] font-semibold text-linear-ink">
-                7 天周计划草案 Diff 视图
-              </h4>
-            </div>
+            <h4 class="text-[13px] font-semibold text-linear-ink">
+              7 天周计划草案对比视图
+            </h4>
             <div class="flex flex-wrap items-center gap-1.5 text-[10px]">
               <span class="rounded border border-athletic-emerald/35 bg-athletic-emerald/[0.08] px-1.5 py-0.5 text-emerald-200">
                 已完成（自动保留）
@@ -738,7 +737,7 @@ function diffCardClass(diff: WeeklyPlanDayDiff): string {
 
               <div class="mt-2.5 space-y-1.5">
                 <div class="rounded-md border border-white/[0.05] bg-linear-canvas/60 px-2 py-1.5">
-                  <p class="font-mono text-[9px] uppercase text-linear-subtle">原计划</p>
+                  <p class="text-[9px] font-medium text-linear-subtle">原计划</p>
                   <p
                     class="mt-0.5 text-[11px] leading-snug"
                     :class="
@@ -762,7 +761,7 @@ function diffCardClass(diff: WeeklyPlanDayDiff): string {
                   "
                 >
                   <p
-                    class="font-mono text-[9px] uppercase"
+                    class="font-mono text-[9px]"
                     :class="
                       diff.day_action === 'preserved_completed'
                         ? 'text-emerald-300/80'
@@ -795,7 +794,7 @@ function diffCardClass(diff: WeeklyPlanDayDiff): string {
                       v-if="ex.vision_supported"
                       class="shrink-0 rounded border border-linear-accent/40 bg-linear-accent/15 px-1 text-[9px] text-indigo-200"
                     >
-                      AI
+                      视觉
                     </span>
                   </div>
                   <p class="mt-0.5 font-mono text-[9px] text-linear-subtle">
@@ -819,7 +818,7 @@ function diffCardClass(diff: WeeklyPlanDayDiff): string {
             <p v-if="actionError" class="text-xs text-rose-300">{{ actionError }}</p>
             <p v-else-if="actionFeedback" class="text-xs text-emerald-300">{{ actionFeedback }}</p>
             <p v-else class="text-xs text-linear-subtle">
-              采纳后将保留本周已完成训练日，仅原子覆盖待更新日课表，并写入一条带 [整周计划生成] 标签的审计记录；放弃则零副作用。
+              采纳后仅覆盖待更新日并写入审计日志，已完成训练日自动保留；放弃不产生改动。
             </p>
           </div>
           <div class="flex items-center gap-2">

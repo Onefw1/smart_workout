@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InfoTip from '@/components/InfoTip.vue'
 import { MUSCLE_NAME_MAP } from '@/components/dashboardFormatters'
 import {
   formatPipelineDuration,
@@ -29,14 +30,9 @@ function formatAlignmentMuscles(item: ExerciseAlignmentItem): string {
     <!-- 4-stage pipeline execution trace -->
     <div class="linear-subcard rounded-xl p-4">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <p class="linear-kicker font-mono">Four-Stage Orchestration Pipeline</p>
-          <h4 class="mt-0.5 text-[13px] font-semibold text-linear-ink">
-            四阶段编排流水线执行状态
-          </h4>
-        </div>
-        <span class="font-mono text-[10px] text-linear-subtle">
-          发现 → SSR 解析 → LLM 提纯 → 对齐与护栏
+        <h4 class="text-[13px] font-semibold text-linear-ink">四阶段编排流水线执行状态</h4>
+        <span class="text-[11px] text-linear-subtle">
+          发现 → 页面解析 → 大模型提纯 → 对齐与护栏
         </span>
       </div>
 
@@ -82,15 +78,15 @@ function formatAlignmentMuscles(item: ExerciseAlignmentItem): string {
     <!-- Reference guide source cards -->
     <div class="linear-subcard rounded-xl p-4">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <p class="linear-kicker font-mono">Reference Guides &amp; Provenance</p>
-          <h4 class="mt-0.5 text-[13px] font-semibold text-linear-ink">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <h4 class="text-[13px] font-semibold text-linear-ink">
             参考攻略来源与提纯要点（共 {{ guides.length }} 篇）
           </h4>
+          <InfoTip
+            text="来源类型按实标注；公开页面仅使用标准 HTTP GET 解析，不绕过登录墙或验证码，遇访问限制自动降级。"
+            label="查看攻略采集合规说明"
+          />
         </div>
-        <span class="font-mono text-[10px] text-linear-subtle">
-          来源类型真实标注 · 合规采集零绕过
-        </span>
       </div>
 
       <div class="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3">
@@ -145,12 +141,9 @@ function formatAlignmentMuscles(item: ExerciseAlignmentItem): string {
     <!-- Extracted insights, pitfalls & exercise alignment -->
     <div class="linear-subcard rounded-xl p-4">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <p class="linear-kicker font-mono">LLM / Rule Insights &amp; Catalog Alignment</p>
-          <h4 class="mt-0.5 text-[13px] font-semibold text-linear-ink">
-            周分化策略、避坑要点与口语动作目录对齐
-          </h4>
-        </div>
+        <h4 class="text-[13px] font-semibold text-linear-ink">
+          周分化策略、避坑要点与口语动作目录对齐
+        </h4>
         <span
           v-if="insights.search_query"
           class="rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-1 font-mono text-[10px] text-linear-muted"
@@ -198,7 +191,7 @@ function formatAlignmentMuscles(item: ExerciseAlignmentItem): string {
       <div class="mt-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <p class="text-[11px] font-semibold text-linear-ink">
-            口语动作 → 标准动作目录对齐（EXERCISE_CATALOG）
+            口语动作 → 标准动作目录对齐
           </p>
           <span class="font-mono text-[10px] text-linear-subtle">
             {{ insights.exercise_alignments.length }} 条对齐记录
@@ -236,7 +229,7 @@ function formatAlignmentMuscles(item: ExerciseAlignmentItem): string {
                 v-if="item.vision_supported"
                 class="rounded border border-linear-accent/40 bg-linear-accent/15 px-1.5 py-0.5 text-[10px] text-indigo-200"
               >
-                AI 纠偏支持
+                视觉纠偏支持
               </span>
               <span
                 v-if="item.matched_code"

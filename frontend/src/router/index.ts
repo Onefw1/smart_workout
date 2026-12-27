@@ -13,8 +13,7 @@ export const router = createRouter({
       name: 'dashboard',
       component: DashboardPage,
       meta: {
-        title: 'Dashboard 智能状态总览',
-        shortLabel: 'Dashboard',
+        title: '状态总览',
       },
     },
     {
@@ -22,8 +21,7 @@ export const router = createRouter({
       name: 'trainer',
       component: TrainerPage,
       meta: {
-        title: 'AI Trainer 实时视觉纠偏',
-        shortLabel: 'AI Trainer',
+        title: '实时纠偏',
       },
     },
     {
@@ -31,8 +29,7 @@ export const router = createRouter({
       name: 'review',
       component: SessionReviewPage,
       meta: {
-        title: 'Session Review 练后诊断复盘',
-        shortLabel: 'Session Review',
+        title: '练后复盘',
       },
     },
     {
@@ -40,8 +37,7 @@ export const router = createRouter({
       name: 'analytics',
       component: AnalyticsPlanPage,
       meta: {
-        title: '周期趋势 · 周课表与审计追溯',
-        shortLabel: 'Trends & Audit',
+        title: '周期趋势',
       },
     },
     {
@@ -49,8 +45,7 @@ export const router = createRouter({
       name: 'profile-plan',
       component: ProfilePlanPage,
       meta: {
-        title: '个人画像与周计划工作台',
-        shortLabel: 'Profile & Weekly Plan',
+        title: '画像与计划',
       },
     },
   ],

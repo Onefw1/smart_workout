@@ -78,9 +78,11 @@ const riskCardClass = computed(() => {
         </div>
       </div>
 
-      <div class="min-w-0 flex-1 space-y-1.5">
+      <div class="min-w-0 flex-1 space-y-2">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <p class="linear-kicker font-mono">Body Readiness</p>
+          <h2 class="text-[14px] font-semibold tracking-[-0.015em] text-linear-ink">
+            身体准备度评分
+          </h2>
           <span
             class="rounded-md border px-2 py-0.5 text-[11px] font-medium"
             :class="readinessMeta.badgeClass"
@@ -88,10 +90,6 @@ const riskCardClass = computed(() => {
             {{ overview.readiness_label }}
           </span>
         </div>
-
-        <h2 class="text-[14px] font-semibold tracking-[-0.015em] text-linear-ink">
-          身体准备度评分
-        </h2>
         <p class="line-clamp-2 text-xs leading-relaxed text-linear-muted">
           {{ overview.recommended_focus }}
         </p>
@@ -122,12 +120,9 @@ const riskCardClass = computed(() => {
     <!-- Card 2: 本周有效训练容量卡片 -->
     <article class="linear-card flex flex-col justify-between rounded-xl p-4">
       <div class="flex items-start justify-between gap-3">
-        <div>
-          <p class="linear-kicker font-mono">Weekly Effective Volume</p>
-          <h2 class="mt-0.5 text-[14px] font-semibold tracking-[-0.015em] text-linear-ink">
-            本周有效训练容量
-          </h2>
-        </div>
+        <h2 class="text-[14px] font-semibold tracking-[-0.015em] text-linear-ink">
+          本周有效训练容量
+        </h2>
         <span
           class="rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 font-mono text-[11px] text-linear-muted"
         >
@@ -181,12 +176,9 @@ const riskCardClass = computed(() => {
       :class="riskCardClass"
     >
       <div class="flex items-start justify-between gap-3">
-        <div>
-          <p class="linear-kicker font-mono">Recovery &amp; Risk Monitor</p>
-          <h2 class="mt-0.5 text-[14px] font-semibold tracking-[-0.015em] text-linear-ink">
-            {{ primaryAlert ? primaryAlert.title : '当前恢复状态良好' }}
-          </h2>
-        </div>
+        <h2 class="text-[14px] font-semibold tracking-[-0.015em] text-linear-ink">
+          {{ primaryAlert ? primaryAlert.title : '当前恢复状态良好' }}
+        </h2>
         <span
           class="inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-medium"
           :class="
@@ -231,7 +223,7 @@ const riskCardClass = computed(() => {
 
       <template v-else>
         <p class="mt-2.5 text-xs leading-relaxed text-linear-muted">
-          全肌群均未触及 70 分过劳红线，无连续疲劳累积异常。可按今日基准课表推进，或使用下方状态胶囊做弹性调优。
+          全肌群均未触及 70 分过劳红线，可按今日课表正常推进。
         </p>
         <div
           class="mt-3 flex items-center justify-between rounded-lg border border-white/[0.06] bg-linear-canvas/60 px-3 py-2 text-xs"

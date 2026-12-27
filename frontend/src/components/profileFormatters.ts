@@ -359,8 +359,8 @@ export function getPipelineStageStatusMeta(status: PipelineStageStatus): Pipelin
 
 export const PIPELINE_STAGE_INDEX_LABELS: Record<PipelineStageKey, string> = {
   discover: '阶段 1 · 攻略发现',
-  ssr_parse: '阶段 2 · 公开 SSR 解析',
-  llm_synthesize: '阶段 3 · LLM 结构化提纯',
+  ssr_parse: '阶段 2 · 公开页面解析',
+  llm_synthesize: '阶段 3 · 大模型结构化提纯',
   align_guardrail: '阶段 4 · 动作对齐与安全护栏',
 }
 

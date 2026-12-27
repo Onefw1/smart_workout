@@ -223,7 +223,7 @@ async function loadDashboardData(preserveMuscleSelection = false): Promise<void>
       return
     }
     loadError.value =
-      err instanceof Error ? err.message : '加载 Dashboard 状态数据失败，请检查后端服务。'
+      err instanceof Error ? err.message : '加载状态总览数据失败，请检查后端服务。'
   } finally {
     if (seq === dashboardRequestSeq) {
       isLoadingDashboard.value = false
@@ -427,7 +427,7 @@ onBeforeUnmount(() => {
       class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-athletic-crimson/35 bg-athletic-crimson/[0.08] p-4 text-xs text-rose-100"
     >
       <div>
-        <p class="font-semibold text-rose-200">无法加载 Dashboard 实时状态</p>
+        <p class="font-semibold text-rose-200">无法加载实时状态</p>
         <p class="mt-0.5 text-rose-200/80">{{ loadError }}</p>
       </div>
       <button
@@ -490,8 +490,8 @@ onBeforeUnmount(() => {
               class="flex flex-wrap items-start justify-between gap-2 border-b border-white/[0.06] pb-3"
             >
               <div class="min-w-0">
-                <p class="linear-kicker font-mono">
-                  Today's Workout · {{ overview.today_plan.plan_date }}
+                <p class="font-mono text-[11px] text-linear-subtle">
+                  {{ overview.today_plan.plan_date }}
                 </p>
                 <h2 class="mt-0.5 text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
                   {{ overview.today_plan.title }}
@@ -580,7 +580,7 @@ onBeforeUnmount(() => {
             <span class="text-[11px] text-linear-subtle">
               {{
                 overview.today_plan.can_launch_trainer
-                  ? '今日包含端侧 MediaPipe 纠偏动作'
+                  ? '今日包含端侧视觉纠偏动作'
                   : '当前课表以低负荷恢复动作组成'
               }}
             </span>
@@ -590,7 +590,7 @@ onBeforeUnmount(() => {
               class="linear-btn-primary rounded-lg px-3.5 py-1.5 text-xs font-medium"
               @click="onLaunchTrainer"
             >
-              前往 AI Trainer 实时纠偏
+              前往实时纠偏
             </button>
           </div>
         </article>
@@ -637,10 +637,10 @@ onBeforeUnmount(() => {
             />
             <div>
               <p class="font-medium text-linear-ink">
-                正在结合 72h 肌群疲劳分布与安全护栏实时重排课表...
+                正在结合 72 小时肌群疲劳与安全护栏重排今日课表...
               </p>
               <p class="mt-0.5 text-linear-subtle">
-                上游大模型硬超时 ≤ 3.0s，异常时将自动切换确定性规则引擎无感兜底。
+                上游模型硬超时 ≤ 3.0s，异常时自动切换确定性规则引擎。
               </p>
             </div>
           </div>
@@ -662,7 +662,7 @@ onBeforeUnmount(() => {
             v-if="!activeProposal && !isAdapting"
             class="rounded-lg border border-dashed border-white/[0.09] bg-linear-canvas/40 px-4 py-6 text-center text-xs text-linear-subtle"
           >
-            点击上方任意状态胶囊（可多选组合），实时预览「原计划 vs 调整后」结构化 Diff 对比卡片与推理依据标签。
+            选择上方状态胶囊，预览调整前后课表对比与推理依据。
           </div>
         </div>
       </div>

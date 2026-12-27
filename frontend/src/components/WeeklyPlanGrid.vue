@@ -30,25 +30,20 @@ function getLaunchExerciseLabel(code: VisionExerciseCode | null): string {
     <div
       class="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-3.5"
     >
-      <div>
-        <p class="linear-kicker font-mono">
-          7-Day Weekly Schedule · {{ weeklyPlan.week_start_date }} ~ {{ weeklyPlan.week_end_date }}
-        </p>
-        <h3 class="mt-0.5 text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
-          本周训练课表视图（周一至周日）
-        </h3>
-      </div>
       <div class="flex flex-wrap items-center gap-2">
-        <span class="text-xs text-linear-subtle">
-          今日待练/已调优卡片支持一键跳转 AI Trainer 预选视觉纠偏动作
+        <h3 class="text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
+          本周训练课表
+        </h3>
+        <span class="font-mono text-[11px] text-linear-subtle">
+          {{ weeklyPlan.week_start_date }} 至 {{ weeklyPlan.week_end_date }}
         </span>
-        <RouterLink
-          to="/plan"
-          class="rounded-md border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 text-[11px] font-medium text-linear-muted transition hover:border-linear-accent/45 hover:text-indigo-200"
-        >
-          AI 重新规划整周 →
-        </RouterLink>
       </div>
+      <RouterLink
+        to="/plan"
+        class="rounded-md border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 text-[11px] font-medium text-linear-muted transition hover:border-linear-accent/45 hover:text-indigo-200"
+      >
+        重新规划整周 →
+      </RouterLink>
     </div>
 
     <div class="mt-4 grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-7">
@@ -112,7 +107,7 @@ function getLaunchExerciseLabel(code: VisionExerciseCode | null): string {
                   v-if="ex.vision_supported"
                   class="shrink-0 rounded border border-linear-accent/40 bg-linear-accent/15 px-1 text-[9px] text-indigo-200"
                 >
-                  AI
+                  视觉
                 </span>
               </div>
               <p class="mt-0.5 font-mono text-[10px] tabular-nums text-linear-subtle">

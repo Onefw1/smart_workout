@@ -108,41 +108,41 @@ export const STATE_CAPSULE_DEFINITIONS: ReadonlyArray<StateCapsuleDefinition> = 
 ]
 
 const MUSCLE_RECOMMENDED_EXERCISES: Record<MuscleGroupKey, readonly string[]> = {
-  chest: ['标准俯卧撑（支持 AI 实时纠偏）', '扶墙俯卧撑（轻负荷控制）'],
+  chest: ['标准俯卧撑（支持视觉纠偏）', '扶墙俯卧撑（轻负荷控制）'],
   shoulders: [
-    '过头推举（支持 AI 实时纠偏）',
-    '哑铃弯举（支持 AI 实时纠偏）',
-    '标准俯卧撑（支持 AI 实时纠偏）',
+    '过头推举（支持视觉纠偏）',
+    '哑铃弯举（支持视觉纠偏）',
+    '标准俯卧撑（支持视觉纠偏）',
   ],
   abs: ['平板支撑', '鸟狗式核心控制'],
-  quads: ['自重深蹲（支持 AI 实时纠偏）', '弓箭步蹲（支持 AI 实时纠偏）'],
-  upper_back: ['弹力带划船', '哑铃弯举（支持 AI 实时纠偏）', '鸟狗式核心控制'],
+  quads: ['自重深蹲（支持视觉纠偏）', '弓箭步蹲（支持视觉纠偏）'],
+  upper_back: ['弹力带划船', '哑铃弯举（支持视觉纠偏）', '鸟狗式核心控制'],
   triceps: [
-    '标准俯卧撑（支持 AI 实时纠偏）',
-    '过头推举（支持 AI 实时纠偏）',
+    '标准俯卧撑（支持视觉纠偏）',
+    '过头推举（支持视觉纠偏）',
     '扶墙俯卧撑',
   ],
-  lower_back: ['鸟狗式核心控制', '仰卧臀桥（支持 AI 实时纠偏）'],
+  lower_back: ['鸟狗式核心控制', '仰卧臀桥（支持视觉纠偏）'],
   glutes: [
-    '仰卧臀桥（支持 AI 实时纠偏）',
-    '自重深蹲（支持 AI 实时纠偏）',
-    '弓箭步蹲（支持 AI 实时纠偏）',
+    '仰卧臀桥（支持视觉纠偏）',
+    '自重深蹲（支持视觉纠偏）',
+    '弓箭步蹲（支持视觉纠偏）',
   ],
-  hamstrings: ['仰卧臀桥（支持 AI 实时纠偏）', '全身动态拉伸恢复'],
+  hamstrings: ['仰卧臀桥（支持视觉纠偏）', '全身动态拉伸恢复'],
   calves: ['站姿提踵', '全身动态拉伸恢复'],
 }
 
 const MUSCLE_RECOVERY_ALTERNATIVES: Record<MuscleGroupKey, readonly string[]> = {
-  chest: ['仰卧臀桥（下肢替代 · AI 纠偏）', '哑铃弯举（拉链替代 · AI 纠偏）', '全身动态拉伸恢复'],
-  shoulders: ['仰卧臀桥（下肢替代 · AI 纠偏）', '平板支撑', '全身动态拉伸恢复'],
+  chest: ['仰卧臀桥（下肢替代 · 视觉纠偏）', '哑铃弯举（拉链替代 · 视觉纠偏）', '全身动态拉伸恢复'],
+  shoulders: ['仰卧臀桥（下肢替代 · 视觉纠偏）', '平板支撑', '全身动态拉伸恢复'],
   abs: ['全身动态拉伸恢复', '站姿提踵'],
-  quads: ['仰卧臀桥（低膝压替代 · AI 纠偏）', '过头推举（上肢替代 · AI 纠偏）', '哑铃弯举（上肢替代 · AI 纠偏）'],
-  upper_back: ['仰卧臀桥（支持 AI 实时纠偏）', '平板支撑'],
-  triceps: ['哑铃弯举（支持 AI 实时纠偏）', '弹力带划船', '鸟狗式核心控制'],
+  quads: ['仰卧臀桥（低膝压替代 · 视觉纠偏）', '过头推举（上肢替代 · 视觉纠偏）', '哑铃弯举（上肢替代 · 视觉纠偏）'],
+  upper_back: ['仰卧臀桥（支持视觉纠偏）', '平板支撑'],
+  triceps: ['哑铃弯举（支持视觉纠偏）', '弹力带划船', '鸟狗式核心控制'],
   lower_back: ['全身动态拉伸恢复', '扶墙俯卧撑'],
-  glutes: ['标准俯卧撑（上肢替代 · AI 纠偏）', '过头推举（上肢替代 · AI 纠偏）', '哑铃弯举（上肢替代 · AI 纠偏）'],
-  hamstrings: ['标准俯卧撑（上肢替代 · AI 纠偏）', '哑铃弯举（上肢替代 · AI 纠偏）', '平板支撑'],
-  calves: ['平板支撑', '哑铃弯举（上肢替代 · AI 纠偏）', '弹力带划船'],
+  glutes: ['标准俯卧撑（上肢替代 · 视觉纠偏）', '过头推举（上肢替代 · 视觉纠偏）', '哑铃弯举（上肢替代 · 视觉纠偏）'],
+  hamstrings: ['标准俯卧撑（上肢替代 · 视觉纠偏）', '哑铃弯举（上肢替代 · 视觉纠偏）', '平板支撑'],
+  calves: ['平板支撑', '哑铃弯举（上肢替代 · 视觉纠偏）', '弹力带划船'],
 }
 
 export const MUSCLE_NAME_MAP: Record<MuscleGroupKey, string> = {
@@ -342,7 +342,7 @@ export function toggleConstraintSelection(
 export function formatFallbackReason(reason: FallbackReason | null, timeoutSeconds = 3.0): string {
   switch (reason) {
     case 'api_key_missing':
-      return '当前处于本地无密钥模式（Rule Fallback），由确定性规则引擎瞬时生成安全课表'
+      return '当前处于本地无密钥模式，由确定性规则引擎瞬时生成安全课表'
     case 'timeout':
       return `上游大模型响应超时（> ${timeoutSeconds.toFixed(1)}s），已无缝切换至确定性规则引擎兜底`
     case 'http_error':

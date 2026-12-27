@@ -24,15 +24,14 @@ const currentRouteName = computed(() => String(route.name ?? ''))
     >
       <div class="flex items-center gap-2.5 overflow-hidden">
         <div
-          class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-gradient-to-b from-linear-accent-hover to-linear-accent text-white shadow-linear-btn ring-1 ring-white/15"
+          class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-gradient-to-b from-linear-accent-hover to-linear-accent text-sm font-semibold text-white shadow-linear-btn ring-1 ring-white/15"
         >
-          <span class="font-mono text-[11px] font-bold tracking-tight">SF</span>
+          健
         </div>
         <div class="hidden min-w-0 lg:block">
           <p class="truncate text-[13px] font-semibold tracking-[-0.015em] text-linear-ink">
-            Smart Fitness
+            智能健身教练
           </p>
-          <p class="truncate text-[10px] text-linear-subtle">Adaptive Coach</p>
         </div>
       </div>
       <span
@@ -44,9 +43,9 @@ const currentRouteName = computed(() => String(route.name ?? ''))
 
     <!-- Section Label -->
     <p
-      class="mb-1.5 hidden px-2 text-[10px] font-medium uppercase tracking-[0.08em] text-linear-subtle lg:block"
+      class="mb-1.5 hidden px-2 text-[10px] font-medium tracking-[0.08em] text-linear-subtle lg:block"
     >
-      Workspace
+      工作区
     </p>
 
     <!-- Primary Navigation -->
@@ -55,7 +54,7 @@ const currentRouteName = computed(() => String(route.name ?? ''))
         v-for="item in navItems"
         :key="item.name"
         :to="item.to"
-        :title="`${item.label} · ${item.subLabel}`"
+        :title="item.label"
         class="group relative flex items-center justify-center rounded-md px-2 py-1.5 text-[13px] font-medium transition-colors lg:justify-between"
         :class="
           currentRouteName === item.name
@@ -111,16 +110,12 @@ const currentRouteName = computed(() => String(route.name ?? ''))
                 sandboxStore.health.status === 'ok' ? 'bg-athletic-emerald' : 'bg-athletic-crimson'
               "
             />
-            API {{ sandboxStore.health.status.toUpperCase() }}
+            服务{{ sandboxStore.health.status === 'ok' ? '正常' : '异常' }}
           </span>
-          <span class="font-mono text-[10px] text-linear-subtle">Local</span>
+          <span class="font-mono text-[10px] text-linear-subtle">本地</span>
         </div>
         <p class="mt-1 truncate font-mono text-[10px] text-linear-muted">
-          {{
-            sandboxStore.health.llm_mode === 'hybrid_llm'
-              ? 'Engine · Hybrid LLM'
-              : 'Engine · Rule Fallback'
-          }}
+          {{ sandboxStore.health.llm_mode === 'hybrid_llm' ? '智能编排' : '规则引擎兜底' }}
         </p>
       </div>
 

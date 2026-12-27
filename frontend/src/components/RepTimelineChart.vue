@@ -70,12 +70,9 @@ onBeforeUnmount(() => {
     <div
       class="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-3.5"
     >
-      <div>
-        <p class="linear-kicker font-mono">Per-Rep Biomechanics Timeline · ECharts 5</p>
-        <h3 class="mt-0.5 text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
-          逐次动作质量分与发力时长双指标时间轴
-        </h3>
-      </div>
+      <h3 class="text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
+        逐次动作质量分与发力时长双指标时间轴
+      </h3>
 
       <div class="flex flex-wrap items-center gap-2 text-[11px]">
         <span

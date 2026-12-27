@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import InfoTip from '@/components/InfoTip.vue'
 import * as echarts from 'echarts'
 import {
   TREND_MODE_DEFINITIONS,
@@ -61,11 +62,14 @@ onBeforeUnmount(() => {
     <div
       class="flex flex-wrap items-start justify-between gap-4 border-b border-white/[0.06] pb-3.5"
     >
-      <div>
-        <p class="linear-kicker font-mono">6-Week Dual-Track Analytics · ECharts 5</p>
-        <h3 class="mt-0.5 text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
-          近 4 周实测（实线）+ 未来 2 周确定性趋势预测（虚线）
+      <div class="flex flex-wrap items-center gap-2">
+        <h3 class="text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
+          近 4 周实测与未来 2 周趋势预测
         </h3>
+        <InfoTip
+          text="实线（近 4 周）基于历史真实训练会话与 72 小时衰减回放聚合；虚线（未来 2 周）基于最小二乘阻尼回归与本周课表负荷确定性外推，零随机性。"
+          label="查看双轨趋势口径"
+        />
       </div>
 
       <!-- Metric Toggle Buttons (Linear Segmented Tabs) -->
@@ -93,7 +97,7 @@ onBeforeUnmount(() => {
     <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
       <div class="linear-subcard rounded-lg px-3.5 py-3">
         <div class="flex items-center justify-between">
-          <span class="text-xs text-linear-subtle">急慢性负荷比 (ACWR 7d/28d)</span>
+          <span class="text-xs text-linear-subtle">急慢性负荷比（ACWR）</span>
           <span
             class="rounded border px-1.5 py-0.5 text-[10px] font-medium"
             :class="
@@ -179,12 +183,5 @@ onBeforeUnmount(() => {
       class="mt-4 h-[340px] w-full"
       aria-label="近 4 周实测与未来 2 周预测双轨趋势图"
     />
-
-    <div
-      class="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-3 text-[11px] text-linear-subtle"
-    >
-      <span>实线区间（W-3 ~ W0）：基于历史真实训练会话与 72h 衰减回放聚合</span>
-      <span>虚线区间（W+1 ~ W+2）：基于 OLS 阻尼回归与当前周课表计划负荷确定性外推（零随机性）</span>
-    </div>
   </article>
 </template>

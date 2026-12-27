@@ -93,19 +93,9 @@ onMounted(() => {
     <header
       class="linear-card flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3.5"
     >
-      <div>
-        <p class="linear-kicker font-mono">
-          Cycle Analytics, Forecast &amp; Audit Trail · FR-11 / FR-12
-        </p>
-        <h2 class="mt-0.5 text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
-          周期趋势 · 周课表与审计追溯
-        </h2>
-      </div>
-      <span
-        class="rounded-md border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 font-mono text-[11px] text-linear-muted"
-      >
-        当前角色 · {{ sandboxStore.activePersonaKey }}
-      </span>
+      <h2 class="text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
+        周期趋势与审计追溯
+      </h2>
     </header>
 
     <!-- Error State -->

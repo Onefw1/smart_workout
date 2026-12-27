@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import InfoTip from '@/components/InfoTip.vue'
 import NumericStepperInput from '@/components/NumericStepperInput.vue'
 import {
   computeRpeCalibrationFactor,
@@ -109,6 +110,11 @@ const formattedElapsed = computed(() => {
 const activePhaseIndex = computed(() => {
   const idx = activePhaseSteps.value.findIndex((s) => s.key === telemetry.value.phase)
   return idx >= 0 ? idx : 0
+})
+
+const activePhaseLabel = computed(() => {
+  const found = activePhaseSteps.value.find((s) => s.key === telemetry.value.phase)
+  return found?.subLabel ?? '准备中'
 })
 
 const tertiaryFormattedValue = computed(() => {
@@ -321,12 +327,13 @@ onBeforeUnmount(() => {
     <div class="linear-card space-y-3 rounded-xl px-4 py-3.5">
       <div class="flex flex-wrap items-center justify-between gap-2.5">
         <div class="flex flex-wrap items-center gap-2">
-          <span class="linear-kicker font-mono">AI Vision Exercise Library · 6 Movements</span>
+          <h2 class="text-[13px] font-semibold text-linear-ink">训练动作与机位</h2>
           <span
             class="rounded-md border border-linear-accent/35 bg-linear-accent/[0.1] px-2 py-0.5 text-[11px] font-medium text-indigo-200"
           >
             推荐机位：{{ activeStrategy.recommendedViewLabel }}
           </span>
+          <InfoTip :text="activeStrategy.cameraHint" label="查看拍摄机位建议" />
         </div>
 
         <!-- Target Reps Stepper & Input Source Switcher -->
@@ -443,11 +450,6 @@ onBeforeUnmount(() => {
           </div>
         </button>
       </div>
-
-      <p class="text-[11px] text-linear-subtle">
-        <span class="font-medium text-linear-muted">{{ activeStrategy.name }}机位提示：</span>
-        {{ activeStrategy.cameraHint }}
-      </p>
     </div>
 
     <!-- Error Notice for Submission -->
@@ -501,7 +503,7 @@ onBeforeUnmount(() => {
               />
               {{
                 telemetry.trackingBadge === 'mediapipe_live'
-                  ? 'MediaPipe 端侧推理'
+                  ? '端侧姿态推理'
                   : '沙盒标定演示流'
               }}
             </span>
@@ -630,14 +632,14 @@ onBeforeUnmount(() => {
         <!-- Offscreen Canvas Anomalous Snapshot Strip (<= 5 snapshots, <= 150 KB each) -->
         <div class="linear-card rounded-xl p-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
+            <div class="flex flex-wrap items-center gap-1.5">
               <h3 class="text-[13px] font-semibold tracking-[-0.01em] text-linear-ink">
-                离屏 Canvas 异常骨骼自动抓拍（{{ telemetry.snapshots.length }} /
-                {{ MAX_SNAPSHOTS_PER_SESSION }}）
+                异常动作自动抓拍（{{ telemetry.snapshots.length }} / {{ MAX_SNAPSHOTS_PER_SESSION }}）
               </h3>
-              <p class="mt-0.5 text-xs text-linear-subtle">
-                触发动作代偿或极值异常时自动抓取带骨骼与角度扇形的压缩帧（单张 ≤ 150 KB），原始视频流零上传。
-              </p>
+              <InfoTip
+                text="动作代偿或极值异常时自动抓取带骨骼与角度标注的压缩帧（单张 ≤ 150 KB），原始视频帧不上传。"
+                label="查看异常抓拍说明"
+              />
             </div>
             <span class="font-mono text-[11px] text-linear-subtle">
               {{ engineStatusText }}
@@ -648,7 +650,7 @@ onBeforeUnmount(() => {
             v-if="telemetry.snapshots.length === 0"
             class="mt-3 rounded-lg border border-dashed border-white/[0.08] bg-linear-canvas/50 px-4 py-5 text-center text-xs text-linear-subtle"
           >
-            暂未捕获异常抓拍帧。动作出现深度不足、躯干前倾、膝盖内扣或塌腰等代偿时将自动截取最差帧。
+            暂无异常抓拍，出现代偿动作时将自动截取最差帧。
           </div>
 
           <div v-else class="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-5">
@@ -664,7 +666,7 @@ onBeforeUnmount(() => {
               />
               <div class="space-y-0.5 px-2.5 py-1.5">
                 <div class="flex items-center justify-between text-[11px] font-medium text-rose-200">
-                  <span>Rep #{{ snap.repIndex }}</span>
+                  <span>第 {{ snap.repIndex }} 次</span>
                   <span class="font-mono text-[10px] text-linear-subtle">
                     {{ (snap.sizeBytes / 1024).toFixed(1) }} KB
                   </span>
@@ -746,12 +748,12 @@ onBeforeUnmount(() => {
           <!-- Action Phase Progress Bar -->
           <div class="mt-4 space-y-2">
             <div class="flex items-center justify-between text-xs">
-              <span class="text-linear-subtle">动作阶段状态机</span>
+              <span class="text-linear-subtle">动作阶段</span>
               <span
-                class="font-mono font-medium"
+                class="font-medium"
                 :class="hasActiveError ? 'text-rose-300' : 'text-emerald-300'"
               >
-                {{ telemetry.phase }}
+                {{ activePhaseLabel }}
               </span>
             </div>
             <div class="grid grid-cols-4 gap-1.5">
@@ -779,18 +781,28 @@ onBeforeUnmount(() => {
             class="mt-4 space-y-2.5 rounded-lg border border-white/[0.07] bg-linear-panel p-3"
           >
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <label
-                for="trainer-record-rpe"
-                class="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-linear-ink"
-              >
-                <input
-                  id="trainer-record-rpe"
-                  v-model="recordRpe"
-                  type="checkbox"
-                  class="h-3.5 w-3.5 rounded border-white/20 bg-linear-canvas accent-linear-accent"
+              <span class="inline-flex items-center gap-1.5">
+                <label
+                  for="trainer-record-rpe"
+                  class="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-linear-ink"
+                >
+                  <input
+                    id="trainer-record-rpe"
+                    v-model="recordRpe"
+                    type="checkbox"
+                    class="h-3.5 w-3.5 rounded border-white/20 bg-linear-canvas accent-linear-accent"
+                  />
+                  <span>记录本次 RPE（1–10 主观疲劳度）</span>
+                </label>
+                <InfoTip
+                  :text="
+                    recordRpe
+                      ? '归档时将按此 RPE 倍率校准 72 小时热力图疲劳增量。'
+                      : '未勾选时按中性倍率 ×1.00 归档；修改数值会自动启用。'
+                  "
+                  label="查看 RPE 校准说明"
                 />
-                <span>记录本次 RPE（1–10 主观疲劳度）</span>
-              </label>
+              </span>
 
               <span
                 class="rounded border px-2 py-0.5 font-mono text-[10px] font-medium"
@@ -800,7 +812,7 @@ onBeforeUnmount(() => {
               </span>
             </div>
 
-            <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
               <NumericStepperInput
                 id="trainer-rpe-stepper"
                 :model-value="rpeScore"
@@ -814,13 +826,6 @@ onBeforeUnmount(() => {
                 input-width-class="w-9"
                 @update:model-value="handleRpeScoreUpdate"
               />
-              <span class="text-[11px] text-linear-subtle">
-                {{
-                  recordRpe
-                    ? '归档时将按此 RPE 倍率校准 72h 热力图疲劳增量'
-                    : '未勾选时按中性倍率 ×1.00 归档（修改数值自动启用）'
-                }}
-              </span>
             </div>
 
             <div class="grid grid-cols-4 gap-1 text-center text-[10px] text-linear-subtle">
@@ -888,17 +893,16 @@ onBeforeUnmount(() => {
         <div
           class="linear-card flex items-center justify-between gap-3 rounded-xl px-4 py-3"
         >
-          <div class="min-w-0">
-            <p class="text-[13px] font-medium text-linear-ink">实时语音纠偏（Web Speech）</p>
-            <p class="mt-0.5 text-[11px] text-linear-subtle">
-              {{
+          <div class="flex min-w-0 flex-wrap items-center gap-1.5">
+            <p class="text-[13px] font-medium text-linear-ink">实时语音纠偏</p>
+            <InfoTip
+              :text="
                 !voiceSupported
-                  ? '当前浏览器不支持语音合成，已自动降级为屏幕高亮提示'
-                  : voiceMuted
-                    ? '已静音：仅展示屏幕纠偏提示（4s 防刷屏冷却生效中）'
-                    : '已开启：同类错误 4.0s 防抖冷却，避免播报队列积压'
-              }}
-            </p>
+                  ? '当前浏览器不支持语音合成，已自动降级为屏幕高亮提示。'
+                  : '同类错误设有 4.0 秒防刷屏冷却，避免播报队列积压；静音后仅保留屏幕提示。'
+              "
+              label="查看语音播报说明"
+            />
           </div>
           <button
             type="button"
@@ -954,7 +958,7 @@ onBeforeUnmount(() => {
             >
               <div>
                 <p class="font-medium text-linear-ink">
-                  Rep #{{ rep.repIndex }}
+                  第 {{ rep.repIndex }} 次
                   <span class="ml-1.5 font-mono text-[11px] text-linear-subtle">
                     {{ (rep.durationMs / 1000).toFixed(1) }}s · 极值 {{ rep.minPrimaryAngleDeg }}°
                   </span>

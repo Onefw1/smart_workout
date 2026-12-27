@@ -123,7 +123,7 @@ describe('Session Review timeline & formatters (FR-09 / FR-10)', () => {
     expect(scoreSeries).toBeDefined()
     expect(scoreSeries!.data[0]!.itemStyle.color).toBe('#22C55E')
     expect(scoreSeries!.data[1]!.itemStyle.color).toBe('#F43F5E')
-    expect(scoreSeries!.markLine?.data.some((m) => m.xAxis === 'Rep 2')).toBe(true)
+    expect(scoreSeries!.markLine?.data.some((m) => m.xAxis === '第 2 次')).toBe(true)
 
     const stableOption = buildRepTimelineChartOption(makeSampleDetail(false), 1)
     const stableScoreSeries = (stableOption.series as typeof series).find(

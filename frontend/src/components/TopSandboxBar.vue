@@ -25,8 +25,7 @@ watch(
   { immediate: true },
 )
 
-const pageTitle = computed(() => String(route.meta.title ?? 'smart-fitness-coach'))
-const shortLabel = computed(() => String(route.meta.shortLabel ?? 'Workspace'))
+const pageTitle = computed(() => String(route.meta.title ?? '智能健身教练'))
 
 const readinessDotClass = computed(() => {
   const level = sandboxStore.activePersona?.readiness_level
@@ -66,13 +65,9 @@ function onResetSandbox(): void {
     <!-- Left Breadcrumb -->
     <div class="flex min-w-0 items-center gap-2">
       <span class="hidden text-xs font-medium text-linear-subtle sm:inline">
-        Demo Sandbox
+        演示沙盒
       </span>
       <span class="hidden text-xs text-white/20 sm:inline">/</span>
-      <span class="hidden font-mono text-[11px] text-linear-muted md:inline">
-        {{ shortLabel }}
-      </span>
-      <span class="hidden text-xs text-white/20 md:inline">/</span>
       <h1 class="truncate text-[13px] font-semibold tracking-[-0.015em] text-linear-ink">
         {{ pageTitle }}
       </h1>

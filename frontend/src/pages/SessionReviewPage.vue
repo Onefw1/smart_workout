@@ -166,14 +166,9 @@ onMounted(() => {
     <header
       class="linear-card flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3.5"
     >
-      <div>
-        <p class="linear-kicker font-mono">
-          Post-Workout Biomechanical Review · FR-09 / FR-10
-        </p>
-        <h2 class="mt-0.5 text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
-          Session Review 练后诊断复盘
-        </h2>
-      </div>
+      <h2 class="text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
+        练后诊断复盘
+      </h2>
 
       <div class="flex flex-wrap items-center gap-2.5">
         <div v-if="sessions.length > 0" class="flex items-center gap-2">
@@ -201,7 +196,7 @@ onMounted(() => {
           class="linear-btn-primary rounded-lg px-3.5 py-1.5 text-xs font-medium"
           @click="goToTrainer"
         >
-          返回 AI Trainer 开练
+          返回实时纠偏开练
         </button>
       </div>
     </header>
@@ -240,7 +235,7 @@ onMounted(() => {
     >
       <p class="text-sm font-medium text-linear-ink">当前角色暂无历史训练复盘记录</p>
       <p class="mt-1 text-xs text-linear-subtle">
-        前往 AI Trainer 完成一组视觉纠偏动作后，系统将自动归档并生成双指标诊断报告。
+        前往实时纠偏完成一组视觉动作后，系统将自动归档并生成双指标诊断报告。
       </p>
     </div>
 
@@ -384,7 +379,7 @@ onMounted(() => {
         >
           <div class="flex flex-wrap items-center gap-2">
             <h3 class="text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
-              Rep #{{ selectedRep.rep_index }} 异常抓拍与生物力学角度偏差诊断
+              第 {{ selectedRep.rep_index }} 次动作异常抓拍与角度偏差诊断
             </h3>
             <span
               v-if="selectedRep.is_inflection_point"
@@ -438,7 +433,7 @@ onMounted(() => {
             >
               <img
                 :src="selectedRep.snapshot_data_url ?? selectedRep.snapshot_path ?? ''"
-                :alt="`Rep #${selectedRep.rep_index} 骨骼叠加抓拍图`"
+                :alt="`第 ${selectedRep.rep_index} 次动作骨骼叠加抓拍图`"
                 class="aspect-video w-full object-contain"
               />
             </div>
@@ -510,8 +505,8 @@ onMounted(() => {
           <div class="space-y-4 lg:col-span-7">
             <!-- Quantitative Angle Deviation Table -->
             <div>
-              <h4 class="linear-kicker font-mono">
-                实测角度 vs 标准参考区间定量对照
+              <h4 class="text-xs font-semibold text-linear-muted">
+                实测角度与标准参考区间对照
               </h4>
 
               <div v-if="selectedRep.angle_deviations.length > 0" class="mt-2.5 space-y-2">
@@ -577,7 +572,7 @@ onMounted(() => {
 
             <!-- Biomechanical Causes & Coaching Cues -->
             <div>
-              <h4 class="linear-kicker font-mono">
+              <h4 class="text-xs font-semibold text-linear-muted">
                 生物力学成因与纠偏指导
               </h4>
 
@@ -589,7 +584,6 @@ onMounted(() => {
                 >
                   <div class="flex items-center justify-between gap-2">
                     <span class="text-xs font-semibold text-rose-200">{{ exp.label }}</span>
-                    <span class="font-mono text-[10px] text-linear-subtle">{{ exp.error_code }}</span>
                   </div>
                   <p class="mt-1.5 text-xs leading-relaxed text-linear-muted">
                     <span class="text-linear-subtle">成因：</span>{{ exp.biomechanics_cause }}

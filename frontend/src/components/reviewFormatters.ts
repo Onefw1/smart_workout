@@ -167,7 +167,7 @@ export function buildRepTimelineChartOption(
   selectedRepIndex: number | null,
 ): EChartsOption {
   const reps: RepMetricDetail[] = detail.reps
-  const xLabels = reps.map((r) => `Rep ${r.rep_index}`)
+  const xLabels = reps.map((r) => `第 ${r.rep_index} 次`)
   const maxDurationSec = Math.max(
     3,
     Math.ceil(Math.max(...reps.map((r) => r.duration_sec), 2.5) * 1.25),
@@ -235,7 +235,7 @@ export function buildRepTimelineChartOption(
     if (idx >= 0) {
       markLineData.push({
         xAxis: xLabels[idx],
-        name: `力竭拐点 Rep #${detail.inflection_rep_index}`,
+        name: `力竭拐点 第 ${detail.inflection_rep_index} 次`,
         lineStyle: {
           color: '#F43F5E',
           type: 'dashed',
@@ -244,7 +244,7 @@ export function buildRepTimelineChartOption(
         label: {
           show: true,
           position: 'insideStartTop',
-          formatter: `力竭拐点 Rep #${detail.inflection_rep_index}`,
+          formatter: `力竭拐点 第 ${detail.inflection_rep_index} 次`,
           color: '#FFE4E6',
           backgroundColor: 'rgba(244, 63, 94, 0.8)',
           padding: [3, 7],
@@ -291,7 +291,7 @@ export function buildRepTimelineChartOption(
             ? `<div style="margin-top:4px;color:#FDA4AF;">错误：${rep.error_codes.map(formatErrorCodeLabel).join('、')}</div>`
             : ''
         return [
-          `<div style="font-weight:600;margin-bottom:4px;">Rep #${rep.rep_index} ${statusTag}</div>`,
+          `<div style="font-weight:600;margin-bottom:4px;">第 ${rep.rep_index} 次 ${statusTag}</div>`,
           `<div>动作质量分：<b style="color:#4ADE80;">${rep.quality_score.toFixed(1)}</b> / 100</div>`,
           `<div>发力耗时：<b style="color:#828FFF;">${rep.duration_sec.toFixed(2)} s</b>（离心 ${rep.eccentric_ms} ms）</div>`,
           `<div>关键极值角：<b>${rep.min_primary_angle_deg.toFixed(1)}°</b></div>`,

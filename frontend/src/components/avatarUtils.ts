@@ -114,7 +114,7 @@ export async function processAvatarFile(file: File): Promise<ProcessedAvatar> {
     canvas.height = AVATAR_TARGET_SIZE
     const ctx = canvas.getContext('2d')
     if (!ctx) {
-      throw new Error('浏览器不支持 Canvas 2D，无法裁剪头像')
+      throw new Error('当前浏览器不支持本地图片裁剪')
     }
 
     ctx.fillStyle = AVATAR_CANVAS_BG

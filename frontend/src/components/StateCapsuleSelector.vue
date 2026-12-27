@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import InfoTip from '@/components/InfoTip.vue'
 import {
   STATE_CAPSULE_DEFINITIONS,
   isProfileInheritedConstraint,
@@ -51,15 +52,15 @@ function onCustomInput(event: Event): void {
 
 <template>
   <div class="space-y-3.5">
-    <div class="flex flex-wrap items-start justify-between gap-2">
-      <div>
-        <p class="linear-kicker font-mono">Adaptive Constraint Capsules</p>
-        <h3 class="mt-0.5 text-[14px] font-semibold tracking-[-0.015em] text-linear-ink">
-          快捷状态胶囊 · 一键动态重排今日课表
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <h3 class="text-[14px] font-semibold tracking-[-0.015em] text-linear-ink">
+          快捷状态胶囊 · 重排今日课表
         </h3>
-        <p class="mt-0.5 text-xs text-linear-muted">
-          支持单选或多选组合；点击胶囊立即向后端请求实时重排与安全护栏复核，并展开 Diff 对比卡片。
-        </p>
+        <InfoTip
+          text="支持单选或多选组合；点击胶囊会实时生成课表调整草案并经过安全护栏复核，确认采纳后才会更新课表。"
+          label="查看状态胶囊说明"
+        />
       </div>
 
       <button
@@ -90,7 +91,7 @@ function onCustomInput(event: Event): void {
         to="/plan"
         class="shrink-0 rounded-md border border-athletic-emerald/30 bg-white/[0.02] px-2 py-0.5 text-[11px] font-medium text-emerald-200 transition hover:border-athletic-emerald/55 hover:bg-athletic-emerald/[0.1]"
       >
-        前往 /plan 修改画像 →
+        前往画像页修改 →
       </RouterLink>
     </div>
 

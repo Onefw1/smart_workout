@@ -43,7 +43,7 @@ function onPlanAdopted(response: WeeklyPlanProposalAdoptResponse): void {
   pageFeedback.value =
     `已采纳整周计划草案 #${response.proposal_id}：更新 ${response.updated_days_count} 天，` +
     `保留已完成历史天 ${response.preserved_completed_days} 天，审计记录 #${response.audit_revision_id} 已写入，` +
-    'Dashboard 与周期趋势（周课表与审计）已同步。'
+    '状态总览与周期趋势已同步。'
   // Notify other pages (Dashboard / 周期趋势) to reload their plan context.
   sandboxStore.revisionTick += 1
 }
@@ -74,14 +74,9 @@ onMounted(() => {
     <header
       class="linear-card flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3.5"
     >
-      <div>
-        <p class="linear-kicker font-mono">
-          Profile Archive &amp; Weekly Plan Generator · FR-13 / FR-14
-        </p>
-        <h2 class="mt-0.5 text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
-          Profile &amp; Weekly Plan 个人画像与周计划工作台
-        </h2>
-      </div>
+      <h2 class="text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
+        个人画像与周计划
+      </h2>
       <div class="flex flex-wrap items-center gap-2">
         <span
           v-if="activeProfile"
@@ -99,11 +94,6 @@ onMounted(() => {
           "
         >
           {{ activeProfile.search_provider_configured ? '在线搜索已配置' : '在线搜索未配置 · 兜底可用' }}
-        </span>
-        <span
-          class="rounded-md border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 font-mono text-[11px] text-linear-muted"
-        >
-          当前角色 · {{ sandboxStore.activePersonaKey }}
         </span>
       </div>
     </header>
@@ -126,7 +116,7 @@ onMounted(() => {
           to="/"
           class="rounded-md border border-athletic-emerald/40 bg-athletic-emerald/15 px-2.5 py-1 text-[11px] font-medium text-emerald-100 transition hover:bg-athletic-emerald/25"
         >
-          前往 Dashboard 查看今日课表
+          前往状态总览查看今日课表
         </RouterLink>
         <RouterLink
           to="/analytics"
