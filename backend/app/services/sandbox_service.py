@@ -4,9 +4,10 @@ from time import perf_counter
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import InvalidPersonaError, SandboxResetFailedError
+from app.engines.fatigue import evaluate_muscle_fatigue
 from app.models.user import User
 from app.repositories.sandbox_repository import SandboxRepository
-from app.schemas.enums import MuscleGroupKey, PersonaKey, ReadinessLevel
+from app.schemas.enums import PersonaKey, ReadinessLevel
 from app.schemas.sandbox import (
     PersonaListResponse,
     PersonaProfile,
@@ -14,8 +15,7 @@ from app.schemas.sandbox import (
     SandboxResetResponse,
 )
 from app.seeds.init_db import reset_persona_seed
-
-_ALL_MUSCLES: tuple[str, ...] = tuple(item.value for item in MuscleGroupKey)
+from app.services.dashboard_service import orm_logs_to_fatigue_inputs
 
 
 class SandboxService:
@@ -25,37 +25,22 @@ class SandboxService:
         self._db = db
         self._repo = repo
 
-    def _summarize_baseline_readiness(
+    def _summarize_readiness(
         self,
         user_id: int,
         now: datetime,
     ) -> tuple[float, ReadinessLevel, int]:
-        """Slice 1 baseline 72h load summary (upgraded to engines/fatigue.py decay in Slice 2)."""
+        """Compute 72h exponential-decay readiness via pure engines/fatigue.py."""
         logs = self._repo.list_recent_fatigue_logs(user_id=user_id, now=now, window_hours=72)
-        totals: dict[str, float] = {muscle: 0.0 for muscle in _ALL_MUSCLES}
-        for log in logs:
-            if log.muscle_key in totals:
-                totals[log.muscle_key] = min(
-                    100.0,
-                    totals[log.muscle_key] + float(log.initial_fatigue_delta),
-                )
-
-        scores = list(totals.values())
-        mean_fatigue = sum(scores) / len(scores)
-        top3_mean = sum(sorted(scores, reverse=True)[:3]) / 3.0
-        red_count = sum(1 for value in scores if value >= 70.0)
-        penalty = 0.45 * mean_fatigue + 0.55 * top3_mean + 4.0 * red_count
-        readiness = round(max(0.0, min(100.0, 100.0 - penalty)), 1)
-        if readiness >= 75.0:
-            level = ReadinessLevel.OPTIMAL
-        elif readiness >= 50.0:
-            level = ReadinessLevel.MODERATE
-        else:
-            level = ReadinessLevel.OVERTRAINED
-        return readiness, level, red_count
+        evaluation = evaluate_muscle_fatigue(orm_logs_to_fatigue_inputs(logs), now=now)
+        return (
+            evaluation.readiness_score,
+            evaluation.readiness_level,
+            evaluation.load_72h_summary.red_muscle_count,
+        )
 
     def _to_persona_profile(self, user: User, now: datetime) -> PersonaProfile:
-        readiness_score, readiness_level, red_muscle_count = self._summarize_baseline_readiness(
+        readiness_score, readiness_level, red_muscle_count = self._summarize_readiness(
             user_id=user.id,
             now=now,
         )
@@ -114,7 +99,7 @@ class SandboxService:
             raise SandboxResetFailedError(persona_key.value, str(exc)) from exc
 
         elapsed_ms = max(0, int((perf_counter() - start) * 1000))
-        readiness_score, _, _ = self._summarize_baseline_readiness(
+        readiness_score, _, _ = self._summarize_readiness(
             user_id=restored_user.id,
             now=ref_now,
         )

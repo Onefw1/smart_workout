@@ -48,6 +48,19 @@ class ResourceNotFoundError(AppError):
         )
 
 
+class RevisionStateConflictError(AppError):
+    def __init__(self, revision_id: int, current_status: str) -> None:
+        super().__init__(
+            code=ErrorCode.REVISION_STATE_CONFLICT,
+            message="该课表调优草案已处理，不可重复采纳或修改",
+            status_code=status.HTTP_409_CONFLICT,
+            details={
+                "revision_id": revision_id,
+                "current_status": current_status,
+            },
+        )
+
+
 class SandboxResetFailedError(AppError):
     def __init__(self, persona_key: str, reason: str) -> None:
         super().__init__(

@@ -5,7 +5,10 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import inspect
 
+from app.api.analytics import router as analytics_router
+from app.api.dashboard import router as dashboard_router
 from app.api.health import router as health_router
+from app.api.plans import router as plans_router
 from app.api.sandbox import router as sandbox_router
 from app.api.sessions import router as sessions_router
 from app.core.config import get_settings
@@ -44,7 +47,10 @@ def create_app() -> FastAPI:
     register_exception_handlers(app)
     app.include_router(health_router)
     app.include_router(sandbox_router)
+    app.include_router(dashboard_router)
+    app.include_router(plans_router)
     app.include_router(sessions_router)
+    app.include_router(analytics_router)
     return app
 
 
