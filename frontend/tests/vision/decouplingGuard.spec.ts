@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 const ADAPTER_FILES = new Set([
   'poseRunner.ts',
+  'sandboxStudioRenderer.ts',
   'skeletonRenderer.ts',
   'snapshotCapture.ts',
   'speechSpeaker.ts',
