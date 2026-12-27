@@ -31,6 +31,7 @@ describe('Sessions API & snapshot byte estimator', () => {
       started_at: '2026-12-26T10:00:00Z',
       ended_at: '2026-12-26T10:00:25Z',
       total_duration_ms: 25000,
+      rpe_score: 9,
       reps: [
         {
           rep_index: 1,
@@ -53,6 +54,7 @@ describe('Sessions API & snapshot byte estimator', () => {
       expect(init?.method).toBe('POST')
       const body = JSON.parse(String(init?.body)) as SessionCreateRequest
       expect(body.exercise_code).toBe('squat')
+      expect(body.rpe_score).toBe(9)
       expect(body.reps).toHaveLength(1)
 
       const responseBody: SessionReviewDetail = {
@@ -72,7 +74,9 @@ describe('Sessions API & snapshot byte estimator', () => {
         inflection_rep_index: null,
         inflection_reason: null,
         inflection_message: '全程动作稳定，未出现明显力竭拐点',
-        session_load_score: 2.5,
+        session_load_score: 2.95,
+        rpe_score: 9,
+        rpe_calibration_factor: 1.18,
         error_summary: {},
         weakness_summary: '稳定',
         next_set_advice: '保持',
@@ -93,5 +97,7 @@ describe('Sessions API & snapshot byte estimator', () => {
     })
     expect(res.session_id).toBe(99)
     expect(res.inflection_rep_index).toBeNull()
+    expect(res.rpe_score).toBe(9)
+    expect(res.rpe_calibration_factor).toBe(1.18)
   })
 })

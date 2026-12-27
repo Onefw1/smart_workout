@@ -9,6 +9,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    SmallInteger,
     String,
     Text,
 )
@@ -56,6 +57,10 @@ class TrainingSession(Base):
             "session_load_score >= 0",
             name="ck_training_sessions_session_load_score",
         ),
+        CheckConstraint(
+            "rpe_score IS NULL OR (rpe_score >= 1 AND rpe_score <= 10)",
+            name="ck_training_sessions_rpe_score",
+        ),
         Index("idx_training_sessions_user_ended", "user_id", "ended_at"),
     )
 
@@ -83,6 +88,7 @@ class TrainingSession(Base):
     inflection_rep_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
     inflection_reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
     session_load_score: Mapped[float] = mapped_column(Double, nullable=False)
+    rpe_score: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     error_summary: Mapped[dict[str, int]] = mapped_column(JSON, nullable=False)
     weakness_summary: Mapped[str] = mapped_column(Text, nullable=False)
     next_set_advice: Mapped[str] = mapped_column(Text, nullable=False)

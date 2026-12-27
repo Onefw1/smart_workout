@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: smart-fitness-coach API
-  version: 1.1.0
+  version: 1.2.0
   summary: 智能健身 Web 系统前后端唯一 API 契约（SSOT）
   description: |
     本契约是 `smart-fitness-coach` 前后端交互的唯一事实来源，严格对应
@@ -474,6 +474,9 @@ components:
         - time_15min
         - knee_discomfort
         - poor_sleep
+        - shoulder_discomfort
+        - lower_back_tight
+        - no_equipment
 
     VisionExerciseCode:
       type: string
@@ -1476,6 +1479,12 @@ components:
         total_duration_ms:
           type: integer
           minimum: 500
+        rpe_score:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 10
+          default: null
+          description: 可选练后主观疲劳度 RPE（1–10 整数；省略或为 null 时按中性倍率 1.00 计算）
         reps:
           type: array
           minItems: 1
@@ -1592,6 +1601,8 @@ components:
         - inflection_rep_index
         - anomaly_count
         - snapshot_count
+        - rpe_score
+        - rpe_calibration_factor
       properties:
         session_id:
           type: integer
@@ -1624,6 +1635,16 @@ components:
           type: integer
           minimum: 0
           maximum: 5
+        rpe_score:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 10
+          description: 可选练后主观疲劳度 RPE（1–10 整数；未填时为 null）
+        rpe_calibration_factor:
+          type: number
+          minimum: 0.7
+          maximum: 1.25
+          description: 只读派生主观疲劳校准系数（保留 2 位小数；未填 RPE 时为 1.00）
 
     SessionListResponse:
       type: object
@@ -1664,6 +1685,8 @@ components:
         - inflection_reason
         - inflection_message
         - session_load_score
+        - rpe_score
+        - rpe_calibration_factor
         - error_summary
         - weakness_summary
         - next_set_advice
@@ -1717,6 +1740,16 @@ components:
         session_load_score:
           type: number
           minimum: 0
+        rpe_score:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 10
+          description: 可选练后主观疲劳度 RPE（1–10 整数；未填时为 null）
+        rpe_calibration_factor:
+          type: number
+          minimum: 0.7
+          maximum: 1.25
+          description: 只读派生主观疲劳校准系数（保留 2 位小数；未填 RPE 时为 1.00）
         error_summary:
           type: object
           additionalProperties:

@@ -12,6 +12,7 @@ from app.engines.session_diagnosis import (
     MAX_SNAPSHOTS_PER_SESSION,
     RepDiagnosisInput,
     ValidatedSnapshot,
+    compute_rpe_calibration_factor,
     compute_session_fatigue_stimuli,
     diagnose_session,
     format_inflection_message,
@@ -138,6 +139,8 @@ class SessionService:
             ),
             inflection_message=format_inflection_message(session.inflection_rep_index),
             session_load_score=float(session.session_load_score),
+            rpe_score=session.rpe_score,
+            rpe_calibration_factor=compute_rpe_calibration_factor(session.rpe_score),
             error_summary={str(k): int(v) for k, v in session.error_summary.items()},
             weakness_summary=session.weakness_summary,
             next_set_advice=session.next_set_advice,
@@ -219,11 +222,16 @@ class SessionService:
             )
             for rep_in in ordered_inputs
         ]
-        diagnosis = diagnose_session(payload.exercise_code, diagnosis_inputs)
+        diagnosis = diagnose_session(
+            payload.exercise_code,
+            diagnosis_inputs,
+            rpe_score=payload.rpe_score,
+        )
         fatigue_plan = compute_session_fatigue_stimuli(
             exercise_code=payload.exercise_code,
             valid_reps=diagnosis.valid_reps,
             overall_score=diagnosis.overall_score,
+            rpe_score=payload.rpe_score,
         )
 
         session_row = TrainingSession(
@@ -246,6 +254,7 @@ class SessionService:
                 else None
             ),
             session_load_score=fatigue_plan.session_load_score,
+            rpe_score=payload.rpe_score,
             error_summary=diagnosis.error_summary,
             weakness_summary=diagnosis.weakness_summary,
             next_set_advice=diagnosis.next_set_advice,
@@ -333,6 +342,8 @@ class SessionService:
                     for rep in session.rep_metrics
                     if bool(rep.snapshot_data_url or rep.snapshot_path)
                 ),
+                rpe_score=session.rpe_score,
+                rpe_calibration_factor=compute_rpe_calibration_factor(session.rpe_score),
             )
             for session in sessions
         ]

@@ -442,3 +442,100 @@ def test_create_sessions_for_4_new_exercises_and_update_heatmap_fatigue(
                 f"Expected {exercise_code} to increase {muscle} fatigue "
                 f"({before_scores[muscle]} -> {after_scores[muscle]})"
             )
+
+
+def test_rpe_calibration_heatmap_delta_and_out_of_range_422(api_client: TestClient) -> None:
+    """AC-08-4: High RPE (10) produces strictly higher 72h heatmap fatigue delta than low RPE (2);
+    out-of-range RPE (0 or 11) returns HTTP 422."""
+    # 1. Verify out-of-range rpe_score (0 and 11) are rejected with 422
+    ended_at = datetime.now(UTC) - timedelta(seconds=1)
+    started_at = ended_at - timedelta(seconds=15)
+    for bad_rpe in (0, 11):
+        resp_bad = api_client.post(
+            "/api/v1/sessions",
+            json={
+                "persona_key": "normal_trainee",
+                "exercise_code": "squat",
+                "input_source": "sandbox_video",
+                "started_at": started_at.isoformat(),
+                "ended_at": ended_at.isoformat(),
+                "total_duration_ms": 15000,
+                "rpe_score": bad_rpe,
+                "reps": [_build_squat_rep(1)],
+            },
+        )
+        assert resp_bad.status_code == 422
+
+    def _run_identical_set_and_measure_delta(rpe_value: int | None) -> tuple[float, dict[str, Any]]:
+        reset_resp = api_client.post(
+            "/api/v1/sandbox/reset",
+            json={"persona_key": "normal_trainee"},
+        )
+        assert reset_resp.status_code == 200
+
+        before_hm = api_client.get(
+            "/api/v1/dashboard/fatigue-heatmap",
+            params={"persona_key": "normal_trainee"},
+        ).json()
+        quads_before = {m["muscle_key"]: m["fatigue_score"] for m in before_hm["muscles"]}["quads"]
+
+        now_end = datetime.now(UTC) - timedelta(seconds=1)
+        now_start = now_end - timedelta(seconds=20)
+        payload: dict[str, Any] = {
+            "persona_key": "normal_trainee",
+            "workout_plan_id": None,
+            "exercise_code": "squat",
+            "input_source": "sandbox_video",
+            "started_at": now_start.isoformat(),
+            "ended_at": now_end.isoformat(),
+            "total_duration_ms": 20000,
+            "reps": [_build_squat_rep(i, score=90.0) for i in range(1, 9)],
+        }
+        if rpe_value is not None:
+            payload["rpe_score"] = rpe_value
+
+        create_resp = api_client.post("/api/v1/sessions", json=payload)
+        assert create_resp.status_code == 201, create_resp.text
+        created = create_resp.json()
+
+        after_hm = api_client.get(
+            "/api/v1/dashboard/fatigue-heatmap",
+            params={"persona_key": "normal_trainee"},
+        ).json()
+        quads_after = {m["muscle_key"]: m["fatigue_score"] for m in after_hm["muscles"]}["quads"]
+        return round(quads_after - quads_before, 4), created
+
+    # 2. Backward-compatible call without rpe_score -> rpe_score=None, factor=1.0
+    delta_none, created_none = _run_identical_set_and_measure_delta(None)
+    assert created_none["rpe_score"] is None
+    assert created_none["rpe_calibration_factor"] == 1.0
+
+    # 3. Low RPE (2) -> factor 0.76
+    delta_low, created_low = _run_identical_set_and_measure_delta(2)
+    assert created_low["rpe_score"] == 2
+    assert created_low["rpe_calibration_factor"] == 0.76
+
+    # 4. High RPE (10) -> factor 1.24
+    delta_high, created_high = _run_identical_set_and_measure_delta(10)
+    assert created_high["rpe_score"] == 10
+    assert created_high["rpe_calibration_factor"] == 1.24
+
+    # High RPE fatigue increment strictly greater than neutral and low RPE
+    assert delta_high > delta_none > delta_low > 0
+
+    # 5. GET /api/v1/sessions and GET /api/v1/sessions/{id} expose rpe_score & calibration factor
+    list_resp = api_client.get("/api/v1/sessions", params={"persona_key": "normal_trainee"})
+    assert list_resp.status_code == 200
+    newest_item = list_resp.json()["items"][0]
+    assert newest_item["session_id"] == created_high["session_id"]
+    assert newest_item["rpe_score"] == 10
+    assert newest_item["rpe_calibration_factor"] == 1.24
+
+    detail_resp = api_client.get(
+        f"/api/v1/sessions/{created_high['session_id']}",
+        params={"persona_key": "normal_trainee"},
+    )
+    assert detail_resp.status_code == 200
+    detail = detail_resp.json()
+    assert detail["rpe_score"] == 10
+    assert detail["rpe_calibration_factor"] == 1.24

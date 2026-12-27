@@ -50,6 +50,7 @@ class SessionCreateRequest(BaseModel):
     started_at: datetime
     ended_at: datetime
     total_duration_ms: int = Field(ge=500)
+    rpe_score: int | None = Field(default=None, ge=1, le=10)
     reps: list[RepMetricInput] = Field(min_length=1, max_length=200)
 
 
@@ -99,6 +100,8 @@ class SessionSummaryItem(BaseModel):
     inflection_rep_index: int | None
     anomaly_count: int = Field(ge=0)
     snapshot_count: int = Field(ge=0, le=5)
+    rpe_score: int | None = Field(default=None, ge=1, le=10)
+    rpe_calibration_factor: float = Field(ge=0.70, le=1.25)
 
 
 class SessionListResponse(BaseModel):
@@ -129,6 +132,8 @@ class SessionReviewDetail(BaseModel):
     inflection_reason: InflectionReason | None
     inflection_message: str
     session_load_score: float = Field(ge=0.0)
+    rpe_score: int | None = Field(default=None, ge=1, le=10)
+    rpe_calibration_factor: float = Field(ge=0.70, le=1.25)
     error_summary: dict[str, int]
     weakness_summary: str
     next_set_advice: str

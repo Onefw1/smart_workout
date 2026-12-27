@@ -44,6 +44,11 @@ def test_alembic_upgrade_head_on_empty_sqlite_and_pg_compat(
         }
         assert expected_tables.issubset(table_names)
 
+        # Verify rpe_score column exists on training_sessions (migration 0003)
+        session_cols = {col["name"]: col for col in inspector.get_columns("training_sessions")}
+        assert "rpe_score" in session_cols
+        assert session_cols["rpe_score"]["nullable"] is True
+
         # Verify all 7 documented indexes exist
         expected_indexes = {
             "workout_plans": {"idx_workout_plans_user_date"},
@@ -109,6 +114,16 @@ def test_alembic_upgrade_head_on_empty_sqlite_and_pg_compat(
                 assert len(revisions) >= 2
                 assert len(fatigue_logs) >= 9
 
+            normal = users[0]
+            normal_sessions = list(
+                db.scalars(
+                    select(TrainingSession)
+                    .where(TrainingSession.user_id == normal.id)
+                    .order_by(TrainingSession.ended_at.desc())
+                ).all()
+            )
+            assert all(s.rpe_score in (6, 7) for s in normal_sessions)
+
             overtrained = users[1]
             overtrained_sessions = list(
                 db.scalars(
@@ -119,6 +134,7 @@ def test_alembic_upgrade_head_on_empty_sqlite_and_pg_compat(
             )
             latest = overtrained_sessions[0]
             assert latest.inflection_rep_index == 6
+            assert latest.rpe_score == 9
             reps = list(
                 db.scalars(select(RepMetric).where(RepMetric.session_id == latest.id)).all()
             )

@@ -40,6 +40,9 @@ class StateConstraintKey(StrEnum):
     TIME_15MIN = "time_15min"
     KNEE_DISCOMFORT = "knee_discomfort"
     POOR_SLEEP = "poor_sleep"
+    SHOULDER_DISCOMFORT = "shoulder_discomfort"
+    LOWER_BACK_TIGHT = "lower_back_tight"
+    NO_EQUIPMENT = "no_equipment"
 
 
 class VisionExerciseCode(StrEnum):

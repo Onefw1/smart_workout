@@ -237,3 +237,217 @@ def test_knee_discomfort_and_red_shoulders_with_6_vision_exercises() -> None:
         spec = EXERCISE_CATALOG[ex.exercise_code]
         if spec.intensity_tier != "recovery":
             assert MuscleGroupKey.SHOULDERS not in spec.primary_muscles
+
+
+def test_new_capsules_shoulder_lower_back_no_equipment_and_extreme_combos() -> None:
+    """AC-03-4: Validate shoulder_discomfort, lower_back_tight, no_equipment & extreme combos."""
+    fatigue_map = _fresh_fatigue_map()
+    mixed_plan = build_plan_snapshot(
+        "全身器械与自重混合课表",
+        [
+            make_plan_exercise_item(PlanExerciseCode.SQUAT),
+            make_plan_exercise_item(PlanExerciseCode.PUSHUP),
+            make_plan_exercise_item(PlanExerciseCode.SHOULDER_PRESS),
+            make_plan_exercise_item(PlanExerciseCode.BICEP_CURL),
+            make_plan_exercise_item(PlanExerciseCode.PLANK),
+            make_plan_exercise_item(PlanExerciseCode.WALL_PUSHUP),
+            make_plan_exercise_item(PlanExerciseCode.BAND_ROW),
+        ],
+    )
+
+    # 1. shoulder_discomfort filters shoulder_press, pushup, wall_pushup
+    ctx_shoulder = build_safety_context(
+        mixed_plan,
+        fatigue_map,
+        readiness_score=85.0,
+        constraints=[StateConstraintKey.SHOULDER_DISCOMFORT],
+    )
+    assert {
+        PlanExerciseCode.SHOULDER_PRESS,
+        PlanExerciseCode.PUSHUP,
+        PlanExerciseCode.WALL_PUSHUP,
+    }.issubset(ctx_shoulder.forbidden_exercises)
+    out_shoulder = deterministic_fallback_adapt(
+        mixed_plan, ctx_shoulder, FallbackReason.API_KEY_MISSING
+    )
+    shoulder_codes = {ex.exercise_code for ex in out_shoulder.after_plan.exercises}
+    assert shoulder_codes.isdisjoint(
+        {PlanExerciseCode.SHOULDER_PRESS, PlanExerciseCode.PUSHUP, PlanExerciseCode.WALL_PUSHUP}
+    )
+    assert "[肩部不适保护]" in out_shoulder.reasoning_tags
+    assert len(out_shoulder.after_plan.exercises) >= 1
+
+    # 2. lower_back_tight filters squat, lunge, plank
+    back_plan = _build_35min_base_plan()
+    ctx_back = build_safety_context(
+        back_plan,
+        fatigue_map,
+        readiness_score=85.0,
+        constraints=[StateConstraintKey.LOWER_BACK_TIGHT],
+    )
+    assert {
+        PlanExerciseCode.SQUAT,
+        PlanExerciseCode.LUNGE,
+        PlanExerciseCode.PLANK,
+    }.issubset(ctx_back.forbidden_exercises)
+    out_back = deterministic_fallback_adapt(
+        back_plan, ctx_back, FallbackReason.API_KEY_MISSING
+    )
+    back_codes = {ex.exercise_code for ex in out_back.after_plan.exercises}
+    assert back_codes.isdisjoint(
+        {PlanExerciseCode.SQUAT, PlanExerciseCode.LUNGE, PlanExerciseCode.PLANK}
+    )
+    assert "[下背僵硬保护]" in out_back.reasoning_tags
+    assert any(
+        code
+        in {
+            PlanExerciseCode.GLUTE_BRIDGE,
+            PlanExerciseCode.BIRD_DOG,
+            PlanExerciseCode.BICEP_CURL,
+            PlanExerciseCode.BAND_ROW,
+            PlanExerciseCode.DYNAMIC_STRETCH,
+        }
+        for code in back_codes
+    )
+
+    # 3. no_equipment filters bicep_curl, shoulder_press, band_row
+    ctx_no_eq = build_safety_context(
+        mixed_plan,
+        fatigue_map,
+        readiness_score=85.0,
+        constraints=[StateConstraintKey.NO_EQUIPMENT],
+    )
+    assert {
+        PlanExerciseCode.BICEP_CURL,
+        PlanExerciseCode.SHOULDER_PRESS,
+        PlanExerciseCode.BAND_ROW,
+    }.issubset(ctx_no_eq.forbidden_exercises)
+    out_no_eq = deterministic_fallback_adapt(
+        mixed_plan, ctx_no_eq, FallbackReason.API_KEY_MISSING
+    )
+    for ex in out_no_eq.after_plan.exercises:
+        assert EXERCISE_CATALOG[ex.exercise_code].requires_equipment is False
+    assert "[纯徒手无器械]" in out_no_eq.reasoning_tags
+
+    # 4. Multi-select combo: knee_discomfort + shoulder_discomfort + no_equipment
+    ctx_triple = build_safety_context(
+        mixed_plan,
+        fatigue_map,
+        readiness_score=82.0,
+        constraints=[
+            StateConstraintKey.KNEE_DISCOMFORT,
+            StateConstraintKey.SHOULDER_DISCOMFORT,
+            StateConstraintKey.NO_EQUIPMENT,
+        ],
+    )
+    out_triple = deterministic_fallback_adapt(
+        mixed_plan, ctx_triple, FallbackReason.API_KEY_MISSING
+    )
+    assert len(out_triple.after_plan.exercises) >= 1
+    for ex in out_triple.after_plan.exercises:
+        spec = EXERCISE_CATALOG[ex.exercise_code]
+        assert spec.knee_load != KneeLoadLevel.HIGH
+        assert spec.shoulder_load != "high"
+        assert spec.requires_equipment is False
+    assert "[膝盖微痛保护]" in out_triple.reasoning_tags
+    assert "[肩部不适保护]" in out_triple.reasoning_tags
+    assert "[纯徒手无器械]" in out_triple.reasoning_tags
+
+    # 5. Extreme combo: ALL 6 constraints + red-zone quads/glutes/lower_back -> still non-empty safe
+    for key, name in (
+        (MuscleGroupKey.QUADS, "股四头肌"),
+        (MuscleGroupKey.GLUTES, "臀大肌"),
+        (MuscleGroupKey.LOWER_BACK, "下背竖脊肌"),
+    ):
+        fatigue_map[key] = MuscleFatigueItem(
+            muscle_key=key,
+            display_name=name,
+            view_side=MuscleViewSide.FRONT if key == MuscleGroupKey.QUADS else MuscleViewSide.BACK,
+            fatigue_score=85.0,
+            level=FatigueLevel.RED,
+            level_label="高疲劳/禁止超载",
+            hours_to_green=40.0,
+            effective_load_72h=85.0,
+            last_stimulus_source="高容量下肢训练",
+            last_stimulus_at=datetime(2026, 12, 26, 8, 0, tzinfo=UTC),
+        )
+
+    ctx_all = build_safety_context(
+        mixed_plan,
+        fatigue_map,
+        readiness_score=36.0,
+        constraints=list(StateConstraintKey),
+    )
+    out_all = deterministic_fallback_adapt(
+        mixed_plan, ctx_all, FallbackReason.API_KEY_MISSING
+    )
+    assert len(out_all.after_plan.exercises) >= 1
+    assert out_all.after_plan.estimated_duration_min <= 15
+    for ex in out_all.after_plan.exercises:
+        assert ex.exercise_code not in ctx_all.forbidden_exercises
+
+
+def test_guardrail_intercepts_new_capsule_llm_hallucinations() -> None:
+    """AC-03-4: Guardrail blocks LLM hallucinations violating shoulder/back/no_equipment rules."""
+    base_plan = _build_35min_base_plan()
+    fatigue_map = _fresh_fatigue_map()
+    safety_ctx = build_safety_context(
+        base_plan,
+        fatigue_map,
+        readiness_score=84.0,
+        constraints=[
+            StateConstraintKey.SHOULDER_DISCOMFORT,
+            StateConstraintKey.LOWER_BACK_TIGHT,
+            StateConstraintKey.NO_EQUIPMENT,
+        ],
+    )
+
+    hallucinated_proposal = LLMPlanProposal(
+        title="违规高肩压与器械方案",
+        explanation="保留推举、哑铃弯举与深蹲以维持全身大肌群训练刺激。",
+        reasoning_tags=["[大模型编排]", "[全身强化]"],
+        exercises=[
+            LLMExerciseProposal(
+                exercise_code=PlanExerciseCode.SHOULDER_PRESS,
+                sets=3,
+                reps=10,
+                duration_sec=0,
+                estimated_min=8,
+                reason_tag="[肩部强化]",
+                reason_detail="过头推举训练肩部力量。",
+            ),
+            LLMExerciseProposal(
+                exercise_code=PlanExerciseCode.BICEP_CURL,
+                sets=3,
+                reps=12,
+                duration_sec=0,
+                estimated_min=7,
+                reason_tag="[手臂强化]",
+                reason_detail="哑铃弯举训练手臂。",
+            ),
+            LLMExerciseProposal(
+                exercise_code=PlanExerciseCode.SQUAT,
+                sets=4,
+                reps=12,
+                duration_sec=0,
+                estimated_min=10,
+                reason_tag="[下肢强化]",
+                reason_detail="自重深蹲训练下肢。",
+            ),
+        ],
+    )
+
+    outcome = validate_and_guard_llm_proposal(hallucinated_proposal, base_plan, safety_ctx)
+    assert outcome.guardrail_triggered is True
+    assert len(outcome.guardrail_notes) >= 3
+    assert "[安全护栏修正]" in outcome.reasoning_tags
+    assert "[肩部不适保护]" in outcome.reasoning_tags
+    assert "[下背僵硬保护]" in outcome.reasoning_tags
+    assert "[纯徒手无器械]" in outcome.reasoning_tags
+    assert len(outcome.after_plan.exercises) >= 1
+    for ex in outcome.after_plan.exercises:
+        assert ex.exercise_code not in safety_ctx.forbidden_exercises
+        spec = EXERCISE_CATALOG[ex.exercise_code]
+        assert spec.shoulder_load != "high"
+        assert spec.lower_back_load != "high"
+        assert spec.requires_equipment is False

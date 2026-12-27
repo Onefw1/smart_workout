@@ -26,7 +26,14 @@ export type FatigueLevel = (typeof FATIGUE_LEVELS)[number]
 export const READINESS_LEVELS = ['optimal', 'moderate', 'overtrained'] as const
 export type ReadinessLevel = (typeof READINESS_LEVELS)[number]
 
-export const STATE_CONSTRAINT_KEYS = ['time_15min', 'knee_discomfort', 'poor_sleep'] as const
+export const STATE_CONSTRAINT_KEYS = [
+  'time_15min',
+  'knee_discomfort',
+  'poor_sleep',
+  'shoulder_discomfort',
+  'lower_back_tight',
+  'no_equipment',
+] as const
 export type StateConstraintKey = (typeof STATE_CONSTRAINT_KEYS)[number]
 
 export const VISION_EXERCISE_CODES = [
@@ -399,6 +406,7 @@ export interface SessionCreateRequest {
   started_at: string
   ended_at: string
   total_duration_ms: number
+  rpe_score?: number | null
   reps: RepMetricInput[]
 }
 
@@ -442,6 +450,8 @@ export interface SessionSummaryItem {
   inflection_rep_index: number | null
   anomaly_count: number
   snapshot_count: number
+  rpe_score: number | null
+  rpe_calibration_factor: number
 }
 
 export interface SessionListResponse {
@@ -468,6 +478,8 @@ export interface SessionReviewDetail {
   inflection_reason: InflectionReason | null
   inflection_message: string
   session_load_score: number
+  rpe_score: number | null
+  rpe_calibration_factor: number
   error_summary: Record<string, number>
   weakness_summary: string
   next_set_advice: string

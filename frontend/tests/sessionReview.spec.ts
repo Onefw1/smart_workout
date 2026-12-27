@@ -1,10 +1,15 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   buildRepTimelineChartOption,
+  computeRpeCalibrationFactor,
   formatAngleUnit,
   formatErrorCodeLabel,
   formatInflectionReasonLabel,
+  formatRpeCalibrationSummary,
   formatSignedDeviation,
+  getRpeTierLabel,
   selectInitialRepIndex,
 } from '@/components/reviewFormatters'
 import type { SessionReviewDetail } from '@/services/types'
@@ -28,6 +33,8 @@ function makeSampleDetail(withInflection: boolean): SessionReviewDetail {
     inflection_reason: withInflection ? 'consecutive_score_drop' : null,
     inflection_message: withInflection ? '力竭拐点 Rep #2' : '全程动作稳定，未出现明显力竭拐点',
     session_load_score: 25.0,
+    rpe_score: withInflection ? 9 : null,
+    rpe_calibration_factor: withInflection ? 1.18 : 1.0,
     error_summary: withInflection ? { SQUAT_INSUFFICIENT_DEPTH: 2 } : {},
     weakness_summary: '摘要',
     next_set_advice: '建议',
@@ -133,5 +140,34 @@ describe('Session Review timeline & formatters (FR-09 / FR-10)', () => {
     expect(formatSignedDeviation(13, 'deg')).toBe('+13.0°')
     expect(formatSignedDeviation(-0.07, 'ratio')).toBe('-0.07')
     expect(formatSignedDeviation(0, 'deg')).toBe('达标 (0)')
+  })
+
+  it('computes RPE calibration factors, semantic tier labels, and review display text (AC-08-3 / AC-08-4)', () => {
+    expect(computeRpeCalibrationFactor(null)).toBe(1.0)
+    expect(computeRpeCalibrationFactor(1)).toBe(0.7)
+    expect(computeRpeCalibrationFactor(6)).toBe(1.0)
+    expect(computeRpeCalibrationFactor(9)).toBe(1.18)
+    expect(computeRpeCalibrationFactor(10)).toBe(1.24)
+
+    expect(getRpeTierLabel(null)).toBe('未记录')
+    expect(getRpeTierLabel(2)).toBe('1-3 轻松')
+    expect(getRpeTierLabel(6)).toBe('4-6 适中')
+    expect(getRpeTierLabel(8)).toBe('7-8 吃力')
+    expect(getRpeTierLabel(10)).toBe('9-10 极限力竭')
+
+    expect(formatRpeCalibrationSummary(9, 1.18)).toBe('RPE 9 · 疲劳校准 ×1.18')
+    expect(formatRpeCalibrationSummary(null, 1.0)).toBe('未记录 (×1.00)')
+
+    const trainerSource = readFileSync(resolve(__dirname, '../src/pages/TrainerPage.vue'), 'utf-8')
+    expect(trainerSource).toContain('trainer-rpe-stepper')
+    expect(trainerSource).toContain('NumericStepperInput')
+    expect(trainerSource).toContain('记录本次 RPE')
+
+    const reviewSource = readFileSync(
+      resolve(__dirname, '../src/pages/SessionReviewPage.vue'),
+      'utf-8',
+    )
+    expect(reviewSource).toContain('主观 RPE')
+    expect(reviewSource).toContain('formatRpeCalibrationSummary')
   })
 })

@@ -207,20 +207,39 @@ describe('Dashboard formatters and pure interaction helpers', () => {
     expect(greenGuidance.tone).toBe('safe')
   })
 
-  it('toggles constraint capsules cleanly with canonical order and covers all contract enums', () => {
+  it('toggles all 6 constraint capsules cleanly with canonical order and covers all contract enums', () => {
+    expect(STATE_CAPSULE_DEFINITIONS).toHaveLength(6)
     expect(STATE_CAPSULE_DEFINITIONS.map((item) => item.key)).toEqual([...STATE_CONSTRAINT_KEYS])
 
-    const step1 = toggleConstraintSelection([], 'poor_sleep')
-    expect(step1).toEqual(['poor_sleep'])
+    const step1 = toggleConstraintSelection([], 'no_equipment')
+    expect(step1).toEqual(['no_equipment'])
 
     const step2 = toggleConstraintSelection(step1, 'time_15min')
-    expect(step2).toEqual(['time_15min', 'poor_sleep'])
+    expect(step2).toEqual(['time_15min', 'no_equipment'])
 
-    const step3 = toggleConstraintSelection(step2, 'knee_discomfort')
-    expect(step3).toEqual(['time_15min', 'knee_discomfort', 'poor_sleep'])
+    const step3 = toggleConstraintSelection(step2, 'shoulder_discomfort')
+    expect(step3).toEqual(['time_15min', 'shoulder_discomfort', 'no_equipment'])
 
-    const step4 = toggleConstraintSelection(step3, 'knee_discomfort')
-    expect(step4).toEqual(['time_15min', 'poor_sleep'])
+    const step4 = toggleConstraintSelection(step3, 'lower_back_tight')
+    expect(step4).toEqual([
+      'time_15min',
+      'shoulder_discomfort',
+      'lower_back_tight',
+      'no_equipment',
+    ])
+
+    const step5 = toggleConstraintSelection(step4, 'shoulder_discomfort')
+    expect(step5).toEqual(['time_15min', 'lower_back_tight', 'no_equipment'])
+
+    expect(formatConstraintLabel('shoulder_discomfort')).toBe('肩部不适')
+    expect(formatConstraintLabel('lower_back_tight')).toBe('下背僵硬')
+    expect(formatConstraintLabel('no_equipment')).toBe('纯徒手无器械')
+
+    const selectorSource = readFileSync(
+      resolve(__dirname, '../src/components/StateCapsuleSelector.vue'),
+      'utf-8',
+    )
+    expect(selectorSource).toContain('grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3')
 
     for (const key of STATE_CONSTRAINT_KEYS) {
       expect(formatConstraintLabel(key).length).toBeGreaterThan(0)

@@ -41,6 +41,9 @@ class ExerciseCatalogSpec:
     name: str
     base_load: float
     knee_load: KneeLoadLevel
+    shoulder_load: str  # "low" | "moderate" | "high"
+    lower_back_load: str  # "low" | "moderate" | "high"
+    requires_equipment: bool
     vision_supported: bool
     intensity_tier: str  # "high" | "moderate" | "low" | "recovery"
     is_timed: bool
@@ -58,6 +61,9 @@ EXERCISE_CATALOG: dict[PlanExerciseCode, ExerciseCatalogSpec] = {
         name="自重深蹲",
         base_load=2.5,
         knee_load=KneeLoadLevel.HIGH,
+        shoulder_load="low",
+        lower_back_load="high",
+        requires_equipment=False,
         vision_supported=True,
         intensity_tier="high",
         is_timed=False,
@@ -77,6 +83,9 @@ EXERCISE_CATALOG: dict[PlanExerciseCode, ExerciseCatalogSpec] = {
         name="标准俯卧撑",
         base_load=2.4,
         knee_load=KneeLoadLevel.LOW,
+        shoulder_load="high",
+        lower_back_load="low",
+        requires_equipment=False,
         vision_supported=True,
         intensity_tier="high",
         is_timed=False,
@@ -92,6 +101,9 @@ EXERCISE_CATALOG: dict[PlanExerciseCode, ExerciseCatalogSpec] = {
         name="哑铃弯举",
         base_load=1.8,
         knee_load=KneeLoadLevel.LOW,
+        shoulder_load="moderate",
+        lower_back_load="low",
+        requires_equipment=True,
         vision_supported=True,
         intensity_tier="moderate",
         is_timed=False,
@@ -107,6 +119,9 @@ EXERCISE_CATALOG: dict[PlanExerciseCode, ExerciseCatalogSpec] = {
         name="过头推举",
         base_load=2.2,
         knee_load=KneeLoadLevel.LOW,
+        shoulder_load="high",
+        lower_back_load="moderate",
+        requires_equipment=True,
         vision_supported=True,
         intensity_tier="high",
         is_timed=False,
@@ -122,6 +137,9 @@ EXERCISE_CATALOG: dict[PlanExerciseCode, ExerciseCatalogSpec] = {
         name="弓箭步蹲",
         base_load=2.6,
         knee_load=KneeLoadLevel.HIGH,
+        shoulder_load="low",
+        lower_back_load="high",
+        requires_equipment=False,
         vision_supported=True,
         intensity_tier="high",
         is_timed=False,
@@ -137,6 +155,9 @@ EXERCISE_CATALOG: dict[PlanExerciseCode, ExerciseCatalogSpec] = {
         name="仰卧臀桥",
         base_load=1.6,
         knee_load=KneeLoadLevel.LOW,
+        shoulder_load="low",
+        lower_back_load="low",
+        requires_equipment=False,
         vision_supported=True,
         intensity_tier="moderate",
         is_timed=False,
@@ -152,6 +173,9 @@ EXERCISE_CATALOG: dict[PlanExerciseCode, ExerciseCatalogSpec] = {
         name="平板支撑",
         base_load=2.5,
         knee_load=KneeLoadLevel.LOW,
+        shoulder_load="moderate",
+        lower_back_load="high",
+        requires_equipment=False,
         vision_supported=False,
         intensity_tier="moderate",
         is_timed=True,
@@ -167,6 +191,9 @@ EXERCISE_CATALOG: dict[PlanExerciseCode, ExerciseCatalogSpec] = {
         name="弹力带划船",
         base_load=2.0,
         knee_load=KneeLoadLevel.LOW,
+        shoulder_load="moderate",
+        lower_back_load="low",
+        requires_equipment=True,
         vision_supported=False,
         intensity_tier="moderate",
         is_timed=False,
@@ -182,6 +209,9 @@ EXERCISE_CATALOG: dict[PlanExerciseCode, ExerciseCatalogSpec] = {
         name="鸟狗式核心控制",
         base_load=1.2,
         knee_load=KneeLoadLevel.LOW,
+        shoulder_load="low",
+        lower_back_load="low",
+        requires_equipment=False,
         vision_supported=False,
         intensity_tier="low",
         is_timed=False,
@@ -197,6 +227,9 @@ EXERCISE_CATALOG: dict[PlanExerciseCode, ExerciseCatalogSpec] = {
         name="扶墙俯卧撑",
         base_load=1.2,
         knee_load=KneeLoadLevel.LOW,
+        shoulder_load="high",
+        lower_back_load="low",
+        requires_equipment=False,
         vision_supported=False,
         intensity_tier="low",
         is_timed=False,
@@ -212,6 +245,9 @@ EXERCISE_CATALOG: dict[PlanExerciseCode, ExerciseCatalogSpec] = {
         name="站姿提踵",
         base_load=1.5,
         knee_load=KneeLoadLevel.LOW,
+        shoulder_load="low",
+        lower_back_load="low",
+        requires_equipment=False,
         vision_supported=False,
         intensity_tier="low",
         is_timed=False,
@@ -227,6 +263,9 @@ EXERCISE_CATALOG: dict[PlanExerciseCode, ExerciseCatalogSpec] = {
         name="全身动态拉伸恢复",
         base_load=2.0,
         knee_load=KneeLoadLevel.LOW,
+        shoulder_load="low",
+        lower_back_load="low",
+        requires_equipment=False,
         vision_supported=False,
         intensity_tier="recovery",
         is_timed=True,
@@ -242,15 +281,18 @@ EXERCISE_CATALOG: dict[PlanExerciseCode, ExerciseCatalogSpec] = {
 SAFE_REPLACEMENT_MAP: dict[PlanExerciseCode, tuple[PlanExerciseCode, ...]] = {
     PlanExerciseCode.SQUAT: (
         PlanExerciseCode.GLUTE_BRIDGE,
-        PlanExerciseCode.SHOULDER_PRESS,
+        PlanExerciseCode.BIRD_DOG,
         PlanExerciseCode.BICEP_CURL,
         PlanExerciseCode.BAND_ROW,
+        PlanExerciseCode.SHOULDER_PRESS,
         PlanExerciseCode.PLANK,
+        PlanExerciseCode.CALF_RAISE,
         PlanExerciseCode.WALL_PUSHUP,
         PlanExerciseCode.DYNAMIC_STRETCH,
     ),
     PlanExerciseCode.LUNGE: (
         PlanExerciseCode.GLUTE_BRIDGE,
+        PlanExerciseCode.BIRD_DOG,
         PlanExerciseCode.BICEP_CURL,
         PlanExerciseCode.CALF_RAISE,
         PlanExerciseCode.BAND_ROW,
@@ -260,52 +302,77 @@ SAFE_REPLACEMENT_MAP: dict[PlanExerciseCode, tuple[PlanExerciseCode, ...]] = {
     PlanExerciseCode.PUSHUP: (
         PlanExerciseCode.BICEP_CURL,
         PlanExerciseCode.BAND_ROW,
+        PlanExerciseCode.GLUTE_BRIDGE,
+        PlanExerciseCode.BIRD_DOG,
         PlanExerciseCode.PLANK,
         PlanExerciseCode.WALL_PUSHUP,
+        PlanExerciseCode.CALF_RAISE,
         PlanExerciseCode.DYNAMIC_STRETCH,
     ),
     PlanExerciseCode.BICEP_CURL: (
         PlanExerciseCode.GLUTE_BRIDGE,
+        PlanExerciseCode.BIRD_DOG,
         PlanExerciseCode.PLANK,
         PlanExerciseCode.WALL_PUSHUP,
+        PlanExerciseCode.CALF_RAISE,
         PlanExerciseCode.DYNAMIC_STRETCH,
     ),
     PlanExerciseCode.SHOULDER_PRESS: (
         PlanExerciseCode.BICEP_CURL,
+        PlanExerciseCode.BAND_ROW,
         PlanExerciseCode.GLUTE_BRIDGE,
+        PlanExerciseCode.BIRD_DOG,
         PlanExerciseCode.PLANK,
+        PlanExerciseCode.CALF_RAISE,
         PlanExerciseCode.DYNAMIC_STRETCH,
     ),
     PlanExerciseCode.GLUTE_BRIDGE: (
+        PlanExerciseCode.BIRD_DOG,
         PlanExerciseCode.BICEP_CURL,
         PlanExerciseCode.SHOULDER_PRESS,
         PlanExerciseCode.BAND_ROW,
         PlanExerciseCode.PLANK,
+        PlanExerciseCode.CALF_RAISE,
         PlanExerciseCode.WALL_PUSHUP,
         PlanExerciseCode.DYNAMIC_STRETCH,
     ),
     PlanExerciseCode.PLANK: (
         PlanExerciseCode.BIRD_DOG,
+        PlanExerciseCode.GLUTE_BRIDGE,
+        PlanExerciseCode.BICEP_CURL,
         PlanExerciseCode.BAND_ROW,
+        PlanExerciseCode.CALF_RAISE,
         PlanExerciseCode.DYNAMIC_STRETCH,
     ),
     PlanExerciseCode.BAND_ROW: (
         PlanExerciseCode.BICEP_CURL,
+        PlanExerciseCode.BIRD_DOG,
+        PlanExerciseCode.GLUTE_BRIDGE,
         PlanExerciseCode.PLANK,
         PlanExerciseCode.WALL_PUSHUP,
+        PlanExerciseCode.CALF_RAISE,
         PlanExerciseCode.DYNAMIC_STRETCH,
     ),
     PlanExerciseCode.BIRD_DOG: (
-        PlanExerciseCode.PLANK,
+        PlanExerciseCode.GLUTE_BRIDGE,
+        PlanExerciseCode.BICEP_CURL,
         PlanExerciseCode.BAND_ROW,
+        PlanExerciseCode.PLANK,
+        PlanExerciseCode.CALF_RAISE,
         PlanExerciseCode.DYNAMIC_STRETCH,
     ),
     PlanExerciseCode.WALL_PUSHUP: (
         PlanExerciseCode.BICEP_CURL,
         PlanExerciseCode.BAND_ROW,
+        PlanExerciseCode.BIRD_DOG,
+        PlanExerciseCode.GLUTE_BRIDGE,
+        PlanExerciseCode.PLANK,
+        PlanExerciseCode.CALF_RAISE,
         PlanExerciseCode.DYNAMIC_STRETCH,
     ),
     PlanExerciseCode.CALF_RAISE: (
+        PlanExerciseCode.BIRD_DOG,
+        PlanExerciseCode.GLUTE_BRIDGE,
         PlanExerciseCode.PLANK,
         PlanExerciseCode.DYNAMIC_STRETCH,
     ),
@@ -428,10 +495,25 @@ def build_safety_context(
 
     forbidden: set[PlanExerciseCode] = set()
 
-    # 1. Knee injury / discomfort filter
+    # 1. Injury, discomfort & equipment filters
     if StateConstraintKey.KNEE_DISCOMFORT in constraint_set:
         for code, spec in EXERCISE_CATALOG.items():
             if spec.knee_load == KneeLoadLevel.HIGH:
+                forbidden.add(code)
+
+    if StateConstraintKey.SHOULDER_DISCOMFORT in constraint_set:
+        for code, spec in EXERCISE_CATALOG.items():
+            if spec.shoulder_load == "high":
+                forbidden.add(code)
+
+    if StateConstraintKey.LOWER_BACK_TIGHT in constraint_set:
+        for code, spec in EXERCISE_CATALOG.items():
+            if spec.lower_back_load == "high":
+                forbidden.add(code)
+
+    if StateConstraintKey.NO_EQUIPMENT in constraint_set:
+        for code, spec in EXERCISE_CATALOG.items():
+            if spec.requires_equipment:
                 forbidden.add(code)
 
     # 2. Red-zone high-fatigue muscle overload protection
@@ -682,6 +764,12 @@ def _build_base_reasoning_tags(safety_ctx: SafetyContext) -> list[str]:
     tags: list[str] = []
     if StateConstraintKey.KNEE_DISCOMFORT in safety_ctx.constraints:
         tags.append("[膝盖微痛保护]")
+    if StateConstraintKey.SHOULDER_DISCOMFORT in safety_ctx.constraints:
+        tags.append("[肩部不适保护]")
+    if StateConstraintKey.LOWER_BACK_TIGHT in safety_ctx.constraints:
+        tags.append("[下背僵硬保护]")
+    if StateConstraintKey.NO_EQUIPMENT in safety_ctx.constraints:
+        tags.append("[纯徒手无器械]")
     if StateConstraintKey.TIME_15MIN in safety_ctx.constraints:
         tags.append("[15分钟压缩]")
     if StateConstraintKey.POOR_SLEEP in safety_ctx.constraints:
@@ -729,6 +817,7 @@ def _describe_reason_for_change(
         return custom_reasons[after_item.exercise_code]
 
     if change_type == DiffChangeType.REPLACED and before_item and after_item:
+        before_spec = EXERCISE_CATALOG[before_item.exercise_code]
         if (
             StateConstraintKey.KNEE_DISCOMFORT in safety_ctx.constraints
             and before_item.knee_load == KneeLoadLevel.HIGH
@@ -736,6 +825,30 @@ def _describe_reason_for_change(
             return (
                 "[膝盖微痛保护]",
                 f"因膝盖微痛将高膝压动作「{before_item.name}」替换为低膝压动作「{after_item.name}」。",
+            )
+        if (
+            StateConstraintKey.SHOULDER_DISCOMFORT in safety_ctx.constraints
+            and before_spec.shoulder_load == "high"
+        ):
+            return (
+                "[肩部不适保护]",
+                f"因肩部不适将高肩压动作「{before_item.name}」替换为低肩压动作「{after_item.name}」。",
+            )
+        if (
+            StateConstraintKey.LOWER_BACK_TIGHT in safety_ctx.constraints
+            and before_spec.lower_back_load == "high"
+        ):
+            return (
+                "[下背僵硬保护]",
+                f"因下背僵硬将高下背负荷动作「{before_item.name}」替换为温和安全动作「{after_item.name}」。",
+            )
+        if (
+            StateConstraintKey.NO_EQUIPMENT in safety_ctx.constraints
+            and before_spec.requires_equipment
+        ):
+            return (
+                "[纯徒手无器械]",
+                f"因纯徒手无器械约束将需器械动作「{before_item.name}」替换为自重动作「{after_item.name}」。",
             )
         red_overlap = [m for m in before_item.primary_muscles if m in safety_ctx.red_muscles]
         if red_overlap:
@@ -750,11 +863,27 @@ def _describe_reason_for_change(
         )
 
     if change_type == DiffChangeType.REMOVED and before_item:
+        before_spec = EXERCISE_CATALOG[before_item.exercise_code]
         if (
             StateConstraintKey.KNEE_DISCOMFORT in safety_ctx.constraints
             and before_item.knee_load == KneeLoadLevel.HIGH
         ):
             return ("[膝盖微痛保护]", f"移除高膝压动作「{before_item.name}」以保护膝关节。")
+        if (
+            StateConstraintKey.SHOULDER_DISCOMFORT in safety_ctx.constraints
+            and before_spec.shoulder_load == "high"
+        ):
+            return ("[肩部不适保护]", f"移除高肩压动作「{before_item.name}」以保护肩关节。")
+        if (
+            StateConstraintKey.LOWER_BACK_TIGHT in safety_ctx.constraints
+            and before_spec.lower_back_load == "high"
+        ):
+            return ("[下背僵硬保护]", f"移除高下背负荷动作「{before_item.name}」以减轻腰背压力。")
+        if (
+            StateConstraintKey.NO_EQUIPMENT in safety_ctx.constraints
+            and before_spec.requires_equipment
+        ):
+            return ("[纯徒手无器械]", f"移除需器械动作「{before_item.name}」以适配纯徒手训练。")
         if StateConstraintKey.TIME_15MIN in safety_ctx.constraints:
             return ("[15分钟压缩]", f"为满足 15 分钟时间上限，精简移除「{before_item.name}」。")
         return ("[负荷安全精简]", f"结合当前疲劳状态移除「{before_item.name}」避免过载。")
@@ -908,11 +1037,17 @@ def _build_fallback_title(safety_ctx: SafetyContext) -> str:
         parts.append("15分钟高效")
     if StateConstraintKey.KNEE_DISCOMFORT in safety_ctx.constraints:
         parts.append("护膝安全")
+    if StateConstraintKey.SHOULDER_DISCOMFORT in safety_ctx.constraints:
+        parts.append("护肩安全")
+    if StateConstraintKey.LOWER_BACK_TIGHT in safety_ctx.constraints:
+        parts.append("护腰舒缓")
+    if StateConstraintKey.NO_EQUIPMENT in safety_ctx.constraints:
+        parts.append("纯徒手")
     if StateConstraintKey.POOR_SLEEP in safety_ctx.constraints:
         parts.append("睡眠减载")
     if safety_ctx.red_muscles:
         parts.append("红区保护")
-    prefix = "·".join(parts) if parts else "智能调整"
+    prefix = "·".join(parts[:3]) if parts else "智能调整"
     return f"{prefix}训练课表"
 
 
@@ -924,6 +1059,12 @@ def _build_fallback_explanation(
     clauses: list[str] = []
     if StateConstraintKey.KNEE_DISCOMFORT in safety_ctx.constraints:
         clauses.append("已屏蔽高膝压动作并替换为低膝压安全动作")
+    if StateConstraintKey.SHOULDER_DISCOMFORT in safety_ctx.constraints:
+        clauses.append("已屏蔽高肩压动作并优先切换低肩压安全动作")
+    if StateConstraintKey.LOWER_BACK_TIGHT in safety_ctx.constraints:
+        clauses.append("已屏蔽高下背负荷动作并切换温和稳定与上肢动作")
+    if StateConstraintKey.NO_EQUIPMENT in safety_ctx.constraints:
+        clauses.append("已过滤需器械动作并仅保留纯自重徒手训练")
     if safety_ctx.red_muscles:
         names = "、".join(
             MUSCLE_METADATA_BY_KEY[m].display_name
@@ -1057,17 +1198,37 @@ def validate_and_guard_llm_proposal(
         code = ex.exercise_code
         if code in safety_ctx.forbidden_exercises:
             guardrail_triggered = True
+            spec = EXERCISE_CATALOG[code]
+            violation_reasons: list[str] = []
             red_overlap = [
                 MUSCLE_METADATA_BY_KEY[m].display_name
-                for m in EXERCISE_CATALOG[code].primary_muscles
+                for m in spec.primary_muscles
                 if m in safety_ctx.red_muscles
             ]
             if red_overlap:
-                guardrail_notes.append(
-                    f"拦截红区肌群（{'、'.join(red_overlap)}）违规高负荷动作：{code.value}"
-                )
-            else:
-                guardrail_notes.append(f"拦截伤病禁忌动作：{code.value}")
+                violation_reasons.append(f"红区肌群（{'、'.join(red_overlap)}）高负荷")
+            if (
+                StateConstraintKey.KNEE_DISCOMFORT in safety_ctx.constraints
+                and spec.knee_load == KneeLoadLevel.HIGH
+            ):
+                violation_reasons.append("膝盖微痛高膝压禁忌")
+            if (
+                StateConstraintKey.SHOULDER_DISCOMFORT in safety_ctx.constraints
+                and spec.shoulder_load == "high"
+            ):
+                violation_reasons.append("肩部不适高肩压禁忌")
+            if (
+                StateConstraintKey.LOWER_BACK_TIGHT in safety_ctx.constraints
+                and spec.lower_back_load == "high"
+            ):
+                violation_reasons.append("下背僵硬高下背负荷禁忌")
+            if (
+                StateConstraintKey.NO_EQUIPMENT in safety_ctx.constraints
+                and spec.requires_equipment
+            ):
+                violation_reasons.append("纯徒手无器械约束违规")
+            reason_summary = "、".join(violation_reasons) if violation_reasons else "安全禁忌"
+            guardrail_notes.append(f"拦截{reason_summary}动作：{code.value}")
 
             replacement = _pick_first_safe(
                 SAFE_REPLACEMENT_MAP.get(code, (PlanExerciseCode.DYNAMIC_STRETCH,)),
@@ -1194,10 +1355,12 @@ def build_llm_prompt_messages(
     """Build deterministic System Prompt & structured JSON User Payload per docs/04 §3.3."""
     system_prompt = (
         "你是 smart-fitness-coach 的智能训练编排引擎。"
-        "请严格根据用户的生理疲劳状态、红区禁载列表、伤病约束与基准课表输出当日调整方案。\n"
+        "请严格根据用户的生理疲劳状态、红区禁载列表、伤病与器械约束以及基准课表输出当日调整方案。\n"
         "硬性安全约束：\n"
         "1. 只能从 allowed_exercises 列表中选择 exercise_code，"
-        "严禁输出 forbidden_exercises 中的任何动作。\n"
+        "严禁输出 forbidden_exercises 中的任何动作"
+        "（涵盖红区肌群禁载以及 knee_discomfort 高膝压、shoulder_discomfort 高肩压、"
+        "lower_back_tight 高下背负荷、no_equipment 需器械动作的强制过滤）。\n"
         "2. 若包含 time_15min，所有动作 estimated_min 之和必须 <= 15。\n"
         "3. 若包含 poor_sleep，总训练容量须较基准课表下调 20% 至 40%。\n"
         "4. 严禁给出医疗诊断或处方，仅输出运动强度与动作安全编排建议。\n"

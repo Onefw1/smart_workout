@@ -7,8 +7,11 @@ import {
   formatDurationMs,
   formatErrorCodeLabel,
   formatInflectionReasonLabel,
+  formatRpeCalibrationSummary,
   formatSignedDeviation,
   formatSnapshotSizeKb,
+  getRpeBadgeClass,
+  getRpeTierLabel,
   getScoreColorClass,
   selectInitialRepIndex,
 } from '@/components/reviewFormatters'
@@ -184,6 +187,8 @@ onMounted(() => {
             <option v-for="item in sessions" :key="item.session_id" :value="item.session_id">
               #{{ item.session_id }} · {{ item.exercise_name }} ({{ item.valid_reps }}次 ·
               {{ item.overall_score.toFixed(1) }}分{{
+                item.rpe_score !== null ? ` · RPE ${item.rpe_score}` : ''
+              }}{{
                 item.inflection_rep_index ? ` · 拐点#${item.inflection_rep_index}` : ''
               }}
               · {{ formatSessionTimestamp(item.ended_at) }})
@@ -240,10 +245,10 @@ onMounted(() => {
     </div>
 
     <template v-else>
-      <!-- 1. 顶部综合评分与短板摘要卡 -->
-      <div class="grid grid-cols-1 gap-3.5 xl:grid-cols-12">
-        <!-- Left 7 cols: 4 KPI cards -->
-        <div class="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:col-span-7">
+      <!-- 1. 顶部综合评分、主观 RPE 校准与短板摘要卡 -->
+      <div class="space-y-3.5">
+        <!-- 5 Diagnostic KPI Cards -->
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           <div class="linear-card rounded-xl p-4">
             <p class="text-xs text-linear-subtle">单组综合评分</p>
             <p
@@ -282,6 +287,33 @@ onMounted(() => {
           </div>
 
           <div class="linear-card rounded-xl p-4">
+            <div class="flex items-center justify-between gap-1.5">
+              <p class="text-xs text-linear-subtle">主观 RPE</p>
+              <span
+                class="rounded border px-1.5 py-0.5 text-[10px] font-medium"
+                :class="getRpeBadgeClass(activeDetail.rpe_score)"
+              >
+                {{ getRpeTierLabel(activeDetail.rpe_score) }}
+              </span>
+            </div>
+            <p class="mt-1.5 font-mono text-sm font-semibold tabular-nums leading-snug text-linear-ink">
+              {{
+                formatRpeCalibrationSummary(
+                  activeDetail.rpe_score,
+                  activeDetail.rpe_calibration_factor,
+                )
+              }}
+            </p>
+            <p class="mt-1 text-[11px] leading-snug text-linear-subtle">
+              {{
+                activeDetail.rpe_score !== null
+                  ? '已按主观体感倍率校准 72h 肌群疲劳增量'
+                  : '未填写主观 RPE，按中性倍率 ×1.00 结算'
+              }}
+            </p>
+          </div>
+
+          <div class="linear-card rounded-xl p-4">
             <p class="text-xs text-linear-subtle">负荷与异常抓拍</p>
             <p class="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-linear-accent-soft">
               +{{ activeDetail.session_load_score.toFixed(1) }}
@@ -292,10 +324,8 @@ onMounted(() => {
           </div>
         </div>
 
-        <!-- Right 5 cols: Weakness summary & Next-set advice -->
-        <article
-          class="linear-card flex flex-col justify-between rounded-xl p-4 xl:col-span-5"
-        >
+        <!-- Weakness summary & Next-set advice -->
+        <article class="linear-card flex flex-col justify-between rounded-xl p-4">
           <div class="space-y-2">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h3 class="text-[13px] font-semibold tracking-[-0.01em] text-linear-ink">

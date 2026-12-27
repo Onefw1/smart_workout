@@ -86,6 +86,61 @@ export function getScoreColorClass(score: number): string {
   return 'text-rose-300'
 }
 
+export function computeRpeCalibrationFactor(rpeScore: number | null): number {
+  if (rpeScore === null || !Number.isFinite(rpeScore)) {
+    return 1.0
+  }
+  const raw = 1.0 + (rpeScore - 6) * 0.06
+  const clamped = Math.max(0.7, Math.min(1.25, raw))
+  return Math.round(clamped * 100) / 100
+}
+
+export function getRpeTierLabel(rpeScore: number | null): string {
+  if (rpeScore === null) {
+    return '未记录'
+  }
+  if (rpeScore <= 3) {
+    return '1-3 轻松'
+  }
+  if (rpeScore <= 6) {
+    return '4-6 适中'
+  }
+  if (rpeScore <= 8) {
+    return '7-8 吃力'
+  }
+  return '9-10 极限力竭'
+}
+
+export function getRpeBadgeClass(rpeScore: number | null): string {
+  if (rpeScore === null) {
+    return 'border-white/[0.08] bg-white/[0.03] text-linear-muted'
+  }
+  if (rpeScore <= 3) {
+    return 'border-athletic-emerald/35 bg-athletic-emerald/[0.09] text-emerald-200'
+  }
+  if (rpeScore <= 6) {
+    return 'border-linear-accent/40 bg-linear-accent/[0.12] text-indigo-200'
+  }
+  if (rpeScore <= 8) {
+    return 'border-athletic-amber/35 bg-athletic-amber/[0.1] text-amber-200'
+  }
+  return 'border-athletic-crimson/40 bg-athletic-crimson/[0.12] text-rose-200'
+}
+
+export function formatRpeCalibrationSummary(
+  rpeScore: number | null,
+  calibrationFactor?: number | null,
+): string {
+  const factor =
+    typeof calibrationFactor === 'number' && Number.isFinite(calibrationFactor)
+      ? calibrationFactor
+      : computeRpeCalibrationFactor(rpeScore)
+  if (rpeScore === null) {
+    return `未记录 (×${factor.toFixed(2)})`
+  }
+  return `RPE ${rpeScore} · 疲劳校准 ×${factor.toFixed(2)}`
+}
+
 export function selectInitialRepIndex(detail: SessionReviewDetail): number | null {
   if (detail.reps.length === 0) {
     return null

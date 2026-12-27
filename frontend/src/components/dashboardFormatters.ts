@@ -87,6 +87,24 @@ export const STATE_CAPSULE_DEFINITIONS: ReadonlyArray<StateCapsuleDefinition> = 
     shortHint: '主动降载 20%–40% 容量以防过度疲劳',
     badge: '恢复降载',
   },
+  {
+    key: 'shoulder_discomfort',
+    label: '肩部不适',
+    shortHint: '过滤高肩压动作（推举、俯卧撑），优先切换低肩压动作',
+    badge: '肩部保护',
+  },
+  {
+    key: 'lower_back_tight',
+    label: '下背僵硬',
+    shortHint: '屏蔽高下背负荷动作（深蹲、弓箭步、平板支撑）',
+    badge: '腰背保护',
+  },
+  {
+    key: 'no_equipment',
+    label: '纯徒手无器械',
+    shortHint: '仅保留纯自重动作，自动过滤哑铃与弹力带',
+    badge: '无器械',
+  },
 ]
 
 const MUSCLE_RECOMMENDED_EXERCISES: Record<MuscleGroupKey, readonly string[]> = {

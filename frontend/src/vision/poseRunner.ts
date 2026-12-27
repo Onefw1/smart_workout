@@ -1183,6 +1183,7 @@ export class PoseWorkoutRunner {
   buildSessionCreatePayload(
     personaKey: PersonaKey,
     workoutPlanId: number | null = null,
+    rpeScore: number | null = null,
   ): SessionCreateRequest | null {
     const completedReps = this.stateMachine.getCompletedReps()
     if (completedReps.length === 0) {
@@ -1212,6 +1213,7 @@ export class PoseWorkoutRunner {
       started_at: startedAtIso,
       ended_at: endedAt.toISOString(),
       total_duration_ms: totalDurationMs,
+      rpe_score: rpeScore,
       reps: repsPayload,
     }
   }

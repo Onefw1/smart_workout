@@ -6,6 +6,7 @@ from app.engines.session_diagnosis import (
     MAX_SNAPSHOT_BYTES,
     STABLE_INFLECTION_MESSAGE,
     RepDiagnosisInput,
+    compute_rpe_calibration_factor,
     compute_session_fatigue_stimuli,
     diagnose_session,
     validate_snapshot_data_url,
@@ -199,3 +200,75 @@ def test_snapshot_data_url_validation() -> None:
 
     with pytest.raises(ValueError, match="格式无效"):
         validate_snapshot_data_url("data:text/plain;base64,aGVsbG8=")
+
+
+def test_rpe_calibration_factor_and_fatigue_scaling() -> None:
+    """AC-08-3: Verify exact RPE factor values (None/1/6/10) and fatigue delta scaling."""
+    assert compute_rpe_calibration_factor(None) == pytest.approx(1.00)
+    assert compute_rpe_calibration_factor(1) == pytest.approx(0.70)
+    assert compute_rpe_calibration_factor(6) == pytest.approx(1.00)
+    assert compute_rpe_calibration_factor(9) == pytest.approx(1.18)
+    assert compute_rpe_calibration_factor(10) == pytest.approx(1.24)
+
+    for bad_rpe in (0, 11, -2):
+        with pytest.raises(ValueError, match="rpe_score"):
+            compute_rpe_calibration_factor(bad_rpe)
+
+    neutral = compute_session_fatigue_stimuli(
+        VisionExerciseCode.SQUAT, valid_reps=10, overall_score=90.0, rpe_score=None
+    )
+    rpe_6 = compute_session_fatigue_stimuli(
+        VisionExerciseCode.SQUAT, valid_reps=10, overall_score=90.0, rpe_score=6
+    )
+    rpe_1 = compute_session_fatigue_stimuli(
+        VisionExerciseCode.SQUAT, valid_reps=10, overall_score=90.0, rpe_score=1
+    )
+    rpe_10 = compute_session_fatigue_stimuli(
+        VisionExerciseCode.SQUAT, valid_reps=10, overall_score=90.0, rpe_score=10
+    )
+
+    assert neutral.rpe_factor == pytest.approx(1.00)
+    assert rpe_6.rpe_factor == pytest.approx(1.00)
+    assert rpe_1.rpe_factor == pytest.approx(0.70)
+    assert rpe_10.rpe_factor == pytest.approx(1.24)
+
+    n_quads = {s.muscle_key: s.initial_fatigue_delta for s in neutral.stimuli}[MuscleGroupKey.QUADS]
+    q6 = {s.muscle_key: s.initial_fatigue_delta for s in rpe_6.stimuli}[MuscleGroupKey.QUADS]
+    q1 = {s.muscle_key: s.initial_fatigue_delta for s in rpe_1.stimuli}[MuscleGroupKey.QUADS]
+    q10 = {s.muscle_key: s.initial_fatigue_delta for s in rpe_10.stimuli}[MuscleGroupKey.QUADS]
+
+    assert n_quads == pytest.approx(18.75)
+    assert q6 == pytest.approx(18.75)
+    assert q1 == pytest.approx(round(18.75 * 0.70, 4))
+    assert q10 == pytest.approx(round(18.75 * 1.24, 4))
+    assert q1 < q6 < q10
+
+
+def test_high_rpe_low_score_appends_recovery_advice() -> None:
+    """AC-08-3: rpe_score >= 9 AND overall_score < 80 appends deterministic recovery guidance."""
+    low_score_reps = [
+        RepDiagnosisInput(
+            rep_index=i,
+            quality_score=74.0,
+            duration_ms=2200,
+            error_codes=(FormErrorCode.SQUAT_INSUFFICIENT_DEPTH,),
+        )
+        for i in range(1, 5)
+    ]
+    high_score_reps = [
+        RepDiagnosisInput(rep_index=i, quality_score=90.0, duration_ms=2000, error_codes=())
+        for i in range(1, 5)
+    ]
+
+    triggered = diagnose_session(VisionExerciseCode.SQUAT, low_score_reps, rpe_score=9)
+    assert "RPE 9" in triggered.next_set_advice
+    assert "延长组间休息" in triggered.next_set_advice
+    assert "降低下一组负荷" in triggered.next_set_advice
+
+    # High RPE with high score (>= 80) should NOT append high-RPE low-score warning
+    high_score_high_rpe = diagnose_session(VisionExerciseCode.SQUAT, high_score_reps, rpe_score=10)
+    assert "RPE 10" not in high_score_high_rpe.next_set_advice
+
+    # Moderate RPE (< 9) with low score should NOT append high-RPE warning
+    low_score_mod_rpe = diagnose_session(VisionExerciseCode.SQUAT, low_score_reps, rpe_score=8)
+    assert "RPE 8" not in low_score_mod_rpe.next_set_advice

@@ -2,6 +2,11 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import NumericStepperInput from '@/components/NumericStepperInput.vue'
+import {
+  computeRpeCalibrationFactor,
+  getRpeBadgeClass,
+  getRpeTierLabel,
+} from '@/components/reviewFormatters'
 import { createTrainingSession } from '@/services/sessionsApi'
 import type { VisionExerciseCode } from '@/services/types'
 import { useSandboxStore } from '@/stores/sandboxStore'
@@ -32,6 +37,8 @@ const fileInputRef = ref<HTMLInputElement | null>(null)
 
 const exerciseCode = ref<VisionExerciseCode>(trainerStore.selectedExercise)
 const targetReps = ref<number>(trainerStore.targetReps)
+const recordRpe = ref<boolean>(false)
+const rpeScore = ref<number>(6)
 const sourceMode = ref<VideoSourceMode>('sandbox_preset')
 const uploadedFileName = ref<string | null>(null)
 
@@ -122,6 +129,10 @@ const tertiaryFormattedValue = computed(() => {
 })
 
 const recentCompletedReps = computed(() => [...telemetry.value.completedReps].reverse())
+const effectiveRpeScore = computed<number | null>(() => (recordRpe.value ? rpeScore.value : null))
+const rpePreviewFactor = computed(() => computeRpeCalibrationFactor(effectiveRpeScore.value))
+const rpeTierLabel = computed(() => getRpeTierLabel(effectiveRpeScore.value))
+const rpeBadgeClass = computed(() => getRpeBadgeClass(effectiveRpeScore.value))
 
 function showFloatingBanner(toast: CoachingToastItem): void {
   activeBannerToast.value = toast
@@ -199,7 +210,14 @@ function handleResetSet(): void {
   toastList.value = []
   activeBannerToast.value = null
   submitError.value = null
+  recordRpe.value = false
+  rpeScore.value = 6
   runner?.resetWorkoutState()
+}
+
+function handleRpeScoreUpdate(next: number): void {
+  rpeScore.value = Math.max(1, Math.min(10, Math.round(next)))
+  recordRpe.value = true
 }
 
 function handleTargetRepsUpdate(next: number): void {
@@ -216,6 +234,7 @@ async function handleFinishAndGenerateDiagnosis(): Promise<void> {
   const payload = runner.buildSessionCreatePayload(
     sandboxStore.activePersonaKey,
     trainerStore.linkedWorkoutPlanId,
+    effectiveRpeScore.value,
   )
   if (!payload) {
     submitError.value = '请至少完成 1 次有效动作后再结束本组并生成复盘诊断。'
@@ -755,11 +774,104 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
+          <!-- Optional Post-Set Subjective Fatigue RPE (1-10) Control (FR-08) -->
+          <div
+            class="mt-4 space-y-2.5 rounded-lg border border-white/[0.07] bg-linear-panel p-3"
+          >
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label
+                for="trainer-record-rpe"
+                class="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-linear-ink"
+              >
+                <input
+                  id="trainer-record-rpe"
+                  v-model="recordRpe"
+                  type="checkbox"
+                  class="h-3.5 w-3.5 rounded border-white/20 bg-linear-canvas accent-linear-accent"
+                />
+                <span>记录本次 RPE（1–10 主观疲劳度）</span>
+              </label>
+
+              <span
+                class="rounded border px-2 py-0.5 font-mono text-[10px] font-medium"
+                :class="rpeBadgeClass"
+              >
+                {{ rpeTierLabel }} · ×{{ rpePreviewFactor.toFixed(2) }}
+              </span>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <NumericStepperInput
+                id="trainer-rpe-stepper"
+                :model-value="rpeScore"
+                :min="1"
+                :max="10"
+                :step="1"
+                label="RPE"
+                aria-label="主观疲劳度 RPE"
+                decrement-aria-label="降低主观疲劳度 RPE"
+                increment-aria-label="提高主观疲劳度 RPE"
+                input-width-class="w-9"
+                @update:model-value="handleRpeScoreUpdate"
+              />
+              <span class="text-[11px] text-linear-subtle">
+                {{
+                  recordRpe
+                    ? '归档时将按此 RPE 倍率校准 72h 热力图疲劳增量'
+                    : '未勾选时按中性倍率 ×1.00 归档（修改数值自动启用）'
+                }}
+              </span>
+            </div>
+
+            <div class="grid grid-cols-4 gap-1 text-center text-[10px] text-linear-subtle">
+              <span
+                class="rounded border px-1 py-0.5"
+                :class="
+                  recordRpe && rpeScore <= 3
+                    ? 'border-athletic-emerald/45 bg-athletic-emerald/[0.12] text-emerald-200'
+                    : 'border-white/[0.05] bg-linear-canvas/60'
+                "
+              >
+                1-3 轻松
+              </span>
+              <span
+                class="rounded border px-1 py-0.5"
+                :class="
+                  recordRpe && rpeScore >= 4 && rpeScore <= 6
+                    ? 'border-linear-accent/45 bg-linear-accent/[0.14] text-indigo-200'
+                    : 'border-white/[0.05] bg-linear-canvas/60'
+                "
+              >
+                4-6 适中
+              </span>
+              <span
+                class="rounded border px-1 py-0.5"
+                :class="
+                  recordRpe && rpeScore >= 7 && rpeScore <= 8
+                    ? 'border-athletic-amber/45 bg-athletic-amber/[0.12] text-amber-200'
+                    : 'border-white/[0.05] bg-linear-canvas/60'
+                "
+              >
+                7-8 吃力
+              </span>
+              <span
+                class="rounded border px-1 py-0.5"
+                :class="
+                  recordRpe && rpeScore >= 9
+                    ? 'border-athletic-crimson/45 bg-athletic-crimson/[0.12] text-rose-200'
+                    : 'border-white/[0.05] bg-linear-canvas/60'
+                "
+              >
+                9-10 极限力竭
+              </span>
+            </div>
+          </div>
+
           <!-- Primary CTA: Finish Set & Archive -->
           <button
             type="button"
             :disabled="telemetry.repCount < 1 || isSubmitting"
-            class="linear-btn-primary mt-4 w-full rounded-lg px-4 py-2.5 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-40"
+            class="linear-btn-primary mt-3.5 w-full rounded-lg px-4 py-2.5 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-40"
             @click="handleFinishAndGenerateDiagnosis"
           >
             {{

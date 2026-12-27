@@ -1,6 +1,6 @@
 # 04 — 核心功能实现规范 (`smart-fitness-coach`)
 
-- **文档版本**：v1.1（6 动作视觉策略注册表与算法冻结版）
+- **文档版本**：v1.2（6 项状态约束胶囊与练后 RPE 校准闭环版）
 - **上游事实来源**：
   - [AGENTS.md](../AGENTS.md)
   - [01-requirements.md](./01-requirements.md)
@@ -273,11 +273,12 @@ $$\theta(A, B, C) = \arccos\!\left(\operatorname{clamp}\!\left(\frac{\vec{u} \cd
 
 > \*注：标准 10 肌群人体热力图未单列肱二头肌/前臂分区，哑铃弯举在 UI 中标注核心肌群为“肱二头肌 / 前臂”，其 72h 疲劳负荷按上肢拉链与肩肘稳定协同机制映射至 `upper_back`（0.55）与 `shoulders`（0.45）主区及 `triceps`（0.20）、`abs`（0.15）次区，确保无缝计入 10 肌群热力图与安全护栏。
 
-- **单组训练会话原始容量与代偿放大系数**：
+- **单组训练会话原始容量、代偿放大系数与主观 RPE 校准系数**：
   $$\text{raw\_volume} = \text{valid\_reps} \times \text{base\_load}$$
   $$\text{strain\_factor} = 1.0 + \max\!\left(0.0,\; \frac{80.0 - \text{overall\_score}}{200.0}\right) \in [1.0,\; 1.4]$$
-  $$\Delta F_{0, m} = \operatorname{round}(\text{raw\_volume} \times w_m \times \text{strain\_factor},\; 4)$$
-  其中 $w_m$ 为上表对应肌群权重。例如提交 10 次标准深蹲（`overall_score = 90`）：`raw_volume = 25.0`，`strain_factor = 1.0`，`quads` 立即获得 $\Delta F_0 = 18.75$，`glutes` 获得 $\Delta F_0 = 13.75$。
+  $$\text{rpe\_factor} = \begin{cases} 1.00, & \text{rpe\_score is None} \\ \operatorname{round}\!\left(\operatorname{clamp}\!\left(1.0 + (\text{rpe\_score} - 6) \times 0.06,\; 0.70,\; 1.25\right),\; 2\right), & \text{rpe\_score} \in \{1,\dots,10\} \end{cases}$$
+  $$\Delta F_{0, m} = \operatorname{round}(\text{raw\_volume} \times w_m \times \text{strain\_factor} \times \text{rpe\_factor},\; 4)$$
+  其中 $w_m$ 为上表对应肌群权重；典型 RPE 校准倍率：`None -> 1.00`、`RPE 1 -> 0.70`、`RPE 6 -> 1.00`、`RPE 9 -> 1.18`、`RPE 10 -> 1.24`。例如提交 10 次标准深蹲（`overall_score = 90`、未填 RPE）：`raw_volume = 25.0`，`strain_factor = 1.0`，`rpe_factor = 1.0`，`quads` 立即获得 $\Delta F_0 = 18.75$，`glutes` 获得 $\Delta F_0 = 13.75$；若同组记录 `rpe_score = 10`（`rpe_factor = 1.24`），则 `quads` 获得 $\Delta F_0 = 23.25$。
 
 ### 2.2 72 小时指数时间衰减公式与三色分级
 
@@ -368,30 +369,51 @@ flowchart TD
 
 ### 3.2 确定性编排伪代码（前置过滤 + 安全护栏 + 规则映射降级）
 
+为完整支撑 6 项状态约束胶囊及其任意多选组合，`EXERCISE_CATALOG` 为 12 项标准动作冻结以下 4 维安全过滤元数据：
+- `knee_load`（高膝压过滤，`knee_discomfort`）：`high` 包含 `squat`、`lunge`；
+- `shoulder_load`（高肩压过滤，`shoulder_discomfort`）：`high` 包含 `shoulder_press`、`pushup`、`wall_pushup`（附加 `[肩部不适保护]` 推理标签）；
+- `lower_back_load`（高下背负荷过滤，`lower_back_tight`）：`high` 包含 `squat`、`lunge`、`plank`（优先替换为温和稳定/上肢动作 `glute_bridge`、`bird_dog`、`bicep_curl`、`band_row`、`dynamic_stretch`，附加 `[下背僵硬保护]` 标签）；
+- `requires_equipment: bool`（纯徒手过滤，`no_equipment`）：`True` 包含 `bicep_curl`、`shoulder_press`、`band_row`（仅允许纯自重动作，附加 `[纯徒手无器械]` 标签）。
+
 ```python
 SAFE_REPLACEMENT_MAP: dict[str, list[str]] = {
-    "squat": ["glute_bridge", "shoulder_press", "bicep_curl", "band_row", "plank", "dynamic_stretch"],
-    "lunge": ["glute_bridge", "bicep_curl", "calf_raise", "band_row", "plank", "dynamic_stretch"],
-    "pushup": ["bicep_curl", "band_row", "plank", "wall_pushup", "dynamic_stretch"],
-    "bicep_curl": ["glute_bridge", "plank", "wall_pushup", "dynamic_stretch"],
-    "shoulder_press": ["bicep_curl", "glute_bridge", "plank", "dynamic_stretch"],
-    "glute_bridge": ["bicep_curl", "shoulder_press", "band_row", "plank", "dynamic_stretch"],
-    "plank": ["bird_dog", "band_row", "dynamic_stretch"],
-    "band_row": ["bicep_curl", "plank", "dynamic_stretch"],
-    "calf_raise": ["plank", "dynamic_stretch"],
+    "squat": ["glute_bridge", "bird_dog", "bicep_curl", "band_row", "shoulder_press", "plank", "calf_raise", "wall_pushup", "dynamic_stretch"],
+    "lunge": ["glute_bridge", "bird_dog", "bicep_curl", "calf_raise", "band_row", "plank", "dynamic_stretch"],
+    "pushup": ["bicep_curl", "band_row", "glute_bridge", "bird_dog", "plank", "wall_pushup", "calf_raise", "dynamic_stretch"],
+    "bicep_curl": ["glute_bridge", "bird_dog", "plank", "wall_pushup", "calf_raise", "dynamic_stretch"],
+    "shoulder_press": ["bicep_curl", "band_row", "glute_bridge", "bird_dog", "plank", "calf_raise", "dynamic_stretch"],
+    "glute_bridge": ["bird_dog", "bicep_curl", "shoulder_press", "band_row", "plank", "calf_raise", "wall_pushup", "dynamic_stretch"],
+    "plank": ["bird_dog", "glute_bridge", "bicep_curl", "band_row", "calf_raise", "dynamic_stretch"],
+    "band_row": ["bicep_curl", "bird_dog", "glute_bridge", "plank", "wall_pushup", "calf_raise", "dynamic_stretch"],
+    "bird_dog": ["glute_bridge", "bicep_curl", "band_row", "plank", "calf_raise", "dynamic_stretch"],
+    "wall_pushup": ["bicep_curl", "band_row", "bird_dog", "glute_bridge", "plank", "calf_raise", "dynamic_stretch"],
+    "calf_raise": ["bird_dog", "glute_bridge", "plank", "dynamic_stretch"],
+    "dynamic_stretch": ["dynamic_stretch"],
 }
 
 def build_safety_context(base_plan, fatigue_map, readiness_score, constraints):
     forbidden: set[str] = set()
     red_muscles = {m for m, item in fatigue_map.items() if item.fatigue_score >= 70.0}
 
-    # 1. 伤病禁忌过滤
+    # 1. 伤病与器械禁忌过滤（4 项确定性过滤规则支持任意多选叠加）
     if "knee_discomfort" in constraints:
         for code, meta in EXERCISE_CATALOG.items():
             if meta.knee_load == "high":  # squat, lunge
                 forbidden.add(code)
+    if "shoulder_discomfort" in constraints:
+        for code, meta in EXERCISE_CATALOG.items():
+            if meta.shoulder_load == "high":  # shoulder_press, pushup, wall_pushup
+                forbidden.add(code)
+    if "lower_back_tight" in constraints:
+        for code, meta in EXERCISE_CATALOG.items():
+            if meta.lower_back_load == "high":  # squat, lunge, plank
+                forbidden.add(code)
+    if "no_equipment" in constraints:
+        for code, meta in EXERCISE_CATALOG.items():
+            if meta.requires_equipment:  # bicep_curl, shoulder_press, band_row
+                forbidden.add(code)
 
-    # 2. 红区肌群禁载护栏（防止对 >=70 红区肌群继续安排高/中负荷动作）
+    # 2. 红区肌群禁载护栏（防止对 >=70 红区肌群继续安排高/中负荷动作；recovery 拉伸永不禁用）
     for code, meta in EXERCISE_CATALOG.items():
         if meta.intensity_tier != "recovery" and any(m in red_muscles for m in meta.primary_muscles):
             forbidden.add(code)
@@ -452,7 +474,7 @@ def deterministic_fallback_adapt(base_plan, safety_ctx, constraints, fallback_re
 
 - **安全护栏后置校验不变量（`validate_and_guard_llm_proposal`）**：
   1. 提案内所有 `exercise_code` 必须属于 `PlanExerciseCode` 白名单；
-  2. 提案内任意动作均不得出现在 `safety_ctx.forbidden` 中（红区肌群高负荷动作数严格为 `0`，`knee_discomfort` 时高膝压动作数严格为 `0`）；
+  2. 提案内任意动作均不得出现在 `safety_ctx.forbidden` 中（红区肌群高负荷动作数严格为 `0`，且 `knee_discomfort` / `shoulder_discomfort` / `lower_back_tight` / `no_equipment` 对应的禁忌动作数严格为 `0`）；
   3. 若含 `time_15min`，`sum(estimated_min) <= 15`；
   4. 若含 `poor_sleep`，总容量降幅必须处于 `[20%, 40%]`（允许因组合 `time_15min` 时降幅更大，但不得小于 `20%`）。
   5. 若 LLM 输出触发第 1/2 条违例（例如 `AC-03-3` 模拟 LLM 幻觉输出高负荷深蹲），护栏自动拦截违规条目并依据 `SAFE_REPLACEMENT_MAP` 替换为安全动作、标记 `guardrail_triggered = True`，并在 `reasoning_tags` 中追加 `"[安全护栏修正]"` 与红区肌群标签（如 `"[股四头肌红区保护]"`）；若替换后无法满足时长/有效动作不变量，则整体切换至 `deterministic_fallback_adapt(..., fallback_reason="guardrail_violation_fallback")`。
@@ -507,7 +529,7 @@ def deterministic_fallback_adapt(base_plan, safety_ctx, constraints, fallback_re
   ```text
   你是 smart-fitness-coach 的智能训练编排引擎。请严格根据用户的生理疲劳状态、红区禁载列表、伤病约束与基准课表输出当日调整方案。
   硬性安全约束：
-  1. 只能从 allowed_exercises 列表中选择 exercise_code，严禁输出 forbidden_exercises 中的任何动作。
+  1. 只能从 allowed_exercises 列表中选择 exercise_code，严禁输出 forbidden_exercises 中的任何动作（包括红区肌群禁忌及膝盖微痛/肩部不适/下背僵硬/纯徒手无器械约束所禁用的动作）。
   2. 若包含 time_15min，所有动作 estimated_min 之和必须 <= 15。
   3. 若包含 poor_sleep，总训练容量须较基准课表下调 20% 至 40%。
   4. 严禁给出医疗诊断或处方，仅输出运动强度与动作安全编排建议。
@@ -545,9 +567,10 @@ def deterministic_fallback_adapt(base_plan, safety_ctx, constraints, fallback_re
    - **输出映射**：
      - 命中时：`inflection_rep_index = k`，`inflection_reason` 为对应分支枚举，`inflection_message = f"力竭拐点 Rep #{k}"`，并将第 $k$ 条 rep 标记 `is_inflection_point = True`。
      - 未命中时：`inflection_rep_index = None`，`inflection_reason = None`，`inflection_message = "全程动作稳定，未出现明显力竭拐点"`。
-3. **综合分与短板摘要**：
+3. **综合分、短板摘要与高 RPE 低分恢复分支**：
    - `overall_score = round(mean(score_i), 1)`。
    - 统计 `error_summary` 频次，按频次降序（平局按固定错误码字典序，保证确定性）提取最高频错误，拼接结构化 `weakness_summary` 与 `next_set_advice`；若 0 错误则输出稳定保持建议。
+   - **高 RPE 低分确定性恢复提示**：当 `rpe_score is not None` 且 `rpe_score >= 9` 且 `overall_score < 80.0` 时，在 `next_set_advice` 末尾确定性追加恢复提示，建议延长组间休息或降低下一组负荷。
 
 ### 4.3 近 4 周统计聚合、未来 2 周确定性趋势预测与风险预警（`backend/app/engines/analytics.py`）
 

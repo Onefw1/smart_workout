@@ -51,7 +51,7 @@ function onCustomInput(event: Event): void {
       </button>
     </div>
 
-    <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+    <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
       <button
         v-for="capsule in STATE_CAPSULE_DEFINITIONS"
         :key="capsule.key"

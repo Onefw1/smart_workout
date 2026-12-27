@@ -123,6 +123,24 @@ describe('API contract alignment (api-schema.yaml)', () => {
       expect(heatmapSchema?.required, `Missing required field: ${field}`).toContain(field)
       expect(heatmapSchema?.properties, `Missing property: ${field}`).toHaveProperty(field)
     }
+
+    // Verify expanded 6-item StateConstraintKey and session RPE contract fields
+    expect([...STATE_CONSTRAINT_KEYS]).toEqual([
+      'time_15min',
+      'knee_discomfort',
+      'poor_sleep',
+      'shoulder_discomfort',
+      'lower_back_tight',
+      'no_equipment',
+    ])
+    expect(spec.components.schemas.SessionCreateRequest?.properties).toHaveProperty('rpe_score')
+    for (const schemaName of ['SessionSummaryItem', 'SessionReviewDetail'] as const) {
+      const target = spec.components.schemas[schemaName]
+      expect(target?.required).toContain('rpe_score')
+      expect(target?.required).toContain('rpe_calibration_factor')
+      expect(target?.properties).toHaveProperty('rpe_score')
+      expect(target?.properties).toHaveProperty('rpe_calibration_factor')
+    }
   })
 
   it('parses successful responses and ErrorResponse envelopes in httpClient', async () => {

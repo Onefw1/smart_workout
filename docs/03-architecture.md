@@ -1,6 +1,6 @@
 # 03 — 软件体系结构设计 (`smart-fitness-coach`)
 
-- **文档版本**：v1.1（6 动作视觉策略注册表扩展版）
+- **文档版本**：v1.2（6 项状态约束胶囊与练后 RPE 校准闭环版）
 - **上游事实来源**：
   - [AGENTS.md](../AGENTS.md)
   - [01-requirements.md](./01-requirements.md)
@@ -186,6 +186,7 @@ erDiagram
         integer inflection_rep_index
         varchar inflection_reason
         double session_load_score
+        smallint rpe_score "nullable 1..10"
         json error_summary
         text weakness_summary
         text next_set_advice
@@ -314,7 +315,8 @@ erDiagram
 | `baseline_duration_ms` | `DOUBLE PRECISION` | NOT NULL | — | 前 `min(3, N)` 次基准耗时（毫秒） |
 | `inflection_rep_index` | `INTEGER` | NULL | `CHECK (inflection_rep_index IS NULL OR inflection_rep_index >= 2)` | 力竭拐点序号（无拐点时为 `NULL`） |
 | `inflection_reason` | `VARCHAR(64)` | NULL | `CHECK (inflection_reason IS NULL OR inflection_reason IN ('consecutive_score_drop','duration_spike_low_score'))` | 触发拐点的判定分支 |
-| `session_load_score` | `DOUBLE PRECISION` | NOT NULL | `CHECK (session_load_score >= 0)` | 本组换算后的有效负荷值 |
+| `session_load_score` | `DOUBLE PRECISION` | NOT NULL | `CHECK (session_load_score >= 0)` | 本组换算后的有效负荷值（含可选 RPE 校准） |
+| `rpe_score` | `SMALLINT` | NULL | `CHECK (rpe_score IS NULL OR (rpe_score >= 1 AND rpe_score <= 10))` | 可选练后主观疲劳度 RPE（1–10 整数；未填时按中性倍率 `1.00` 计算） |
 | `error_summary` | `JSON` | NOT NULL | — | 错误类型频次统计对象（`{FormErrorCode: count}`） |
 | `weakness_summary` | `TEXT` | NOT NULL | — | 结构化短板诊断摘要 |
 | `next_set_advice` | `TEXT` | NOT NULL | — | 下一组可执行改进建议 |
@@ -400,7 +402,7 @@ erDiagram
 | `MuscleViewSide` | `front`, `back` |
 | `FatigueLevel` | `green`, `amber`, `red` |
 | `ReadinessLevel` | `optimal`, `moderate`, `overtrained` |
-| `StateConstraintKey` | `time_15min`, `knee_discomfort`, `poor_sleep` |
+| `StateConstraintKey` | `time_15min`, `knee_discomfort`, `poor_sleep`, `shoulder_discomfort`, `lower_back_tight`, `no_equipment` |
 | `VisionExerciseCode` | `squat`, `pushup`, `bicep_curl`, `shoulder_press`, `lunge`, `glute_bridge` |
 | `PlanExerciseCode` | `squat`, `pushup`, `bicep_curl`, `shoulder_press`, `lunge`, `glute_bridge`, `plank`, `band_row`, `bird_dog`, `wall_pushup`, `calf_raise`, `dynamic_stretch` |
 | `KneeLoadLevel` | `low`, `moderate`, `high` |

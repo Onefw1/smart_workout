@@ -1,6 +1,6 @@
 # 02 — 验收标准 (`smart-fitness-coach`)
 
-- **文档版本**：v1.1（6 动作视觉闭环扩展版）
+- **文档版本**：v1.2（6 项状态约束胶囊与练后 RPE 校准闭环版）
 - **对应需求基线**：`docs/01-requirements.md`（`FR-01` ~ `FR-12`、`NFR-01` ~ `NFR-07`）
 - **验证方式标签约定**：
   - `[Unit]`：纯算法/状态机/引擎离线单元测试（前端 Vitest Node 环境、后端 Pytest 零 DB 零网络环境）
@@ -15,12 +15,12 @@
 | :--- | :--- | :--- | :--- |
 | `FR-01` | 演示沙盒角色切换与数据重置 | `AC-01-1`, `AC-01-2` | `[Integration]` |
 | `FR-02` | 综合准备度 KPI 与 72h 交互式人体热力图（含恢复时间轴推演与课表预演） | `AC-02-1`, `AC-02-2`, `AC-02-3`, `AC-02-4`, `AC-02-5`, `AC-02-6` | `[Unit]`, `[Integration]`, `[Manual/Sandbox]` |
-| `FR-03` | 快捷状态胶囊动态调优与规则降级编排 | `AC-03-1`, `AC-03-2`, `AC-03-3` | `[Unit]`, `[Integration]` |
+| `FR-03` | 快捷状态胶囊动态调优与规则降级编排（6 项胶囊与多选护栏） | `AC-03-1`, `AC-03-2`, `AC-03-3`, `AC-03-4` | `[Unit]`, `[Integration]` |
 | `FR-04` | Diff 变更对比卡片、推理依据与一键采纳 | `AC-04-1`, `AC-04-2` | `[Integration]`, `[Manual/Sandbox]` |
 | `FR-05` | 端侧 MediaPipe 推理、变色骨骼、扇形角度与源切换 | `AC-05-1`, `AC-05-2` | `[Manual/Sandbox]` |
 | `FR-06` | 6 类动作纯逻辑状态机注册表计数与错误检测、数值参数直接输入 | `AC-06-1` ~ `AC-06-7` | `[Unit]` |
 | `FR-07` | Web Speech API 语音纠偏与抗抖动冷却 | `AC-07-1`, `AC-07-2` | `[Unit]`, `[Manual/Sandbox]` |
-| `FR-08` | 离屏 Canvas 异常骨骼抓拍与会话归档 | `AC-08-1`, `AC-08-2` | `[Integration]`, `[Manual/Sandbox]` |
+| `FR-08` | 离屏 Canvas 异常骨骼抓拍、可选 RPE 校准与会话归档 | `AC-08-1`, `AC-08-2`, `AC-08-3`, `AC-08-4` | `[Unit]`, `[Integration]`, `[Manual/Sandbox]` |
 | `FR-09` | 单组诊断摘要、双指标时间轴与力竭拐点标红 | `AC-09-1`, `AC-09-2` | `[Unit]`, `[Manual/Sandbox]` |
 | `FR-10` | 异常红点联动骨骼抓拍与角度偏差对照 | `AC-10-1`, `AC-10-2` | `[Manual/Sandbox]`, `[Integration]` |
 | `FR-11` | 近 4 周实测 + 未来 2 周虚线预测与风险预警 | `AC-11-1`, `AC-11-2` | `[Unit]`, `[Manual/Sandbox]` |
@@ -139,6 +139,19 @@
 - **Then**：
   - 安全护栏 **100%** 检出红区肌群禁忌冲突并拦截原始幻觉动作；
   - 最终返回给前端的调整方案中针对红区肌群的高负荷动作数量 = `0`，推理标签中明确包含红区保护与护栏修正依据。
+
+#### `AC-03-4` 新增 3 项状态胶囊（肩部不适 / 下背僵硬 / 纯徒手）单选、极端多选组合与护栏拦截 `[Unit]` & `[Integration]`
+- **Given**：`backend/app/engines/plan_rules.py` 与课表编排接口载入含 `squat`、`lunge`、`pushup`、`shoulder_press`、`bicep_curl`、`plank`、`band_row`、`wall_pushup` 的基准课表。
+- **When**：
+  1. 分别传入单选约束 `["shoulder_discomfort"]`、`["lower_back_tight"]`、`["no_equipment"]`；
+  2. 传入极端多选组合（如 `["knee_discomfort", "shoulder_discomfort", "no_equipment"]` 以及全部 6 项约束叠加红区肌群）；
+  3. 向后置安全护栏输入含高肩压、高下背负荷或需器械违规动作的 LLM 幻觉提案。
+- **Then**：
+  - `shoulder_discomfort` 场景：输出方案中 `shoulder_press`、`pushup`、`wall_pushup` 数量 = `0`，并包含 `[肩部不适保护]` 推理标签；
+  - `lower_back_tight` 场景：输出方案中 `squat`、`lunge`、`plank` 数量 = `0`，并包含 `[下背僵硬保护]` 推理标签；
+  - `no_equipment` 场景：输出方案中 `bicep_curl`、`shoulder_press`、`band_row` 数量 = `0`，并包含 `[纯徒手无器械]` 推理标签；
+  - 极端多选组合场景：同时满足全部已选约束，返回动作数 `≥ 1`（绝不返回空课表），违规动作数 = `0`；
+  - LLM 幻觉护栏场景：违规动作被 100% 拦截替换为合规安全动作并标记 `guardrail_triggered == True`。
 
 ---
 
@@ -292,6 +305,28 @@
 - **Then**：
   - 单组捕获并提交的快照数量满足 `1 ≤ count ≤ 5`，且每张图像均同时清晰包含原视频人物帧、珊瑚红/荧光绿骨骼叠加线及关节角度标注，单张体积 `≤ 150 KB`；
   - 提交成功后前端自动跳转至 Session Review 页面并直接加载该新建会话的完整报告。
+
+#### `AC-08-3` 练后 RPE 主观负荷校准纯算法与高 RPE 低分恢复建议 `[Unit]`
+- **Given**：`backend/app/engines/session_diagnosis.py` 纯引擎在零数据库、零网络环境下运行。
+- **When**：
+  1. 分别以 `rpe_score = None / 1 / 6 / 10` 调用主观负荷校准纯函数与肌群疲劳增量计算；
+  2. 以 `rpe_score = 9` 且 `overall_score < 80` 调用单组诊断函数，并与 `rpe_score = 9, overall_score >= 80` 或 `rpe_score = 6` 对照。
+- **Then**：
+  - 校准系数精确返回：`None -> 1.00`、`1 -> 0.70`、`6 -> 1.00`、`10 -> 1.24`；
+  - 同动作同次数同质量分下，RPE 10 产生的 `initial_fatigue_delta` 精确等于 RPE 6 的 `1.24` 倍，RPE 1 精确等于 `0.70` 倍；
+  - `rpe_score >= 9` 且 `overall_score < 80` 时，`next_set_advice` 确定性追加恢复提示（建议延长组间休息或降低下一组负荷）；未同时满足两条件时不误触发该恢复提示。
+
+#### `AC-08-4` RPE 归档热力图闭环校验与越界 422 拦截 `[Integration]` & `[Manual/Sandbox]`
+- **Given**：后端完成含 `rpe_score` 字段的 Alembic 迁移与双角色种子初始化。
+- **When**：
+  1. 在相同动作、相同次数与相同动作质量分条件下，分别重置沙盒后通过 `POST /api/v1/sessions` 提交 `rpe_score = 10` 与 `rpe_score = 2` 的训练会话，随后查询 `GET /api/v1/dashboard/fatigue-heatmap`、`GET /api/v1/sessions` 与 `GET /api/v1/sessions/{session_id}`；
+  2. 向 `POST /api/v1/sessions` 提交越界 `rpe_score = 0` 与 `rpe_score = 11`；
+  3. 在 AI Trainer 结束归档区操作复用 `NumericStepperInput` 的 RPE 控件并跳转至 Session Review。
+- **Then**：
+  - `rpe_score = 10` 组在 Dashboard 72h 热力图上的目标肌群疲劳增量严格大于 `rpe_score = 2` 组；
+  - `GET /api/v1/sessions` 与 `GET /api/v1/sessions/{session_id}` 均准确返回 `rpe_score` 与 `rpe_calibration_factor`（未填时返回 `null` 与 `1.00`）；
+  - `rpe_score = 0` 与 `rpe_score = 11` 均被 Pydantic 拦截并返回 HTTP `422`；
+  - Session Review 顶部 KPI 区域准确展示 `RPE X · 疲劳校准 ×Y.YY`（未记录时显示 `未记录 (×1.00)`）。
 
 ---
 

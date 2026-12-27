@@ -33,6 +33,13 @@ INFLECTION_DURATION_SPIKE_RATIO = 1.35
 INFLECTION_LOW_SCORE_THRESHOLD = 75.0
 STABLE_INFLECTION_MESSAGE = "全程动作稳定，未出现明显力竭拐点"
 
+RPE_NEUTRAL_SCORE = 6
+RPE_STEP_COEFFICIENT = 0.06
+RPE_FACTOR_MIN = 0.70
+RPE_FACTOR_MAX = 1.25
+HIGH_RPE_RECOVERY_THRESHOLD = 9
+HIGH_RPE_LOW_SCORE_THRESHOLD = 80.0
+
 
 @dataclass(frozen=True)
 class ExerciseMuscleStimulusSpec:
@@ -254,6 +261,7 @@ class MuscleStimulusRecord:
 class SessionFatiguePlan:
     raw_volume: float
     strain_factor: float
+    rpe_factor: float
     session_load_score: float
     stimuli: tuple[MuscleStimulusRecord, ...]
 
@@ -262,6 +270,17 @@ class SessionFatiguePlan:
 class ValidatedSnapshot:
     mime_type: str
     size_bytes: int
+
+
+def compute_rpe_calibration_factor(rpe_score: int | None) -> float:
+    """Compute deterministic subjective fatigue multiplier from optional RPE (1..10)."""
+    if rpe_score is None:
+        return 1.0
+    if isinstance(rpe_score, bool) or not isinstance(rpe_score, int) or not (1 <= rpe_score <= 10):
+        raise ValueError(f"rpe_score must be an integer in [1, 10] or None, got {rpe_score!r}")
+    raw = 1.0 + (rpe_score - RPE_NEUTRAL_SCORE) * RPE_STEP_COEFFICIENT
+    clamped = max(RPE_FACTOR_MIN, min(RPE_FACTOR_MAX, raw))
+    return round(clamped, 2)
 
 
 def get_error_explanation(error_code: FormErrorCode) -> ErrorExplanationSpec:
@@ -327,6 +346,7 @@ def detect_inflection_point(
 def diagnose_session(
     exercise_code: VisionExerciseCode,
     reps: Sequence[RepDiagnosisInput],
+    rpe_score: int | None = None,
 ) -> SessionDiagnosisResult:
     """Compute overall score, fatigue inflection point, error summary, and coaching diagnosis."""
     if not reps:
@@ -383,6 +403,16 @@ def diagnose_session(
                 f"{top_exp.correction_cue} 下一组前 3 次放慢速度建立标准本体感觉后再提速。"
             )
 
+    if (
+        rpe_score is not None
+        and rpe_score >= HIGH_RPE_RECOVERY_THRESHOLD
+        and overall_score < HIGH_RPE_LOW_SCORE_THRESHOLD
+    ):
+        next_set_advice = (
+            f"{next_set_advice} 当前主观疲劳度较高（RPE {rpe_score}）且动作质量分偏低"
+            f"（{overall_score:.1f} 分），建议延长组间休息至 120–180 秒或降低下一组负荷。"
+        )
+
     return SessionDiagnosisResult(
         exercise_name=spec.display_name,
         valid_reps=valid_reps,
@@ -402,6 +432,7 @@ def compute_session_fatigue_stimuli(
     exercise_code: VisionExerciseCode,
     valid_reps: int,
     overall_score: float,
+    rpe_score: int | None = None,
 ) -> SessionFatiguePlan:
     """Map completed vision set into per-muscle initial fatigue deltas per §2.1."""
     spec = VISION_EXERCISE_SPECS[exercise_code]
@@ -410,7 +441,8 @@ def compute_session_fatigue_stimuli(
         min(1.4, max(1.0, 1.0 + max(0.0, (80.0 - overall_score) / 200.0))),
         4,
     )
-    session_load_score = round(raw_volume * strain_factor, 2)
+    rpe_factor = compute_rpe_calibration_factor(rpe_score)
+    session_load_score = round(raw_volume * strain_factor * rpe_factor, 2)
     stimulus_source = f"{spec.display_name} ({valid_reps}次)"
 
     stimuli = tuple(
@@ -421,7 +453,9 @@ def compute_session_fatigue_stimuli(
             role=muscle.role,
             raw_volume=raw_volume,
             muscle_weight=muscle.weight,
-            initial_fatigue_delta=round(raw_volume * muscle.weight * strain_factor, 4),
+            initial_fatigue_delta=round(
+                raw_volume * muscle.weight * strain_factor * rpe_factor, 4
+            ),
         )
         for muscle in spec.muscles
     )
@@ -429,6 +463,7 @@ def compute_session_fatigue_stimuli(
     return SessionFatiguePlan(
         raw_volume=raw_volume,
         strain_factor=strain_factor,
+        rpe_factor=rpe_factor,
         session_load_score=session_load_score,
         stimuli=stimuli,
     )
