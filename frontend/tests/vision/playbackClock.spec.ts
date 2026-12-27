@@ -127,6 +127,124 @@ describe('Playback clock pure module (FR-05 / AC-05-3 / AC-05-4)', () => {
     expect(unknownDuration.position).toBe(0)
   })
 
+  it('keeps_frame_timestamps_and_active_timer_continuous_across_multiple_pauses', () => {
+    const clock = new PlaybackClock()
+    let now = 1000
+    clock.start(now, { durationMs: 12_000 })
+    const framePositions: number[] = []
+    const stepFrame = (): void => {
+      now += 40
+      clock.tick(now)
+      framePositions.push(Math.round(clock.position))
+    }
+
+    for (let i = 0; i < 25; i += 1) stepFrame()
+    expect(clock.position).toBe(1000)
+    expect(clock.activeElapsedMs).toBe(1000)
+
+    // First pause: 5000 ms of wall time with ticks must not move either time base.
+    clock.pause(now)
+    const pausedAt = clock.position
+    for (let i = 0; i < 10; i += 1) {
+      now += 500
+      clock.tick(now)
+    }
+    expect(clock.position).toBe(pausedAt)
+    expect(clock.activeElapsedMs).toBe(pausedAt)
+    expect(clock.status).toBe('paused')
+
+    // Resume: the next injected frame timestamp continues from the frozen point (no gap).
+    clock.resume(now)
+    const firstResumedIndex = framePositions.length
+    for (let i = 0; i < 25; i += 1) stepFrame()
+    expect(clock.position).toBe(2000)
+    expect(clock.activeElapsedMs).toBe(2000)
+    expect(framePositions[firstResumedIndex]).toBe(pausedAt + 40)
+
+    // Second pause (3000 ms) followed by another second of playback.
+    clock.pause(now)
+    for (let i = 0; i < 6; i += 1) {
+      now += 500
+      clock.tick(now)
+    }
+    expect(clock.position).toBe(2000)
+    clock.resume(now)
+    for (let i = 0; i < 25; i += 1) stepFrame()
+    expect(clock.position).toBe(3000)
+    expect(clock.activeElapsedMs).toBe(3000)
+
+    // Injected frame timeline stays strictly monotonic with no step larger than one frame.
+    const deltas = framePositions
+      .slice(1)
+      .map((position, index) => position - (framePositions[index] ?? 0))
+    expect(Math.min(...deltas)).toBe(40)
+    expect(Math.max(...deltas)).toBe(40)
+  })
+
+  it('replay_after_ended_seeks_to_zero_resets_active_timer_and_plays_again', () => {
+    const clock = new PlaybackClock()
+    clock.start(0, { durationMs: 12_000 })
+    clock.tick(11_000)
+    clock.tick(13_000)
+    expect(clock.status).toBe('ended')
+    expect(clock.position).toBe(12_000)
+    expect(clock.activeElapsedMs).toBe(12_000)
+
+    // Replay path in the runner is `seek(0, now)`: leaves ended and restarts from 00:00.
+    clock.seek(0, 14_000)
+    expect(clock.status).toBe('playing')
+    expect(clock.position).toBe(0)
+    expect(clock.activeElapsedMs).toBe(0)
+    expect(clock.progressRatio).toBe(0)
+
+    clock.tick(14_040)
+    expect(clock.position).toBe(40)
+    expect(clock.activeElapsedMs).toBe(40)
+
+    // Seeking while paused stays paused and still resets the effective timer.
+    clock.pause(14_040)
+    clock.seek(6000, 14_040)
+    expect(clock.status).toBe('paused')
+    expect(clock.position).toBe(6000)
+    expect(clock.activeElapsedMs).toBe(0)
+  })
+
+  it('settles_and_ends_when_pause_lands_on_the_final_instant', () => {
+    const clock = new PlaybackClock()
+    clock.start(0, { durationMs: 5000 })
+    clock.tick(4900)
+    expect(clock.pause(5100)).toBe(false)
+    expect(clock.status).toBe('ended')
+    expect(clock.position).toBe(5000)
+    expect(clock.activeElapsedMs).toBe(5000)
+
+    // Re-pausing or resuming an ended clock must be a no-op.
+    expect(clock.pause(6000)).toBe(false)
+    clock.resume(6000)
+    expect(clock.status).toBe('ended')
+    expect(clock.activeElapsedMs).toBe(5000)
+  })
+
+  it('freezes_live_stream_when_paused_and_resumes_without_offset_loss', () => {
+    const clock = new PlaybackClock()
+    clock.start(100, { durationMs: 0 })
+    clock.tick(1100)
+    expect(clock.position).toBe(1000)
+    expect(clock.activeElapsedMs).toBe(1000)
+    expect(clock.isSeekable).toBe(false)
+
+    expect(clock.pause(1100)).toBe(true)
+    for (let t = 1600; t <= 4600; t += 500) clock.tick(t)
+    expect(clock.position).toBe(1000)
+    expect(clock.activeElapsedMs).toBe(1000)
+
+    clock.resume(4600)
+    clock.tick(4800)
+    expect(clock.status).toBe('playing')
+    expect(clock.position).toBe(1200)
+    expect(clock.activeElapsedMs).toBe(1200)
+  })
+
   it('formats_time_and_clamps_progress_helpers_deterministically', () => {
     expect(formatPlaybackTime(0)).toBe('00:00')
     expect(formatPlaybackTime(999)).toBe('00:00')

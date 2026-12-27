@@ -807,7 +807,8 @@ export class PoseWorkoutRunner {
       }
     }
 
-    if (this.clock.status === 'playing') {
+    const nextStatus = this.clock.status
+    if (nextStatus === 'playing') {
       if (!this.usingBuiltInSyntheticStream) {
         void this.videoEl.play().catch(() => {
           this.clock.pause(performance.now())
@@ -817,8 +818,15 @@ export class PoseWorkoutRunner {
       }
       this.resetFpsWindow(now)
       this.startLoop()
-    } else if (!this.usingBuiltInSyntheticStream) {
-      this.videoEl.pause()
+    } else {
+      // Paused or sought straight to the end: no inference loop may keep running.
+      this.stopLoop()
+      if (!this.usingBuiltInSyntheticStream) {
+        this.videoEl.pause()
+      }
+      if (nextStatus === 'ended') {
+        this.speaker.cancelPending()
+      }
     }
 
     this.emitIdleTelemetry()
@@ -1003,6 +1011,9 @@ export class PoseWorkoutRunner {
   private handlePlaybackEnded(): void {
     this.stopLoop()
     this.speaker.cancelPending()
+    if (this.videoEl && !this.usingBuiltInSyntheticStream) {
+      this.videoEl.pause()
+    }
     this.emitTransportTelemetry()
   }
 

@@ -187,7 +187,7 @@ const playbackButtonLabel = computed(() => {
 
 const transportHintText = computed(() => {
   if (sourceError.value) return '输入源不可用，播放控制已禁用'
-  if (isCameraMode.value) return '实时摄像头流 · 不支持拖动进度'
+  if (isCameraMode.value) return '实时流不可拖动 · 仅支持暂停分析/继续'
   if (isIdlePlayback.value) return '正在准备演示流...'
   return '当前视频未提供可定位时长，仅支持暂停/继续'
 })
