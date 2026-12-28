@@ -91,7 +91,7 @@ function handleProgressKeydown(event: KeyboardEvent): void {
 
 <template>
   <div
-    class="flex flex-wrap items-center gap-2.5 border-t border-white/[0.06] bg-linear-panel/95 px-3 py-2"
+    class="flex flex-wrap items-center gap-2.5 border-t border-tint/[0.06] bg-linear-panel/95 px-3 py-2"
   >
     <template v-if="isCameraMode">
       <button
@@ -109,7 +109,7 @@ function handleProgressKeydown(event: KeyboardEvent): void {
       <template v-else-if="isCameraRecording">
         <button
           type="button"
-          class="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-white/[0.1] bg-white/[0.04] px-2.5 py-1.5 text-xs font-medium text-linear-ink transition hover:border-white/[0.18] hover:bg-white/[0.08]"
+          class="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-tint/[0.1] bg-tint/[0.04] px-2.5 py-1.5 text-xs font-medium text-linear-ink transition hover:border-tint/[0.18] hover:bg-tint/[0.08]"
           @click.stop="handlePauseRecording"
         >
           暂停记录
@@ -141,7 +141,7 @@ function handleProgressKeydown(event: KeyboardEvent): void {
       <template v-else-if="isCameraCompleted">
         <button
           type="button"
-          class="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-white/[0.1] bg-white/[0.04] px-2.5 py-1.5 text-xs font-medium text-linear-ink transition hover:border-white/[0.18] hover:bg-white/[0.08]"
+          class="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-tint/[0.1] bg-tint/[0.04] px-2.5 py-1.5 text-xs font-medium text-linear-ink transition hover:border-tint/[0.18] hover:bg-tint/[0.08]"
           @click.stop="handleRestartRecording"
         >
           重新录制
@@ -175,7 +175,7 @@ function handleProgressKeydown(event: KeyboardEvent): void {
         :class="
           isPaused || isEnded
             ? 'border-linear-accent/50 bg-linear-accent/[0.16] text-indigo-100 hover:bg-linear-accent/[0.22]'
-            : 'border-white/[0.1] bg-white/[0.04] text-linear-ink hover:border-white/[0.18] hover:bg-white/[0.08]'
+            : 'border-tint/[0.1] bg-tint/[0.04] text-linear-ink hover:border-tint/[0.18] hover:bg-tint/[0.08]'
         "
         :disabled="!canControlPlayback"
         :aria-label="playbackButtonLabel"
@@ -241,7 +241,7 @@ function handleProgressKeydown(event: KeyboardEvent): void {
           @keydown="handleProgressKeydown"
         >
           <div
-            class="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 overflow-hidden rounded-full bg-white/10"
+            class="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 overflow-hidden rounded-full bg-tint/10"
           >
             <div
               class="h-full rounded-full transition-[width] duration-150"
@@ -250,7 +250,7 @@ function handleProgressKeydown(event: KeyboardEvent): void {
             />
           </div>
           <span
-            class="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-linear-accent shadow-[0_0_0_3px_rgba(99,102,241,0.25)] transition-transform group-hover:scale-110"
+            class="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-linear-panel bg-linear-accent shadow-[0_0_0_3px_rgba(99,102,241,0.25)] transition-transform group-hover:scale-110"
             :class="isScrubbing ? 'scale-125' : ''"
             :style="{ left: `${progressPercent}%` }"
           />

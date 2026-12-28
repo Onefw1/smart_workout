@@ -66,7 +66,7 @@ defineExpose({
     <!-- Video + Full-Size Transparent Canvas Overlay + Demo Transport Bar -->
     <div
       class="overflow-hidden rounded-xl border bg-[#060708] shadow-linear-elevated transition-colors"
-      :class="hasActiveError ? 'border-athletic-crimson/65' : 'border-white/[0.08]'"
+      :class="hasActiveError ? 'border-athletic-crimson/65' : 'border-tint/[0.08]'"
     >
       <div
         class="relative aspect-video w-full overflow-hidden"
@@ -90,7 +90,7 @@ defineExpose({
         <!-- Top-Left Engine & FPS HUD -->
         <div class="pointer-events-none absolute left-3 top-3 flex flex-wrap items-center gap-1.5">
           <span
-            class="inline-flex items-center gap-1.5 rounded-md border border-white/[0.1] bg-linear-canvas/85 px-2.5 py-1 text-[11px] font-medium text-linear-ink backdrop-blur-md"
+            class="inline-flex items-center gap-1.5 rounded-md border border-tint/[0.1] bg-linear-canvas/85 px-2.5 py-1 text-[11px] font-medium text-linear-ink backdrop-blur-md"
           >
             <span
               class="h-1.5 w-1.5 rounded-full"
@@ -109,7 +109,7 @@ defineExpose({
             }}
           </span>
           <span
-            class="rounded-md border border-white/[0.1] bg-linear-canvas/85 px-2.5 py-1 font-mono text-[11px] tabular-nums text-linear-muted backdrop-blur-md"
+            class="rounded-md border border-tint/[0.1] bg-linear-canvas/85 px-2.5 py-1 font-mono text-[11px] tabular-nums text-linear-muted backdrop-blur-md"
           >
             FPS <strong class="text-linear-ink">{{ telemetry.currentFps }}</strong> · 均值
             {{ telemetry.averageFps.toFixed(1) }}
@@ -231,7 +231,7 @@ defineExpose({
       />
       <p
         v-else
-        class="mt-3 rounded-lg border border-dashed border-white/[0.09] bg-linear-canvas/50 px-4 py-5 text-center text-xs text-linear-subtle"
+        class="mt-3 rounded-lg border border-dashed border-tint/[0.09] bg-linear-canvas/50 px-4 py-5 text-center text-xs text-linear-subtle"
       >
         当前浏览器不支持录像，已仅保留动作指标与异常抓拍，仍可继续归档复盘。
       </p>
@@ -303,7 +303,7 @@ defineExpose({
 
       <div
         v-if="telemetry.snapshots.length === 0"
-        class="mt-3 rounded-lg border border-dashed border-white/[0.08] bg-linear-canvas/50 px-4 py-5 text-center text-xs text-linear-subtle"
+        class="mt-3 rounded-lg border border-dashed border-tint/[0.08] bg-linear-canvas/50 px-4 py-5 text-center text-xs text-linear-subtle"
       >
         暂无异常抓拍，出现代偿动作时将自动截取最差帧。
       </div>

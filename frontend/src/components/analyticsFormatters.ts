@@ -1,4 +1,5 @@
 import type { EChartsOption } from 'echarts'
+import { DEFAULT_THEME, getChartPalette, type ThemeMode } from '@/components/themeTokens'
 import type {
   AnalyticsTrendsResponse,
   PlanDayStatus,
@@ -44,10 +45,10 @@ export function getPlanDayStatusBadgeClass(status: PlanDayStatus): string {
     case 'scheduled_today':
       return 'border-linear-accent/45 bg-linear-accent/[0.14] text-indigo-200'
     case 'rest':
-      return 'border-white/[0.06] bg-white/[0.025] text-linear-subtle'
+      return 'border-tint/[0.06] bg-tint/[0.025] text-linear-subtle'
     case 'upcoming':
     default:
-      return 'border-white/[0.08] bg-white/[0.03] text-linear-muted'
+      return 'border-tint/[0.08] bg-tint/[0.03] text-linear-muted'
   }
 }
 
@@ -91,7 +92,9 @@ function splitHistoryAndForecast(
 export function buildDualTrackTrendChartOption(
   trends: AnalyticsTrendsResponse,
   mode: TrendMetricMode = 'combined',
+  theme: ThemeMode = DEFAULT_THEME,
 ): EChartsOption {
+  const p = getChartPalette(theme)
   const allWeeks: WeeklyTrendPoint[] = [...trends.history_weeks, ...trends.forecast_weeks]
   const xLabels = allWeeks.map((w) => w.week_label)
   const maxLoad = Math.max(
@@ -113,7 +116,7 @@ export function buildDualTrackTrendChartOption(
       {
         xAxis: 'W0',
         lineStyle: {
-          color: '#62666D',
+          color: p.markLineColor,
           type: 'dashed',
           width: 1,
         },
@@ -121,9 +124,9 @@ export function buildDualTrackTrendChartOption(
           show: true,
           position: 'insideEndTop',
           formatter: '实测区 ← W0 → 预测区',
-          color: '#D0D6E0',
-          backgroundColor: 'rgba(15, 16, 18, 0.94)',
-          borderColor: 'rgba(255, 255, 255, 0.12)',
+          color: p.markLineLabelText,
+          backgroundColor: p.markLineLabelBg,
+          borderColor: p.markLineLabelBorder,
           borderWidth: 1,
           borderRadius: 5,
           padding: [3, 8],
@@ -136,12 +139,12 @@ export function buildDualTrackTrendChartOption(
   const forecastArea = {
     silent: true,
     itemStyle: {
-      color: 'rgba(94, 106, 210, 0.06)',
+      color: p.forecastAreaFill,
     },
     label: {
       show: true,
       position: 'insideTopRight',
-      color: '#828FFF',
+      color: p.accentSoft,
       fontSize: 11,
       padding: [6, 10, 0, 0],
     },
@@ -154,16 +157,16 @@ export function buildDualTrackTrendChartOption(
       name: '过劳风险',
       coord: ['W0', allWeeks[3]?.weekly_load ?? 0],
       value: `ACWR ${trends.acwr_7d_28d.toFixed(2)}`,
-      itemStyle: { color: '#F43F5E' },
-      label: { color: '#FFF1F2', fontSize: 10, fontWeight: 700 },
+      itemStyle: { color: p.riskOvertrainingItem },
+      label: { color: p.riskOvertrainingLabel, fontSize: 10, fontWeight: 700 },
     })
   } else if (hasPlateau) {
     riskMarkPoints.push({
       name: '平台期',
       coord: ['W0', allWeeks[3]?.weekly_load ?? 0],
       value: '平台期',
-      itemStyle: { color: '#F59E0B' },
-      label: { color: '#0F172A', fontSize: 10, fontWeight: 700 },
+      itemStyle: { color: p.riskPlateauItem },
+      label: { color: p.riskPlateauLabel, fontSize: 10, fontWeight: 700 },
     })
   }
 
@@ -184,8 +187,8 @@ export function buildDualTrackTrendChartOption(
         smooth: 0.25,
         symbol: 'circle',
         symbolSize: 7,
-        lineStyle: { color: '#7481EC', width: 2.2, type: 'solid' },
-        itemStyle: { color: '#7481EC', borderColor: '#0F1012', borderWidth: 1.5 },
+        lineStyle: { color: p.accentLine, width: 2.2, type: 'solid' },
+        itemStyle: { color: p.accentLine, borderColor: p.accentDotRing, borderWidth: 1.5 },
         areaStyle: {
           color: {
             type: 'linear',
@@ -194,8 +197,8 @@ export function buildDualTrackTrendChartOption(
             x2: 0,
             y2: 1,
             colorStops: [
-              { offset: 0, color: 'rgba(94, 106, 210, 0.22)' },
-              { offset: 1, color: 'rgba(94, 106, 210, 0.0)' },
+              { offset: 0, color: p.accentAreaTop },
+              { offset: 1, color: p.accentAreaBottom },
             ],
           },
         },
@@ -217,8 +220,8 @@ export function buildDualTrackTrendChartOption(
         smooth: 0.25,
         symbol: 'emptyCircle',
         symbolSize: 7,
-        lineStyle: { color: '#7481EC', width: 2.2, type: 'dashed' },
-        itemStyle: { color: '#7481EC' },
+        lineStyle: { color: p.accentLine, width: 2.2, type: 'dashed' },
+        itemStyle: { color: p.accentLine },
         data: loadSplit.forecastValues,
       },
     )
@@ -233,8 +236,8 @@ export function buildDualTrackTrendChartOption(
         smooth: 0.25,
         symbol: 'circle',
         symbolSize: 7,
-        lineStyle: { color: '#22C55E', width: 2.5, type: 'solid' },
-        itemStyle: { color: '#22C55E', borderColor: '#0F172A', borderWidth: 1.5 },
+        lineStyle: { color: p.qualityLine, width: 2.5, type: 'solid' },
+        itemStyle: { color: p.qualityLine, borderColor: p.qualityDotRing, borderWidth: 1.5 },
         data: qualitySplit.historyValues,
         markLine: !showLoad ? splitMarkLine : undefined,
         markArea: !showLoad ? forecastArea : undefined,
@@ -246,8 +249,8 @@ export function buildDualTrackTrendChartOption(
         smooth: 0.25,
         symbol: 'emptyCircle',
         symbolSize: 7,
-        lineStyle: { color: '#22C55E', width: 2.5, type: 'dashed' },
-        itemStyle: { color: '#22C55E' },
+        lineStyle: { color: p.qualityLine, width: 2.5, type: 'dashed' },
+        itemStyle: { color: p.qualityLine },
         data: qualitySplit.forecastValues,
       },
     )
@@ -262,8 +265,8 @@ export function buildDualTrackTrendChartOption(
         smooth: 0.25,
         symbol: 'diamond',
         symbolSize: 7,
-        lineStyle: { color: '#F59E0B', width: 2.2, type: 'solid' },
-        itemStyle: { color: '#F59E0B', borderColor: '#0F172A', borderWidth: 1.5 },
+        lineStyle: { color: p.amberLine, width: 2.2, type: 'solid' },
+        itemStyle: { color: p.amberLine, borderColor: p.readinessDotRing, borderWidth: 1.5 },
         data: readinessSplit.historyValues,
         markLine: !showLoad && !showQuality ? splitMarkLine : undefined,
         markArea: !showLoad && !showQuality ? forecastArea : undefined,
@@ -275,8 +278,8 @@ export function buildDualTrackTrendChartOption(
         smooth: 0.25,
         symbol: 'emptyDiamond',
         symbolSize: 7,
-        lineStyle: { color: '#F59E0B', width: 2.2, type: 'dashed' },
-        itemStyle: { color: '#F59E0B' },
+        lineStyle: { color: p.amberLine, width: 2.2, type: 'dashed' },
+        itemStyle: { color: p.amberLine },
         data: readinessSplit.forecastValues,
       },
     )
@@ -290,9 +293,9 @@ export function buildDualTrackTrendChartOption(
             name: '周负荷',
             min: 0,
             max: maxLoad,
-            nameTextStyle: { color: '#62666D', fontSize: 11 },
-            axisLabel: { color: '#62666D', fontSize: 11 },
-            splitLine: { lineStyle: { color: 'rgba(255, 255, 255, 0.05)', type: 'dashed' } },
+            nameTextStyle: { color: p.axisName, fontSize: 11 },
+            axisLabel: { color: p.axisText, fontSize: 11 },
+            splitLine: { lineStyle: { color: p.splitLine, type: 'dashed' } },
           },
           {
             type: 'value',
@@ -300,8 +303,8 @@ export function buildDualTrackTrendChartOption(
             min: 0,
             max: 100,
             interval: 20,
-            nameTextStyle: { color: '#62666D', fontSize: 11 },
-            axisLabel: { color: '#62666D', fontSize: 11 },
+            nameTextStyle: { color: p.axisName, fontSize: 11 },
+            axisLabel: { color: p.axisText, fontSize: 11 },
             splitLine: { show: false },
           },
         ]
@@ -312,9 +315,9 @@ export function buildDualTrackTrendChartOption(
               name: '周训练总负荷',
               min: 0,
               max: maxLoad,
-              nameTextStyle: { color: '#62666D', fontSize: 11 },
-              axisLabel: { color: '#62666D', fontSize: 11 },
-              splitLine: { lineStyle: { color: 'rgba(255, 255, 255, 0.05)', type: 'dashed' } },
+              nameTextStyle: { color: p.axisName, fontSize: 11 },
+              axisLabel: { color: p.axisText, fontSize: 11 },
+              splitLine: { lineStyle: { color: p.splitLine, type: 'dashed' } },
             },
           ]
         : [
@@ -324,9 +327,9 @@ export function buildDualTrackTrendChartOption(
               min: 0,
               max: 100,
               interval: 20,
-              nameTextStyle: { color: '#62666D', fontSize: 11 },
-              axisLabel: { color: '#62666D', fontSize: 11 },
-              splitLine: { lineStyle: { color: 'rgba(255, 255, 255, 0.05)', type: 'dashed' } },
+              nameTextStyle: { color: p.axisName, fontSize: 11 },
+              axisLabel: { color: p.axisText, fontSize: 11 },
+              splitLine: { lineStyle: { color: p.splitLine, type: 'dashed' } },
             },
           ]
 
@@ -341,10 +344,10 @@ export function buildDualTrackTrendChartOption(
     },
     tooltip: {
       trigger: 'axis',
-      backgroundColor: '#111215',
-      borderColor: 'rgba(255, 255, 255, 0.12)',
+      backgroundColor: p.tooltipBg,
+      borderColor: p.tooltipBorder,
       borderWidth: 1,
-      textStyle: { color: '#F7F8F8', fontSize: 12 },
+      textStyle: { color: p.tooltipText, fontSize: 12 },
       formatter: (params: unknown) => {
         const list = Array.isArray(params) ? params : [params]
         const first = list[0] as { dataIndex?: number } | undefined
@@ -353,13 +356,13 @@ export function buildDualTrackTrendChartOption(
           return ''
         }
         const tag = week.is_forecast
-          ? '<span style="color:#828FFF;font-weight:600;">[未来预测 · 虚线]</span>'
-          : '<span style="color:#4ADE80;font-weight:600;">[历史实测 · 实线]</span>'
+          ? `<span style="color:${p.tooltipTagForecast};font-weight:600;">[未来预测 · 虚线]</span>`
+          : `<span style="color:${p.tooltipTagHistory};font-weight:600;">[历史实测 · 实线]</span>`
         return [
           `<div style="font-weight:600;margin-bottom:4px;">${week.week_label} (${week.week_start_date} ~ ${week.week_end_date}) ${tag}</div>`,
-          `<div>周训练负荷：<b style="color:#828FFF;">${week.weekly_load.toFixed(1)}</b></div>`,
-          `<div>周均动作质量分：<b style="color:#4ADE80;">${week.avg_quality_score.toFixed(1)}</b> / 100</div>`,
-          `<div>周均综合准备度：<b style="color:#FBBF24;">${week.avg_readiness_score.toFixed(1)}</b> / 100</div>`,
+          `<div>周训练负荷：<b style="color:${p.tooltipValueAccent};">${week.weekly_load.toFixed(1)}</b></div>`,
+          `<div>周均动作质量分：<b style="color:${p.tooltipValueQuality};">${week.avg_quality_score.toFixed(1)}</b> / 100</div>`,
+          `<div>周均综合准备度：<b style="color:${p.tooltipValueReadiness};">${week.avg_readiness_score.toFixed(1)}</b> / 100</div>`,
           !week.is_forecast ? `<div>记录会话数：<b>${week.sessions_count}</b> 次</div>` : '',
         ].join('')
       },
@@ -367,16 +370,16 @@ export function buildDualTrackTrendChartOption(
     legend: {
       top: 4,
       left: 'center',
-      textStyle: { color: '#8A8F98', fontSize: 11 },
+      textStyle: { color: p.legendText, fontSize: 11 },
       itemWidth: 20,
     },
     xAxis: {
       type: 'category',
       boundaryGap: false,
       data: xLabels,
-      axisLine: { lineStyle: { color: 'rgba(255, 255, 255, 0.1)' } },
+      axisLine: { lineStyle: { color: p.axisLine } },
       axisLabel: {
-        color: '#8A8F98',
+        color: p.axisText,
         fontSize: 11,
         fontWeight: 500,
       },

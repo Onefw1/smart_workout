@@ -58,7 +58,7 @@ onBeforeUnmount(() => {
   >
     <button
       type="button"
-      class="inline-flex h-[18px] w-[18px] items-center justify-center rounded-full border border-slate-300 bg-white text-[12px] font-medium leading-none text-slate-500 transition-colors hover:border-slate-400 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-linear-accent/50 dark:border-white/[0.16] dark:bg-white/[0.05] dark:text-slate-300 dark:hover:border-white/[0.3] dark:hover:text-white"
+      class="inline-flex h-[18px] w-[18px] items-center justify-center rounded-full border border-slate-300 bg-white text-[12px] font-medium leading-none text-slate-500 transition-colors hover:border-slate-400 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-linear-accent/50 dark:border-tint/[0.16] dark:bg-tint/[0.05] dark:text-slate-300 dark:hover:border-tint/[0.3] dark:hover:text-white"
       :aria-label="props.label"
       :aria-expanded="open"
       :aria-describedby="open ? tipId : undefined"
@@ -74,7 +74,7 @@ onBeforeUnmount(() => {
         v-if="open"
         :id="tipId"
         role="tooltip"
-        class="pointer-events-none absolute top-full z-40 mt-1.5 w-64 max-w-[min(18rem,calc(100vw-2rem))] rounded-lg border border-slate-200 bg-white px-3 py-2 text-left text-[11px] font-normal normal-case leading-relaxed tracking-normal text-slate-700 shadow-lg shadow-slate-900/10 dark:border-white/[0.14] dark:bg-[#1A1C20] dark:text-slate-100 dark:shadow-black/50"
+        class="pointer-events-none absolute top-full z-40 mt-1.5 w-64 max-w-[min(18rem,calc(100vw-2rem))] rounded-lg border border-slate-200 bg-white px-3 py-2 text-left text-[11px] font-normal normal-case leading-relaxed tracking-normal text-slate-700 shadow-lg shadow-slate-900/10 dark:border-tint/[0.14] dark:bg-[#1A1C20] dark:text-slate-100 dark:shadow-black/50"
         :class="props.align === 'right' ? 'right-0' : 'left-0'"
       >
         {{ props.text }}

@@ -28,7 +28,7 @@ function getLaunchExerciseLabel(code: VisionExerciseCode | null): string {
 <template>
   <article class="linear-card rounded-xl p-4 lg:p-5">
     <div
-      class="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-3.5"
+      class="flex flex-wrap items-center justify-between gap-3 border-b border-tint/[0.06] pb-3.5"
     >
       <div class="flex flex-wrap items-center gap-2">
         <h3 class="text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
@@ -40,7 +40,7 @@ function getLaunchExerciseLabel(code: VisionExerciseCode | null): string {
       </div>
       <RouterLink
         to="/plan"
-        class="rounded-md border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 text-[11px] font-medium text-linear-muted transition hover:border-linear-accent/45 hover:text-indigo-200"
+        class="rounded-md border border-tint/[0.08] bg-tint/[0.03] px-2.5 py-1 text-[11px] font-medium text-linear-muted transition hover:border-linear-accent/45 hover:text-indigo-200"
       >
         重新规划整周 →
       </RouterLink>
@@ -53,8 +53,8 @@ function getLaunchExerciseLabel(code: VisionExerciseCode | null): string {
         class="relative flex flex-col justify-between rounded-lg border p-3 transition-colors"
         :class="
           isTodayCard(day)
-            ? 'border-linear-accent/55 bg-linear-accent/[0.07] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
-            : 'border-white/[0.06] bg-linear-panel hover:border-white/[0.11]'
+            ? 'border-linear-accent/55 bg-linear-accent/[0.07] shadow-inset-highlight'
+            : 'border-tint/[0.06] bg-linear-panel hover:border-tint/[0.11]'
         "
       >
         <div
@@ -85,7 +85,7 @@ function getLaunchExerciseLabel(code: VisionExerciseCode | null): string {
             <span
               v-for="muscle in day.target_muscles"
               :key="muscle"
-              class="rounded border border-white/[0.06] bg-white/[0.03] px-1.5 py-0.5 text-[10px] text-linear-muted"
+              class="rounded border border-tint/[0.06] bg-tint/[0.03] px-1.5 py-0.5 text-[10px] text-linear-muted"
             >
               {{ MUSCLE_NAME_MAP[muscle] }}
             </span>
@@ -94,12 +94,12 @@ function getLaunchExerciseLabel(code: VisionExerciseCode | null): string {
           <!-- Exercise List -->
           <div
             v-if="day.exercises.length > 0"
-            class="space-y-1.5 border-t border-white/[0.06] pt-2"
+            class="space-y-1.5 border-t border-tint/[0.06] pt-2"
           >
             <div
               v-for="ex in day.exercises"
               :key="ex.exercise_code"
-              class="rounded-md border border-white/[0.05] bg-linear-canvas/70 px-2 py-1.5 text-[11px]"
+              class="rounded-md border border-tint/[0.05] bg-linear-canvas/70 px-2 py-1.5 text-[11px]"
             >
               <div class="flex items-center justify-between gap-1">
                 <span class="truncate font-medium text-linear-ink">{{ ex.name }}</span>
@@ -115,13 +115,13 @@ function getLaunchExerciseLabel(code: VisionExerciseCode | null): string {
               </p>
             </div>
           </div>
-          <p v-else class="border-t border-white/[0.06] pt-2 text-[11px] text-linear-subtle">
+          <p v-else class="border-t border-tint/[0.06] pt-2 text-[11px] text-linear-subtle">
             完全休息，促进肌糖原与神经系统超量恢复。
           </p>
         </div>
 
         <!-- Footer: Duration + Quick Launch Button -->
-        <div class="mt-3 space-y-2 border-t border-white/[0.06] pt-2.5">
+        <div class="mt-3 space-y-2 border-t border-tint/[0.06] pt-2.5">
           <div
             class="flex items-center justify-between font-mono text-[10px] tabular-nums text-linear-subtle"
           >

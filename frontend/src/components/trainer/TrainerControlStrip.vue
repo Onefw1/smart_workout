@@ -70,7 +70,7 @@ defineExpose({ triggerLocalVideoPicker })
         <slot name="target-reps" />
 
         <div
-          class="inline-flex rounded-lg border border-white/[0.07] bg-linear-canvas p-0.5"
+          class="inline-flex rounded-lg border border-tint/[0.07] bg-linear-canvas p-0.5"
           role="group"
           aria-label="视频输入源切换"
         >
@@ -139,8 +139,8 @@ defineExpose({ triggerLocalVideoPicker })
         class="flex flex-col justify-between rounded-lg border px-3 py-2 text-left transition"
         :class="
           exerciseCode === item.code
-            ? 'border-linear-accent/60 bg-linear-accent/[0.14] text-linear-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
-            : 'border-white/[0.06] bg-linear-panel text-linear-muted hover:border-white/[0.12] hover:bg-linear-hover hover:text-linear-ink'
+            ? 'border-linear-accent/60 bg-linear-accent/[0.14] text-linear-ink shadow-inset-highlight'
+            : 'border-tint/[0.06] bg-linear-panel text-linear-muted hover:border-tint/[0.12] hover:bg-linear-hover hover:text-linear-ink'
         "
         @click="switchExercise(item.code)"
       >
@@ -151,7 +151,7 @@ defineExpose({ triggerLocalVideoPicker })
             :class="
               exerciseCode === item.code
                 ? 'border-linear-accent/45 bg-linear-canvas/70 text-indigo-200'
-                : 'border-white/[0.07] bg-linear-canvas/60 text-linear-subtle'
+                : 'border-tint/[0.07] bg-linear-canvas/60 text-linear-subtle'
             "
           >
             {{ item.recommendedView === 'side' ? '侧面' : '正面/斜侧' }}
@@ -162,7 +162,7 @@ defineExpose({ triggerLocalVideoPicker })
           <span
             v-for="tag in item.targetMuscleTags.slice(0, 2)"
             :key="tag"
-            class="rounded border border-white/[0.06] bg-white/[0.03] px-1.5 py-0.5 text-[10px] text-linear-muted"
+            class="rounded border border-tint/[0.06] bg-tint/[0.03] px-1.5 py-0.5 text-[10px] text-linear-muted"
           >
             {{ tag }}
           </span>

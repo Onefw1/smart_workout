@@ -3,11 +3,14 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as echarts from 'echarts'
 import { buildRepTimelineChartOption } from '@/components/reviewFormatters'
 import type { SessionReviewDetail } from '@/services/types'
+import { useThemeStore } from '@/stores/themeStore'
 
 const props = defineProps<{
   detail: SessionReviewDetail
   selectedRepIndex: number | null
 }>()
+
+const themeStore = useThemeStore()
 
 const emit = defineEmits<{
   (e: 'select-rep', repIndex: number): void
@@ -21,7 +24,11 @@ function renderChart(): void {
   if (!chartInstance) {
     return
   }
-  const option = buildRepTimelineChartOption(props.detail, props.selectedRepIndex)
+  const option = buildRepTimelineChartOption(
+    props.detail,
+    props.selectedRepIndex,
+    themeStore.theme,
+  )
   chartInstance.setOption(option, { notMerge: true })
 }
 
@@ -50,7 +57,7 @@ onMounted(() => {
 })
 
 watch(
-  [() => props.detail, () => props.selectedRepIndex],
+  [() => props.detail, () => props.selectedRepIndex, () => themeStore.themeRevision],
   () => {
     renderChart()
   },
@@ -68,7 +75,7 @@ onBeforeUnmount(() => {
 <template>
   <article class="linear-card rounded-xl p-4 lg:p-5">
     <div
-      class="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-3.5"
+      class="flex flex-wrap items-center justify-between gap-3 border-b border-tint/[0.06] pb-3.5"
     >
       <h3 class="text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
         逐次动作质量分与发力时长双指标时间轴
@@ -90,7 +97,7 @@ onBeforeUnmount(() => {
           {{ detail.inflection_message }}
         </span>
         <span
-          class="rounded-md border border-white/[0.07] bg-white/[0.03] px-2.5 py-1 text-linear-muted"
+          class="rounded-md border border-tint/[0.07] bg-tint/[0.03] px-2.5 py-1 text-linear-muted"
         >
           点击任意数据点切换下方抓拍诊断
         </span>
@@ -105,7 +112,7 @@ onBeforeUnmount(() => {
     />
 
     <!-- Quick Rep Selection Strip (Accessible & Instant Red-Dot Linkage) -->
-    <div class="mt-3 flex flex-wrap items-center gap-1.5 border-t border-white/[0.06] pt-3">
+    <div class="mt-3 flex flex-wrap items-center gap-1.5 border-t border-tint/[0.06] pt-3">
       <span class="text-[11px] text-linear-subtle">快速定位：</span>
       <button
         v-for="rep in detail.reps"
@@ -114,12 +121,12 @@ onBeforeUnmount(() => {
         class="inline-flex items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-[11px] tabular-nums transition"
         :class="
           selectedRepIndex === rep.rep_index
-            ? 'border-linear-accent/65 bg-linear-accent/[0.18] font-medium text-white'
+            ? 'border-linear-accent/65 bg-linear-accent/[0.14] font-medium text-linear-accent-soft'
             : rep.is_inflection_point
               ? 'border-athletic-crimson/45 bg-athletic-crimson/[0.12] text-rose-200 hover:bg-athletic-crimson/[0.2]'
               : rep.is_anomalous
                 ? 'border-athletic-crimson/30 bg-athletic-crimson/[0.06] text-rose-200 hover:border-athletic-crimson/50'
-                : 'border-white/[0.07] bg-linear-panel text-linear-muted hover:border-white/[0.14] hover:text-linear-ink'
+                : 'border-tint/[0.07] bg-linear-panel text-linear-muted hover:border-tint/[0.14] hover:text-linear-ink'
         "
         @click="emit('select-rep', rep.rep_index)"
       >

@@ -173,9 +173,9 @@ const todayPlanStatusClass = computed(() => {
     return 'border-athletic-emerald/35 bg-athletic-emerald/[0.08] text-emerald-200'
   }
   if (status === 'rest') {
-    return 'border-white/[0.08] bg-white/[0.03] text-linear-muted'
+    return 'border-tint/[0.08] bg-tint/[0.03] text-linear-muted'
   }
-  return 'border-white/[0.1] bg-white/[0.04] text-linear-ink'
+  return 'border-tint/[0.1] bg-tint/[0.04] text-linear-ink'
 })
 
 async function loadDashboardData(preserveMuscleSelection = false): Promise<void> {
@@ -432,7 +432,7 @@ onBeforeUnmount(() => {
       </div>
       <button
         type="button"
-        class="rounded-lg border border-athletic-crimson/45 bg-athletic-crimson/20 px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-athletic-crimson/30"
+        class="rounded-lg border border-athletic-crimson/45 bg-athletic-crimson/20 px-3.5 py-1.5 text-xs font-medium text-rose-100 transition hover:bg-athletic-crimson/30"
         @click="loadDashboardData(false)"
       >
         重新加载
@@ -445,11 +445,11 @@ onBeforeUnmount(() => {
         <div
           v-for="idx in 3"
           :key="idx"
-          class="h-36 animate-pulse rounded-xl border border-white/[0.06] bg-linear-surface"
+          class="h-36 animate-pulse rounded-xl border border-tint/[0.06] bg-linear-surface"
         />
       </div>
       <div
-        class="h-[440px] animate-pulse rounded-xl border border-white/[0.06] bg-linear-surface"
+        class="h-[440px] animate-pulse rounded-xl border border-tint/[0.06] bg-linear-surface"
       />
     </div>
 
@@ -487,7 +487,7 @@ onBeforeUnmount(() => {
         <article class="linear-card flex flex-col justify-between rounded-xl p-4 xl:col-span-5">
           <div class="space-y-3.5">
             <div
-              class="flex flex-wrap items-start justify-between gap-2 border-b border-white/[0.06] pb-3"
+              class="flex flex-wrap items-start justify-between gap-2 border-b border-tint/[0.06] pb-3"
             >
               <div class="min-w-0">
                 <p class="font-mono text-[11px] text-linear-subtle">
@@ -500,7 +500,7 @@ onBeforeUnmount(() => {
               <div class="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
                 <RouterLink
                   to="/plan"
-                  class="rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-1 text-[11px] font-medium text-linear-muted transition hover:border-linear-accent/45 hover:text-indigo-200"
+                  class="rounded-md border border-tint/[0.08] bg-tint/[0.03] px-2 py-1 text-[11px] font-medium text-linear-muted transition hover:border-linear-accent/45 hover:text-indigo-200"
                 >
                   规划整周课表 →
                 </RouterLink>
@@ -537,11 +537,11 @@ onBeforeUnmount(() => {
             </div>
 
             <!-- Exercises Linear List -->
-            <div class="divide-y divide-white/[0.05] overflow-hidden rounded-lg border border-white/[0.06] bg-linear-panel">
+            <div class="divide-y divide-tint/[0.05] overflow-hidden rounded-lg border border-tint/[0.06] bg-linear-panel">
               <div
                 v-for="ex in overview.today_plan.exercises"
                 :key="ex.exercise_code"
-                class="flex items-center justify-between gap-3 px-3 py-2.5 transition-colors hover:bg-white/[0.025]"
+                class="flex items-center justify-between gap-3 px-3 py-2.5 transition-colors hover:bg-tint/[0.025]"
               >
                 <div class="min-w-0">
                   <div class="flex flex-wrap items-center gap-1.5">
@@ -575,7 +575,7 @@ onBeforeUnmount(() => {
           </div>
 
           <div
-            class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-3"
+            class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-tint/[0.06] pt-3"
           >
             <span class="text-[11px] text-linear-subtle">
               {{
@@ -660,7 +660,7 @@ onBeforeUnmount(() => {
           <!-- Idle Hint when no capsule selected -->
           <div
             v-if="!activeProposal && !isAdapting"
-            class="rounded-lg border border-dashed border-white/[0.09] bg-linear-canvas/40 px-4 py-6 text-center text-xs text-linear-subtle"
+            class="rounded-lg border border-dashed border-tint/[0.09] bg-linear-canvas/40 px-4 py-6 text-center text-xs text-linear-subtle"
           >
             选择上方状态胶囊，预览调整前后课表对比与推理依据。
           </div>
@@ -669,7 +669,7 @@ onBeforeUnmount(() => {
 
       <!-- 4. 运动安全声明（NG-07 非医疗诊断边界） -->
       <footer
-        class="rounded-lg border border-white/[0.05] bg-white/[0.015] px-4 py-2.5 text-[11px] leading-relaxed text-linear-subtle"
+        class="rounded-lg border border-tint/[0.05] bg-tint/[0.015] px-4 py-2.5 text-[11px] leading-relaxed text-linear-subtle"
       >
         <span class="font-medium text-linear-muted">运动安全提示：</span>
         {{ overview.safety_disclaimer }}

@@ -13,6 +13,7 @@ import {
   resolveTargetAzimuth,
   stepAzimuthTowards,
 } from '@/components/heatmap3d/muscleBody3dMapping'
+import { DEFAULT_THEME, getBody3dPalette, type ThemeMode } from '@/components/themeTokens'
 import type { FatigueLevel, MuscleGroupKey, MuscleViewSide } from '@/services/types'
 
 export interface MuscleRenderState {
@@ -23,6 +24,7 @@ export interface MuscleRenderState {
 
 export interface MuscleBody3dSceneOptions {
   reducedMotion: boolean
+  theme?: ThemeMode
 }
 
 interface MuscleMeshRecord {
@@ -64,6 +66,15 @@ export class MuscleBody3dScene {
   private readonly materials = new Set<THREE.Material>()
 
   private readonly reducedMotion: boolean
+  private theme: ThemeMode
+  private hemiLight: THREE.HemisphereLight | null = null
+  private keyLight: THREE.DirectionalLight | null = null
+  private fillLight: THREE.DirectionalLight | null = null
+  private rimLight: THREE.DirectionalLight | null = null
+  private baseMaterial: THREE.MeshStandardMaterial | null = null
+  private wireMaterial: THREE.MeshBasicMaterial | null = null
+  private pedestalInnerMat: THREE.MeshBasicMaterial | null = null
+  private pedestalOuterMat: THREE.MeshBasicMaterial | null = null
   private rafId: number | null = null
   private lastFrameTimestampMs = 0
   private targetAzimuth: number | null = null
@@ -108,6 +119,7 @@ export class MuscleBody3dScene {
 
   constructor(canvas: HTMLCanvasElement, options: MuscleBody3dSceneOptions) {
     this.reducedMotion = options.reducedMotion
+    this.theme = options.theme ?? DEFAULT_THEME
     this.isPageHidden = typeof document !== 'undefined' ? document.hidden : false
 
     this.renderer = new THREE.WebGLRenderer({
@@ -120,7 +132,7 @@ export class MuscleBody3dScene {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
-    this.renderer.toneMappingExposure = 1.08
+    this.renderer.toneMappingExposure = getBody3dPalette(this.theme).exposure
 
     this.scene = new THREE.Scene()
 
@@ -149,6 +161,7 @@ export class MuscleBody3dScene {
     this.buildPedestal()
     this.buildBaseMannequin()
     this.buildMuscleMeshes()
+    this.applyPalette(getBody3dPalette(this.theme))
 
     this.renderer.setSize(initialWidth, initialHeight, false)
 
@@ -161,32 +174,35 @@ export class MuscleBody3dScene {
   }
 
   private setupLights(): void {
-    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x17191e, 1.15)
-    this.scene.add(hemiLight)
+    const p = getBody3dPalette(this.theme)
+    this.hemiLight = new THREE.HemisphereLight(p.hemiSky, p.hemiGround, p.hemiIntensity)
+    this.scene.add(this.hemiLight)
 
-    const keyLight = new THREE.DirectionalLight(0xf8fafc, 1.35)
-    keyLight.position.set(2.4, 3.2, 3.0)
-    this.scene.add(keyLight)
+    this.keyLight = new THREE.DirectionalLight(p.keyColor, p.keyIntensity)
+    this.keyLight.position.set(2.4, 3.2, 3.0)
+    this.scene.add(this.keyLight)
 
-    const fillLight = new THREE.DirectionalLight(0xe0e7ff, 0.55)
-    fillLight.position.set(-2.5, 1.8, 2.2)
-    this.scene.add(fillLight)
+    this.fillLight = new THREE.DirectionalLight(p.fillColor, p.fillIntensity)
+    this.fillLight.position.set(-2.5, 1.8, 2.2)
+    this.scene.add(this.fillLight)
 
-    // Back indigo rim light for crisp dark-tech silhouette on rear muscles
-    const rimLight = new THREE.DirectionalLight(0x818cf8, 1.6)
-    rimLight.position.set(-1.8, 2.4, -3.2)
-    this.scene.add(rimLight)
+    // Back indigo rim light for crisp silhouette on rear muscles
+    this.rimLight = new THREE.DirectionalLight(p.rimColor, p.rimIntensity)
+    this.rimLight.position.set(-1.8, 2.4, -3.2)
+    this.scene.add(this.rimLight)
   }
 
   private buildPedestal(): void {
+    const p = getBody3dPalette(this.theme)
     const innerGeo = new THREE.RingGeometry(0.42, 0.432, 64)
     const innerMat = new THREE.MeshBasicMaterial({
-      color: 0x6366f1,
+      color: p.pedestalInnerColor,
       transparent: true,
-      opacity: 0.28,
+      opacity: p.pedestalInnerOpacity,
       side: THREE.DoubleSide,
       depthWrite: false,
     })
+    this.pedestalInnerMat = innerMat
     this.geometries.add(innerGeo)
     this.materials.add(innerMat)
     const innerRing = new THREE.Mesh(innerGeo, innerMat)
@@ -196,12 +212,13 @@ export class MuscleBody3dScene {
 
     const outerGeo = new THREE.RingGeometry(0.56, 0.568, 64)
     const outerMat = new THREE.MeshBasicMaterial({
-      color: 0x94a3b8,
+      color: p.pedestalOuterColor,
       transparent: true,
-      opacity: 0.14,
+      opacity: p.pedestalOuterOpacity,
       side: THREE.DoubleSide,
       depthWrite: false,
     })
+    this.pedestalOuterMat = outerMat
     this.geometries.add(outerGeo)
     this.materials.add(outerMat)
     const outerRing = new THREE.Mesh(outerGeo, outerMat)
@@ -211,18 +228,21 @@ export class MuscleBody3dScene {
   }
 
   private buildBaseMannequin(): void {
+    const p = getBody3dPalette(this.theme)
     const baseMaterial = new THREE.MeshStandardMaterial({
-      color: 0x1e2129,
-      roughness: 0.78,
-      metalness: 0.22,
+      color: p.bodyColor,
+      roughness: p.bodyRoughness,
+      metalness: p.bodyMetalness,
     })
     const wireMaterial = new THREE.MeshBasicMaterial({
-      color: 0x475569,
+      color: p.wireColor,
       wireframe: true,
       transparent: true,
-      opacity: 0.08,
+      opacity: p.wireOpacity,
       depthWrite: false,
     })
+    this.baseMaterial = baseMaterial
+    this.wireMaterial = wireMaterial
     this.materials.add(baseMaterial)
     this.materials.add(wireMaterial)
 
@@ -287,6 +307,55 @@ export class MuscleBody3dScene {
     }
 
     this.scene.add(group)
+  }
+
+  private applyPalette(p: ReturnType<typeof getBody3dPalette>): void {
+    this.renderer.toneMappingExposure = p.exposure
+    if (this.hemiLight) {
+      this.hemiLight.color.setHex(p.hemiSky)
+      this.hemiLight.groundColor.setHex(p.hemiGround)
+      this.hemiLight.intensity = p.hemiIntensity
+    }
+    if (this.keyLight) {
+      this.keyLight.color.setHex(p.keyColor)
+      this.keyLight.intensity = p.keyIntensity
+    }
+    if (this.fillLight) {
+      this.fillLight.color.setHex(p.fillColor)
+      this.fillLight.intensity = p.fillIntensity
+    }
+    if (this.rimLight) {
+      this.rimLight.color.setHex(p.rimColor)
+      this.rimLight.intensity = p.rimIntensity
+    }
+    if (this.baseMaterial) {
+      this.baseMaterial.color.setHex(p.bodyColor)
+      this.baseMaterial.roughness = p.bodyRoughness
+      this.baseMaterial.metalness = p.bodyMetalness
+    }
+    if (this.wireMaterial) {
+      this.wireMaterial.color.setHex(p.wireColor)
+      this.wireMaterial.opacity = p.wireOpacity
+    }
+    if (this.pedestalInnerMat) {
+      this.pedestalInnerMat.color.setHex(p.pedestalInnerColor)
+      this.pedestalInnerMat.opacity = p.pedestalInnerOpacity
+    }
+    if (this.pedestalOuterMat) {
+      this.pedestalOuterMat.color.setHex(p.pedestalOuterColor)
+      this.pedestalOuterMat.opacity = p.pedestalOuterOpacity
+    }
+  }
+
+  /** Re-lights the scene and re-tints the mannequin for the active theme. */
+  public applyTheme(theme: ThemeMode): void {
+    if (this.disposed) {
+      return
+    }
+    this.theme = theme
+    this.applyPalette(getBody3dPalette(theme))
+    this.needsRender = true
+    this.scheduleFrame()
   }
 
   public applyMuscleStates(states: Map<MuscleGroupKey, MuscleRenderState>): void {

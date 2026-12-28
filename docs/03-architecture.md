@@ -95,11 +95,18 @@ flowchart TB
 | 模块目录 | 职责与核心文件 | 约束说明 |
 | :--- | :--- | :--- |
 | `frontend/src/pages/` | 5 个一级页面：`DashboardPage.vue`、`ProfilePlanPage.vue`（`/plan` 整合页）、`TrainerPage.vue`、`SessionReviewPage.vue`、`AnalyticsPlanPage.vue` | 仅负责视图装配、状态订阅与事件分发；禁止直接写裸 `fetch` 或生物力学公式 |
-| `frontend/src/components/` | **布局**：`AppShell.vue`、`SideNavRail.vue`、`TopSandboxBar.vue`（联动展示当前角色头像）<br>**Dashboard**：`ReadinessKpiStrip.vue`、`MuscleHeatmapSvg.vue`、`StateCapsuleSelector.vue`、`PlanDiffCard.vue`<br>**画像与周计划**：`UserProfileCard.vue`、`AvatarPickerModal.vue`（或内联头像选择器 + 纯 TS 裁剪/预设工具 `profileFormatters.ts` / `avatarUtils.ts`）、`WeeklyPlanGenerator.vue`、`GuideSourceList.vue`<br>**复盘/趋势/课表**：`RepTimelineChart.vue`、`DualTrackTrendChart.vue`、`WeeklyPlanGrid.vue`、`AuditLogAccordion.vue`<br>**通用输入**：`NumericStepperInput.vue` + 纯 TS 控制器 `numericStepper.ts`<br>**纯 TS 格式化**：`dashboardFormatters.ts`、`reviewFormatters.ts`、`analyticsFormatters.ts`、`profileFormatters.ts` | 纯展示/受控交互组件；统一样式遵循暗黑运动科技主题（WCAG AA `≥ 4.5:1`） |
+| `frontend/src/components/` | **布局**：`AppShell.vue`、`SideNavRail.vue`、`TopSandboxBar.vue`（联动展示当前角色头像）<br>**Dashboard**：`ReadinessKpiStrip.vue`、`MuscleHeatmapSvg.vue`、`StateCapsuleSelector.vue`、`PlanDiffCard.vue`<br>**画像与周计划**：`UserProfileCard.vue`、`AvatarPickerModal.vue`（或内联头像选择器 + 纯 TS 裁剪/预设工具 `profileFormatters.ts` / `avatarUtils.ts`）、`WeeklyPlanGenerator.vue`、`GuideSourceList.vue`<br>**复盘/趋势/课表**：`RepTimelineChart.vue`、`DualTrackTrendChart.vue`、`WeeklyPlanGrid.vue`、`AuditLogAccordion.vue`<br>**通用输入**：`NumericStepperInput.vue` + 纯 TS 控制器 `numericStepper.ts`<br>**纯 TS 格式化**：`dashboardFormatters.ts`、`reviewFormatters.ts`、`analyticsFormatters.ts`、`profileFormatters.ts` | 纯展示/受控交互组件；统一样式遵循双主题 token（默认亮色、`html.dark` 暗黑，均满足 WCAG AA `≥ 4.5:1`），禁止散落硬编码色值 |
 | `frontend/src/components/heatmap3d/` | **纯 TS 数据与规则**：`muscleBody3dLayout.ts`（程序化底模与 10 肌群图元常量布局）、`muscleBody3dMapping.ts`（网格命名、三色材质样式、红区呼吸与最短路径方位角插值）<br>**three.js 适配层**：`muscleBody3dScene.ts`（`MuscleBody3dScene` 渲染、Raycaster 拾取、OrbitControls 与资源释放）<br>**Vue 适配层**：`MuscleBody3dStage.vue`（canvas 挂载、WebGL 检测回退、指针事件节流与生命周期） | 仅由 `MuscleHeatmapSvg.vue` 通过 `defineAsyncComponent` 动态懒加载并拆分为独立 chunk；纯 TS 文件严禁导入 `three`、Vue 或 DOM/BOM；不使用外部模型素材 |
 | `frontend/src/vision/` | **纯算法**：`types.ts`、`geometry.ts`、`exerciseRegistry.ts`、`squatStateMachine.ts`、`pushupStateMachine.ts`、`bicepCurlStateMachine.ts`、`shoulderPressStateMachine.ts`、`lungeStateMachine.ts`、`gluteBridgeStateMachine.ts`、`scoring.ts`、`repAggregator.ts`、`speechCooldown.ts`、`playbackClock.ts`（演示播放有效时钟/暂停/定位纯状态机）、`cameraRecordingSession.ts`（实时摄像头记录阶段状态机）、`monotonicTimestamp.ts`（MediaPipe 输入单调时间戳分配器）<br>**浏览器适配**：`poseRunner.ts`、`skeletonRenderer.ts`、`snapshotCapture.ts`、`speechSpeaker.ts`、`cameraCompositeRecorder.ts`（离屏合成画布 + `MediaRecorder` 适配） | 纯算法文件严禁导入 DOM/BOM/Vue/Pinia/MediaPipe 实例；所有时间戳显式传参 |
 | `frontend/src/services/` | `httpClient.ts`、`types.ts`、`systemApi.ts`、`sandboxApi.ts`、`profileApi.ts`、`dashboardApi.ts`、`plansApi.ts`、`sessionsApi.ts`、`analyticsApi.ts` | 字段名与枚举 100% 对齐 `docs/contracts/api-schema.yaml` |
-| `frontend/src/stores/` | `sandboxStore.ts`（当前角色、角色列表、头像同步与重置状态）、`trainerStore.ts`（预选动作、最近归档会话 ID） | 管理跨页面共享状态与沙盒角色联动刷新 |
+| `frontend/src/stores/` | `sandboxStore.ts`（当前角色、角色列表、头像同步与重置状态）、`trainerStore.ts`（预选动作、最近归档会话 ID）、`themeStore.ts`（主题 `light`/`dark`，默认 `light`，`localStorage` 持久化，`themeRevision` 驱动图表与 3D 重绘） | 管理跨页面共享状态与沙盒角色联动刷新；主题切换不触发任何后端请求、不受沙盒重置影响 |
+
+#### 3.1 双主题样式架构
+
+- **语义 token 层**：`frontend/src/style.css` 以 CSS 变量定义 `:root`（亮色，Linear 浅灰白）与 `html.dark`（暗黑，Linear 石墨黑）两套值；`tailwind.config.js` 将 `linear-*`、`tint` 等颜色映射到 `rgb(var(--token) / <alpha-value>)`。组件仍使用 `bg-linear-panel` 等语义类，主题切换只切换 `html` 上的 `dark` 类。
+- **状态与防闪烁**：`themeStore.ts` 读写 `localStorage`（键 `sfc:theme`）并同步 `document.documentElement.classList`；`index.html` 内联首屏前置脚本在应用挂载前套用已存主题。默认亮色，不读取 `prefers-color-scheme` 自动覆盖用户选择。
+- **可视化调色板注入**：ECharts option、3D 场景光照/材质、SVG 热力图与训练页 Canvas 叠加层均从 `themeStore` 派生调色板（纯 TS 调色板模块可离线单测），随 `themeRevision` 重绘；`frontend/src/vision/` 纯算法模块保持零 DOM 耦合，渲染配色由适配层注入。
+- **内容边界**：6 款 SVG 预设头像与预录沙盒视频本身属于内容资源，不随主题重绘；仅其容器边框与背景走主题 token。
 
 ---
 

@@ -35,7 +35,7 @@ const currentRouteName = computed(() => String(route.name ?? ''))
         </div>
       </div>
       <span
-        class="hidden rounded border border-white/[0.08] bg-white/[0.03] px-1.5 py-0.5 font-mono text-[10px] text-linear-muted lg:inline-block"
+        class="hidden rounded border border-tint/[0.08] bg-tint/[0.03] px-1.5 py-0.5 font-mono text-[10px] text-linear-muted lg:inline-block"
       >
         v1.0
       </span>
@@ -58,8 +58,8 @@ const currentRouteName = computed(() => String(route.name ?? ''))
         class="group relative flex items-center justify-center rounded-md px-2 py-1.5 text-[13px] font-medium transition-colors lg:justify-between"
         :class="
           currentRouteName === item.name
-            ? 'bg-white/[0.07] text-linear-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] ring-1 ring-white/[0.08]'
-            : 'text-linear-muted hover:bg-white/[0.04] hover:text-linear-ink'
+            ? 'bg-tint/[0.07] text-linear-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] ring-1 ring-tint/[0.08]'
+            : 'text-linear-muted hover:bg-tint/[0.04] hover:text-linear-ink'
         "
       >
         <span
@@ -88,8 +88,8 @@ const currentRouteName = computed(() => String(route.name ?? ''))
         </span>
 
         <span
-          class="hidden rounded border border-white/[0.06] bg-white/[0.02] px-1 py-0.5 font-mono text-[10px] leading-none text-linear-subtle lg:inline-block"
-          :class="currentRouteName === item.name ? 'border-white/[0.12] text-linear-muted' : ''"
+          class="hidden rounded border border-tint/[0.06] bg-tint/[0.02] px-1 py-0.5 font-mono text-[10px] leading-none text-linear-subtle lg:inline-block"
+          :class="currentRouteName === item.name ? 'border-tint/[0.12] text-linear-muted' : ''"
         >
           {{ item.shortcut }}
         </span>
@@ -97,10 +97,10 @@ const currentRouteName = computed(() => String(route.name ?? ''))
     </nav>
 
     <!-- Bottom System Status Footer -->
-    <div class="mt-auto space-y-2 border-t border-white/[0.06] pt-3">
+    <div class="mt-auto space-y-2 border-t border-tint/[0.06] pt-3">
       <div
         v-if="sandboxStore.health"
-        class="hidden rounded-lg border border-white/[0.06] bg-white/[0.02] px-2.5 py-2 lg:block"
+        class="hidden rounded-lg border border-tint/[0.06] bg-tint/[0.02] px-2.5 py-2 lg:block"
       >
         <div class="flex items-center justify-between text-[11px]">
           <span class="flex items-center gap-1.5 text-linear-muted">
@@ -120,7 +120,7 @@ const currentRouteName = computed(() => String(route.name ?? ''))
       </div>
 
       <div
-        class="flex items-center justify-center rounded-md border border-white/[0.06] bg-white/[0.02] px-2 py-1 font-mono text-[10px] text-linear-subtle lg:hidden"
+        class="flex items-center justify-center rounded-md border border-tint/[0.06] bg-tint/[0.02] px-2 py-1 font-mono text-[10px] text-linear-subtle lg:hidden"
       >
         v1.0
       </div>

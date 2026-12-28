@@ -14,7 +14,7 @@
 
 ## 1. 全链路需求—验收—测试追溯矩阵
 
-下表完整打通全部 12 项功能需求（`FR-01` ~ `FR-12`）与 7 项非功能需求（`NFR-01` ~ `NFR-07`）到每一条量化验收标准（`AC-01-1` ~ `AC-12-2`、`AC-NFR-01` ~ `AC-NFR-05`）、具体测试文件与用例函数名及自动化层级。
+下表完整打通全部 12 项功能需求（`FR-01` ~ `FR-12`）与 7 项非功能需求（`NFR-01` ~ `NFR-07`）到每一条量化验收标准（`AC-01-1` ~ `AC-12-2`、`AC-NFR-01` ~ `AC-NFR-06`）、具体测试文件与用例函数名及自动化层级。
 
 | 需求编号 | 验收编号 | 对应测试文件与测试用例名称 | 自动化层级 | 追溯状态（全量闭环） |
 | :--- | :--- | :--- | :--- | :--- |
@@ -65,7 +65,8 @@
 | `NFR-03` | `AC-NFR-02` | `backend/tests/integration/test_performance_sla.py::test_5_read_endpoints_p95_under_200ms` | `Pytest Integration` | `已完成（5 个核心读接口各连续 20 次请求 P95 耗时均 ≤ 200 ms、0% 错误率通过）` |
 | `NFR-04` | `AC-NFR-03` | `frontend/tests/vision/decouplingGuard.spec.ts::pure_vision_modules_have_zero_dom_imports` + `backend/tests/unit/test_architecture_boundaries.py::test_layer_dependencies_and_zero_gpu_packages` | `Vitest Unit` + `Pytest Unit` | `已完成（纯视觉零 DOM 守卫、后端严格单向 DAG 守卫及零服务端 GPU 包守卫全量通过）` |
 | `NFR-05` | `AC-NFR-04` | `backend/tests/integration/test_migrations_and_seeds.py::test_alembic_upgrade_head_on_empty_sqlite_and_pg_compat` | `Pytest Integration` | `已完成（空白 SQLite 迁移、幂等灌数及 PostgreSQL 方言兼容性检查全量通过）` |
-| `NFR-06`, `NFR-07` | `AC-NFR-05` | `backend/tests/integration/test_sandbox_api.py::test_health_endpoint_reports_ok_and_rule_only_without_api_key` + `frontend/tests/apiContract.spec.ts` + `.github/workflows/ci.yml` + 浏览器暗黑视口巡检 `M-12`（Docker 为后续可选阶段） | `Pytest Integration` + `Vitest Unit` + `Manual/Sandbox` | `已完成本地原生与 CI 闭环（全 4 页面暗黑运动科技风格与 CI 门禁均已落地，`/health` 启动探活通过；浏览器 1280×720 / 1920×1080 人工巡检见 M-12，Docker 容器化为后续可选阶段）` |
+| `NFR-06`, `NFR-07` | `AC-NFR-05` | `backend/tests/integration/test_sandbox_api.py::test_health_endpoint_reports_ok_and_rule_only_without_api_key` + `frontend/tests/apiContract.spec.ts` + `.github/workflows/ci.yml` + 浏览器双主题视口巡检 `M-12`（Docker 为后续可选阶段） | `Pytest Integration` + `Vitest Unit` + `Manual/Sandbox` | `已完成本地原生与 CI 闭环（5 页面亮色默认 / 暗黑切换双主题与 CI 门禁均已落地，`/health` 启动探活通过；浏览器 1280×720 / 1920×1080 人工双主题巡检见 M-12，Docker 容器化为后续可选阶段）` |
+| `NFR-07` | `AC-NFR-06` | `frontend/tests/theme.spec.ts`（双主题 token 对比度、store 默认亮色/切换/持久化、图表与 3D 调色板输出） + 浏览器双主题巡检 `M-12` | `Vitest Unit (纯 Node)` + `Manual/Sandbox` | `已完成（双主题语义 token 对比度均 ≥ 4.5:1，默认亮色、localStorage 持久化、沙盒重置不影响主题、5 页与图表/3D/训练叠加层适配通过；人工巡检见 M-12）` |
 
 ---
 
@@ -105,6 +106,10 @@
    - 通过静态源码守卫确认纯 TS 模块零 `three`/Vue/DOM/BOM 引用、`MuscleHeatmapSvg.vue` 懒加载 `MuscleBody3dStage.vue` 且页面层不静态导入 `three`。
 8. **通用可编辑数字步进组件纯算法单测（`tests/numericStepper.spec.ts`，对应 `AC-06-7`）**：
    - 校验整数/小数精度推断与 `inputmode`、编辑态允许暂时清空而不强制弹回、`blur`/`Enter` 过滤单位字符与 `[min, max]` 钳制、空值/非法值回退原合法值、`- / +` 边界禁用及双主题样式契约。
+9. **双主题 token 与主题状态单测（`tests/theme.spec.ts`，对应 `AC-NFR-06`）**：
+   - 校验亮/暗两套主题的语义 token 表（画布、面板、卡片、主/次/弱文字、状态文字、边框、叠层、色档）关键前景/背景对比度均 `≥ 4.5:1`（纯函数 WCAG 相对亮度公式，无 DOM）；
+   - 校验 `themeStore` 默认 `light`、`toggleTheme` 在亮/暗间切换并写入 `localStorage`、初始读取非法值回退亮色、`themeRevision` 随切换递增；
+   - 校验 ECharts / 3D / SVG 热力图 / 训练叠加层调色板在双主题下返回各自完整且不相同的颜色集合，且纯 TS 调色板模块零 DOM/BOM 引用。
 
 ### 2.2 后端 Pytest 分层测试策略
 

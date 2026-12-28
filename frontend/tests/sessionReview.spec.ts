@@ -125,9 +125,16 @@ describe('Session Review timeline & formatters (FR-09 / FR-10)', () => {
     }>
     const scoreSeries = series.find((s) => s.name === '动作质量分')
     expect(scoreSeries).toBeDefined()
-    expect(scoreSeries!.data[0]!.itemStyle.color).toBe('#22C55E')
-    expect(scoreSeries!.data[1]!.itemStyle.color).toBe('#F43F5E')
+    // Default theme is light: deeper green / rose shades for readable contrast on light surfaces.
+    expect(scoreSeries!.data[0]!.itemStyle.color).toBe('#16A34A')
+    expect(scoreSeries!.data[1]!.itemStyle.color).toBe('#E11D48')
     expect(scoreSeries!.markLine?.data.some((m) => m.xAxis === '第 2 次')).toBe(true)
+
+    const darkOption = buildRepTimelineChartOption(makeSampleDetail(true), 2, 'dark')
+    const darkSeries = darkOption.series as typeof series
+    const darkScoreSeries = darkSeries.find((s) => s.name === '动作质量分')
+    expect(darkScoreSeries!.data[0]!.itemStyle.color).toBe('#22C55E')
+    expect(darkScoreSeries!.data[1]!.itemStyle.color).toBe('#F43F5E')
 
     const stableOption = buildRepTimelineChartOption(makeSampleDetail(false), 1)
     const stableScoreSeries = (stableOption.series as typeof series).find(

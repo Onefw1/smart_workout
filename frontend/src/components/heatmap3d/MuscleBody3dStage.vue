@@ -5,6 +5,9 @@ import {
   type MuscleRenderState,
 } from '@/components/heatmap3d/muscleBody3dScene'
 import type { MuscleFatigueItem, MuscleGroupKey, MuscleViewSide } from '@/services/types'
+import { useThemeStore } from '@/stores/themeStore'
+
+const themeStore = useThemeStore()
 
 const props = defineProps<{
   muscles: MuscleFatigueItem[]
@@ -170,6 +173,13 @@ watch(
   },
 )
 
+watch(
+  () => themeStore.theme,
+  (nextTheme) => {
+    sceneInstance?.applyTheme(nextTheme)
+  },
+)
+
 onMounted(() => {
   if (!detectWebGlSupport()) {
     emit('fallback', 'webgl_unavailable')
@@ -189,7 +199,10 @@ onMounted(() => {
       : false
 
   try {
-    sceneInstance = new MuscleBody3dScene(canvas, { reducedMotion })
+    sceneInstance = new MuscleBody3dScene(canvas, {
+      reducedMotion,
+      theme: themeStore.theme,
+    })
   } catch {
     sceneInstance = null
     emit('fallback', 'init_failed')
@@ -252,7 +265,7 @@ onBeforeUnmount(() => {
     >
       <span class="hidden text-[10px] text-linear-subtle sm:inline">拖拽旋转 · 滚轮缩放</span>
       <div
-        class="inline-flex overflow-hidden rounded-md border border-white/[0.08] bg-linear-panel/90 text-[10px] backdrop-blur"
+        class="inline-flex overflow-hidden rounded-md border border-tint/[0.08] bg-linear-panel/90 text-[10px] backdrop-blur"
       >
         <button
           type="button"
@@ -260,7 +273,7 @@ onBeforeUnmount(() => {
           :class="
             activeFaceHint === 'front'
               ? 'bg-linear-accent/25 text-indigo-100'
-              : 'text-linear-muted hover:bg-white/[0.05] hover:text-linear-ink'
+              : 'text-linear-muted hover:bg-tint/[0.05] hover:text-linear-ink'
           "
           @click="onFocusSideButton('front')"
         >
@@ -268,11 +281,11 @@ onBeforeUnmount(() => {
         </button>
         <button
           type="button"
-          class="border-l border-white/[0.08] px-2 py-1 font-medium transition-colors"
+          class="border-l border-tint/[0.08] px-2 py-1 font-medium transition-colors"
           :class="
             activeFaceHint === 'back'
               ? 'bg-linear-accent/25 text-indigo-100'
-              : 'text-linear-muted hover:bg-white/[0.05] hover:text-linear-ink'
+              : 'text-linear-muted hover:bg-tint/[0.05] hover:text-linear-ink'
           "
           @click="onFocusSideButton('back')"
         >

@@ -106,7 +106,7 @@ onMounted(() => {
       <span>{{ errorMessage }}</span>
       <button
         type="button"
-        class="rounded-md border border-athletic-crimson/45 bg-athletic-crimson/20 px-3 py-1 font-medium text-white"
+        class="rounded-md border border-athletic-crimson/45 bg-athletic-crimson/20 px-3 py-1 font-medium text-rose-100"
         @click="loadAnalyticsData"
       >
         重新加载
@@ -115,9 +115,9 @@ onMounted(() => {
 
     <!-- Loading Skeleton -->
     <div v-else-if="isLoading && !trends" class="space-y-4">
-      <div class="h-24 animate-pulse rounded-xl border border-white/[0.06] bg-linear-surface" />
-      <div class="h-[420px] animate-pulse rounded-xl border border-white/[0.06] bg-linear-surface" />
-      <div class="h-64 animate-pulse rounded-xl border border-white/[0.06] bg-linear-surface" />
+      <div class="h-24 animate-pulse rounded-xl border border-tint/[0.06] bg-linear-surface" />
+      <div class="h-[420px] animate-pulse rounded-xl border border-tint/[0.06] bg-linear-surface" />
+      <div class="h-64 animate-pulse rounded-xl border border-tint/[0.06] bg-linear-surface" />
     </div>
 
     <template v-else-if="trends && weeklyPlan && auditLogs">

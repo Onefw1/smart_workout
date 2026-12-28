@@ -31,6 +31,7 @@ import {
 } from './cameraRecordingSession'
 import { OffscreenSnapshotCapturer, type CapturedRepSnapshot } from './snapshotCapture'
 import { VoiceCoachSpeaker } from './speechSpeaker'
+import { POSE_HUD_PALETTES, type PoseHudPalette } from '@/components/themeTokens'
 import type { InputSource, PersonaKey, SessionCreateRequest } from '@/services/types'
 
 const MEDIAPIPE_WASM_PATH = '/mediapipe/wasm'
@@ -144,6 +145,7 @@ export class PoseWorkoutRunner {
   private frameTimestamps: number[] = []
   private totalRenderedFrames = 0
   private fpsStartMs = 0
+  private hudPalette: PoseHudPalette = POSE_HUD_PALETTES.light
 
   constructor(callbacks: PoseRunnerCallbacks) {
     this.callbacks = callbacks
@@ -163,6 +165,10 @@ export class PoseWorkoutRunner {
 
   setTargetReps(targetReps: number): void {
     this.targetReps = Math.max(1, targetReps)
+  }
+
+  setHudPalette(palette: PoseHudPalette): void {
+    this.hudPalette = palette
   }
 
   attachElements(videoEl: HTMLVideoElement, overlayCanvas: HTMLCanvasElement): void {
@@ -960,6 +966,7 @@ export class PoseWorkoutRunner {
       activeErrors: output.activeErrors,
       highlightSegments: output.highlightSegments,
       mirrorX,
+      hud: this.hudPalette,
     }
 
     renderPoseOverlay(ctx, targetW, targetH, renderOpts)

@@ -1,6 +1,7 @@
 // Browser Canvas 2D overlay renderer for semantic color-coded skeleton & dynamic angle sectors.
 // Strictly follows docs/01-requirements.md (FR-05), AC-05-1, and docs/04-core-implementation.md §4.1.
 
+import { POSE_HUD_PALETTES, type PoseHudPalette } from '@/components/themeTokens'
 import {
   POSE_LANDMARK_INDEX,
   calculateAngle2D,
@@ -60,6 +61,8 @@ export interface PoseRenderOptions {
   activeErrors: readonly FormErrorCode[]
   highlightSegments: readonly SkeletonSegment[]
   mirrorX?: boolean
+  /** Theme-aware glass colors for angle pills / joint cores. Bones stay constant over video. */
+  hud?: PoseHudPalette
 }
 
 function segmentKey(a: number, b: number): string {
@@ -96,6 +99,7 @@ function drawAngleSector(
   radius: number,
   isError: boolean,
   labelPrefix: string,
+  hud: PoseHudPalette,
 ): void {
   const angleA = Math.atan2(a.y - vertex.y, a.x - vertex.x)
   const angleC = Math.atan2(c.y - vertex.y, c.x - vertex.x)
@@ -139,7 +143,7 @@ function drawAngleSector(
   const bx = Math.max(6, Math.min(ctx.canvas.width - boxW - 6, lx - boxW / 2))
   const by = Math.max(6, Math.min(ctx.canvas.height - boxH - 6, ly - boxH / 2))
 
-  ctx.fillStyle = 'rgba(9, 13, 22, 0.84)'
+  ctx.fillStyle = hud.pillBg
   ctx.strokeStyle = strokeStyle
   ctx.lineWidth = 1.5
   ctx.beginPath()
@@ -147,7 +151,7 @@ function drawAngleSector(
   ctx.fill()
   ctx.stroke()
 
-  ctx.fillStyle = isError ? '#FFE4E6' : '#DCFCE7'
+  ctx.fillStyle = isError ? hud.pillTextError : hud.pillTextOk
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillText(text, bx + boxW / 2, by + boxH / 2 + 0.5)
@@ -164,6 +168,7 @@ function drawTripletSectorIfVisible(
   radius: number,
   isError: boolean,
   labelPrefix: string,
+  hud: PoseHudPalette,
 ): void {
   const lmA = landmarks[indices[0]]
   const lmB = landmarks[indices[1]]
@@ -178,7 +183,7 @@ function drawTripletSectorIfVisible(
   if (angleDeg === null) {
     return
   }
-  drawAngleSector(ctx, pA, pB, pC, angleDeg, radius, isError, labelPrefix)
+  drawAngleSector(ctx, pA, pB, pC, angleDeg, radius, isError, labelPrefix, hud)
 }
 
 /**
@@ -192,6 +197,7 @@ export function renderPoseOverlay(
 ): void {
   const { landmarks, exerciseCode, activeSide, activeErrors, highlightSegments, mirrorX = false } =
     options
+  const hud = options.hud ?? POSE_HUD_PALETTES.light
 
   if (landmarks.length === 0 || width <= 0 || height <= 0) {
     return
@@ -227,6 +233,7 @@ export function renderPoseOverlay(
         radius,
         isSectorError,
         sector.labelPrefix,
+        hud,
       )
     }
 
@@ -243,6 +250,7 @@ export function renderPoseOverlay(
         radius,
         isSectorError,
         sector.labelPrefix,
+        hud,
       )
     }
   }
@@ -305,20 +313,21 @@ export function renderPoseOverlay(
 
     ctx.beginPath()
     ctx.arc(p.x, p.y, outerRadius * 0.45, 0, Math.PI * 2)
-    ctx.fillStyle = '#090D16'
+    ctx.fillStyle = hud.jointCore
     ctx.fill()
   }
   ctx.restore()
 }
 
 /**
- * Draws a bottom-left dark HUD caption badge onto offscreen snapshot frames.
+ * Draws a bottom-left HUD caption badge onto offscreen snapshot frames.
  */
 export function drawSnapshotBadge(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
   caption: string,
+  hud: PoseHudPalette = POSE_HUD_PALETTES.light,
 ): void {
   const fontSize = Math.max(12, Math.round(width * 0.022))
   ctx.save()
@@ -330,15 +339,15 @@ export function drawSnapshotBadge(
   const x = 12
   const y = height - boxH - 12
 
-  ctx.fillStyle = 'rgba(9, 13, 22, 0.88)'
-  ctx.strokeStyle = 'rgba(244, 63, 94, 0.85)'
+  ctx.fillStyle = hud.snapshotBadgeBg
+  ctx.strokeStyle = hud.snapshotBadgeStroke
   ctx.lineWidth = 1.5
   ctx.beginPath()
   ctx.roundRect(x, y, boxW, boxH, 8)
   ctx.fill()
   ctx.stroke()
 
-  ctx.fillStyle = '#F8FAFC'
+  ctx.fillStyle = hud.snapshotBadgeText
   ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
   ctx.fillText(caption, x + padX, y + boxH / 2 + 0.5, boxW - padX * 2)

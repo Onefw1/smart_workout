@@ -44,13 +44,13 @@ watch(
 <template>
   <article class="linear-card rounded-xl p-4 lg:p-5">
     <div
-      class="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-3.5"
+      class="flex flex-wrap items-center justify-between gap-3 border-b border-tint/[0.06] pb-3.5"
     >
       <h3 class="text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
         智能调优审计日志（按采纳时间倒序）
       </h3>
       <span
-        class="rounded-md border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 font-mono text-[11px] text-linear-muted"
+        class="rounded-md border border-tint/[0.08] bg-tint/[0.03] px-2.5 py-1 font-mono text-[11px] text-linear-muted"
       >
         共 {{ total }} 条已采纳记录
       </span>
@@ -58,20 +58,20 @@ watch(
 
     <div
       v-if="items.length === 0"
-      class="mt-4 rounded-lg border border-dashed border-white/[0.09] bg-linear-canvas/45 px-5 py-8 text-center text-xs text-linear-subtle"
+      class="mt-4 rounded-lg border border-dashed border-tint/[0.09] bg-linear-canvas/45 px-5 py-8 text-center text-xs text-linear-subtle"
     >
       暂无已采纳的课表调优审计记录。可在状态总览点击状态胶囊并采纳调整方案后在此追溯。
     </div>
 
     <div
       v-else
-      class="mt-4 divide-y divide-white/[0.06] overflow-hidden rounded-lg border border-white/[0.07] bg-linear-panel"
+      class="mt-4 divide-y divide-tint/[0.06] overflow-hidden rounded-lg border border-tint/[0.07] bg-linear-panel"
     >
       <div v-for="item in items" :key="item.revision_id" class="transition-colors">
         <!-- Collapsed Header Button (Linear Activity Row) -->
         <button
           type="button"
-          class="flex w-full flex-wrap items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-white/[0.025]"
+          class="flex w-full flex-wrap items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-tint/[0.025]"
           :aria-expanded="isExpanded(item.revision_id)"
           @click="toggleExpanded(item.revision_id)"
         >
@@ -84,7 +84,7 @@ watch(
                 {{ formatAuditTimestamp(item.adopted_at) }}
               </span>
               <span
-                class="rounded border border-white/[0.07] bg-white/[0.03] px-1.5 py-0.5 text-[11px] text-linear-muted"
+                class="rounded border border-tint/[0.07] bg-tint/[0.03] px-1.5 py-0.5 text-[11px] text-linear-muted"
               >
                 课表日 {{ item.plan_date }}
               </span>
@@ -116,7 +116,7 @@ watch(
               <span
                 v-for="constraint in item.constraints"
                 :key="constraint"
-                class="rounded border border-white/[0.07] bg-linear-canvas px-2 py-0.5 text-[11px] text-linear-muted"
+                class="rounded border border-tint/[0.07] bg-linear-canvas px-2 py-0.5 text-[11px] text-linear-muted"
               >
                 {{ formatConstraintLabel(constraint) }}
               </span>
@@ -136,7 +136,7 @@ watch(
               </p>
             </div>
             <span
-              class="inline-flex h-6 w-6 items-center justify-center rounded-md border border-white/[0.08] bg-white/[0.03] text-xs text-linear-muted transition-transform"
+              class="inline-flex h-6 w-6 items-center justify-center rounded-md border border-tint/[0.08] bg-tint/[0.03] text-xs text-linear-muted transition-transform"
               :class="isExpanded(item.revision_id) ? 'rotate-180' : ''"
             >
               ▾
@@ -147,7 +147,7 @@ watch(
         <!-- Expanded Full Snapshot & Diff Body -->
         <div
           v-if="isExpanded(item.revision_id)"
-          class="space-y-3.5 border-t border-white/[0.06] bg-linear-canvas/65 px-4 py-4"
+          class="space-y-3.5 border-t border-tint/[0.06] bg-linear-canvas/65 px-4 py-4"
         >
           <!-- Explanation & Reasoning Tags -->
           <div class="space-y-2">
@@ -229,7 +229,7 @@ watch(
                 <li
                   v-for="ex in item.before_plan.exercises"
                   :key="ex.exercise_code"
-                  class="flex items-center justify-between rounded border border-white/[0.04] bg-linear-canvas/70 px-2.5 py-1.5"
+                  class="flex items-center justify-between rounded border border-tint/[0.04] bg-linear-canvas/70 px-2.5 py-1.5"
                 >
                   <span>{{ ex.name }}</span>
                   <span class="font-mono text-[11px] text-linear-subtle">
@@ -253,7 +253,7 @@ watch(
                 <li
                   v-for="ex in item.after_plan.exercises"
                   :key="ex.exercise_code"
-                  class="flex items-center justify-between rounded border border-white/[0.05] bg-linear-canvas/70 px-2.5 py-1.5"
+                  class="flex items-center justify-between rounded border border-tint/[0.05] bg-linear-canvas/70 px-2.5 py-1.5"
                 >
                   <span>{{ ex.name }}</span>
                   <span class="font-mono text-[11px] text-emerald-300">

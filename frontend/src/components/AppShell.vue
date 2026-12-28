@@ -16,13 +16,10 @@ onMounted(() => {
     <SideNavRail />
 
     <div
-      class="relative flex min-w-0 flex-1 flex-col bg-linear-panel md:my-2 md:mr-2 md:overflow-hidden md:rounded-xl md:border md:border-white/[0.07] md:shadow-[0_0_0_1px_rgba(0,0,0,0.4)]"
+      class="relative flex min-w-0 flex-1 flex-col bg-linear-panel md:my-2 md:mr-2 md:overflow-hidden md:rounded-xl md:border md:border-tint/[0.07] md:shadow-frame"
     >
       <!-- Subtle Linear ambient top glow -->
-      <div
-        class="pointer-events-none absolute inset-x-0 top-0 h-44 bg-[radial-gradient(ellipse_65%_50%_at_50%_-15%,rgba(94,106,210,0.12),transparent)]"
-        aria-hidden="true"
-      />
+      <div class="ambient-glow pointer-events-none absolute inset-x-0 top-0 h-44" aria-hidden="true" />
 
       <TopSandboxBar />
 

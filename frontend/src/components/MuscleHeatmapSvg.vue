@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, h, ref } from 'vue'
 import InfoTip from '@/components/InfoTip.vue'
+import { useThemeStore } from '@/stores/themeStore'
 import {
   SIMULATION_TIMELINE_PRESETS,
   formatFatigueDeltaBadge,
@@ -81,6 +82,11 @@ const emit = defineEmits<{
   'update:previewTodayPlan': [enabled: boolean]
   resetSimulation: []
 }>()
+
+const themeStore = useThemeStore()
+const isDarkTheme = computed(() => themeStore.isDark)
+const bodySilhouetteFill = computed(() => (isDarkTheme.value ? '#17191E' : '#DDE1EA'))
+const bodySilhouetteStroke = computed(() => (isDarkTheme.value ? '#2D3039' : '#AEB6C6'))
 
 const hoveredMuscleKey = ref<MuscleGroupKey | null>(null)
 const viewMode = ref<HeatmapViewMode>(readStoredViewMode())
@@ -241,10 +247,10 @@ function getRegionOpacity(key: MuscleGroupKey): number {
 
 function getRegionStroke(key: MuscleGroupKey): string {
   if (props.selectedMuscleKey === key) {
-    return '#F8FAFC'
+    return isDarkTheme.value ? '#F8FAFC' : '#17181C'
   }
   if (hoveredMuscleKey.value === key) {
-    return '#E2E8F0'
+    return isDarkTheme.value ? '#E2E8F0' : '#3F4654'
   }
   const item = muscleMap.value.get(key)
   return getMuscleVisualTokens(item?.level ?? 'green').strokeHex
@@ -286,7 +292,7 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
 
 <template>
   <section class="linear-card rounded-xl p-4 lg:p-5">
-    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-3.5">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-tint/[0.06] pb-3.5">
       <div class="flex flex-wrap items-center gap-2">
         <h2 class="text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
           近 72 小时肌群疲劳热力图
@@ -312,7 +318,7 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
         </span>
 
         <div
-          class="inline-flex overflow-hidden rounded-md border border-white/[0.08] bg-linear-panel/90 font-mono text-[11px]"
+          class="inline-flex overflow-hidden rounded-md border border-tint/[0.08] bg-linear-panel/90 font-mono text-[11px]"
           role="group"
           aria-label="热力图视图切换"
         >
@@ -322,8 +328,8 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
             :aria-pressed="viewMode === '2d'"
             :class="
               viewMode === '2d'
-                ? 'bg-linear-accent/25 text-white'
-                : 'text-linear-muted hover:bg-white/[0.05] hover:text-linear-ink'
+                ? 'bg-linear-accent/[0.14] text-linear-accent-soft'
+                : 'text-linear-muted hover:bg-tint/[0.05] hover:text-linear-ink'
             "
             @click="setViewMode('2d')"
           >
@@ -331,7 +337,7 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
           </button>
           <button
             type="button"
-            class="border-l border-white/[0.08] px-2.5 py-1 font-medium transition-colors"
+            class="border-l border-tint/[0.08] px-2.5 py-1 font-medium transition-colors"
             :aria-pressed="viewMode === '3d'"
             :disabled="is3dDisabled"
             :title="is3dDisabled ? '当前会话 3D 视图不可用，已回退 2D' : '切换至可旋转 3D 人体视图'"
@@ -339,8 +345,8 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
               is3dDisabled
                 ? 'cursor-not-allowed text-linear-subtle/60 opacity-60'
                 : viewMode === '3d'
-                  ? 'bg-linear-accent/25 text-white'
-                  : 'text-linear-muted hover:bg-white/[0.05] hover:text-linear-ink'
+                  ? 'bg-linear-accent/[0.14] text-linear-accent-soft'
+                  : 'text-linear-muted hover:bg-tint/[0.05] hover:text-linear-ink'
             "
             @click="setViewMode('3d')"
           >
@@ -356,7 +362,7 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
       :class="
         isSimulationActive
           ? 'border-linear-accent/45 bg-linear-accent/[0.07]'
-          : 'border-white/[0.06] bg-linear-panel/80'
+          : 'border-tint/[0.06] bg-linear-panel/80'
       "
     >
       <div class="flex flex-wrap items-center justify-between gap-2.5">
@@ -375,7 +381,7 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
             :class="
               isSimulationActive
                 ? 'border-linear-accent/45 bg-linear-accent/[0.16] text-indigo-200'
-                : 'border-white/[0.08] bg-white/[0.03] text-linear-subtle'
+                : 'border-tint/[0.08] bg-tint/[0.03] text-linear-subtle'
             "
           >
             {{ simulationStateText }}
@@ -409,7 +415,7 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
           </span>
           <button
             type="button"
-            class="rounded-md border border-white/[0.12] bg-white/[0.05] px-2.5 py-1 text-[11px] font-medium text-linear-ink transition hover:border-linear-accent/50 hover:bg-linear-accent/[0.16] hover:text-white"
+            class="rounded-md border border-tint/[0.12] bg-tint/[0.05] px-2.5 py-1 text-[11px] font-medium text-linear-ink transition hover:border-linear-accent/50 hover:bg-linear-accent/[0.16] hover:text-white"
             @click="onResetSimulation"
           >
             回到此刻
@@ -418,7 +424,7 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
       </div>
 
       <div
-        class="mt-3 grid grid-cols-1 items-center gap-3 border-t border-white/[0.06] pt-3 lg:grid-cols-12"
+        class="mt-3 grid grid-cols-1 items-center gap-3 border-t border-tint/[0.06] pt-3 lg:grid-cols-12"
       >
         <!-- Timeline Slider & Quick Presets -->
         <div class="space-y-2 lg:col-span-8">
@@ -437,11 +443,11 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
               step="6"
               :value="offsetHours"
               aria-label="72小时疲劳恢复推演时间轴"
-              class="h-1.5 flex-1 cursor-pointer appearance-none rounded-lg bg-white/[0.1] accent-indigo-400"
+              class="h-1.5 flex-1 cursor-pointer appearance-none rounded-lg bg-tint/[0.1] accent-indigo-400"
               @input="onTimelineSliderInput"
             />
             <span
-              class="min-w-[48px] rounded border border-white/[0.08] bg-linear-canvas/80 px-2 py-0.5 text-center font-mono text-xs font-semibold tabular-nums text-linear-ink"
+              class="min-w-[48px] rounded border border-tint/[0.08] bg-linear-canvas/80 px-2 py-0.5 text-center font-mono text-xs font-semibold tabular-nums text-linear-ink"
             >
               {{ formatSimulationOffsetLabel(offsetHours) }}
             </span>
@@ -456,8 +462,8 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
               :aria-pressed="offsetHours === preset"
               :class="
                 offsetHours === preset
-                  ? 'border-linear-accent/60 bg-linear-accent/25 font-semibold text-white'
-                  : 'border-white/[0.08] bg-linear-surface text-linear-muted hover:border-white/[0.16] hover:text-linear-ink'
+                  ? 'border-linear-accent/60 bg-linear-accent/[0.14] font-semibold text-linear-accent-soft'
+                  : 'border-tint/[0.08] bg-linear-surface text-linear-muted hover:border-tint/[0.16] hover:text-linear-ink'
               "
               @click="onSelectPreset(preset)"
             >
@@ -468,7 +474,7 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
 
         <!-- Today's Plan Virtual Load Preview Toggle -->
         <div
-          class="flex flex-col justify-center gap-1.5 rounded-lg border border-white/[0.06] bg-linear-surface/80 px-3 py-2 lg:col-span-4"
+          class="flex flex-col justify-center gap-1.5 rounded-lg border border-tint/[0.06] bg-linear-surface/80 px-3 py-2 lg:col-span-4"
         >
           <div class="flex items-center justify-between gap-2.5">
             <div class="min-w-0">
@@ -496,10 +502,10 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
               class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-linear-accent"
               :class="
                 !previewAvailability.enabled
-                  ? 'cursor-not-allowed border-white/[0.06] bg-white/[0.04] opacity-45'
+                  ? 'cursor-not-allowed border-tint/[0.06] bg-tint/[0.04] opacity-45'
                   : previewTodayPlan
                     ? 'cursor-pointer border-linear-accent/70 bg-linear-accent/70'
-                    : 'cursor-pointer border-white/[0.14] bg-white/[0.08] hover:border-white/[0.24]'
+                    : 'cursor-pointer border-tint/[0.14] bg-tint/[0.08] hover:border-tint/[0.24]'
               "
               @click="onTogglePreviewPlan"
             >
@@ -523,7 +529,7 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
 
     <div class="mt-4 grid grid-cols-1 gap-5 lg:grid-cols-12">
       <!-- Left: Front & Back SVG Body Stage -->
-      <div class="linear-dot-grid relative rounded-xl border border-white/[0.06] p-4 lg:col-span-7">
+      <div class="linear-dot-grid relative rounded-xl border border-tint/[0.06] p-4 lg:col-span-7">
         <!-- WebGL / Async Init Fallback Notice -->
         <div
           v-if="fallbackNotice"
@@ -534,7 +540,7 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
           <button
             type="button"
             aria-label="关闭提示"
-            class="rounded px-1.5 py-0.5 text-amber-200/80 transition hover:bg-white/[0.06] hover:text-white"
+            class="rounded px-1.5 py-0.5 text-amber-200/80 transition hover:bg-tint/[0.06] hover:text-linear-ink"
             @click="fallbackNotice = null"
           >
             ×
@@ -544,7 +550,7 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
         <!-- Floating Hover Tooltip -->
         <div
           v-if="hoveredMuscle"
-          class="pointer-events-none absolute left-3.5 right-3.5 z-10 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/[0.1] bg-linear-panel/95 px-3 py-1.5 text-xs shadow-linear-elevated backdrop-blur"
+          class="pointer-events-none absolute left-3.5 right-3.5 z-10 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-tint/[0.1] bg-linear-panel/95 px-3 py-1.5 text-xs shadow-linear-elevated backdrop-blur"
           :class="fallbackNotice ? 'top-[54px]' : 'top-3'"
         >
           <div class="flex items-center gap-2">
@@ -554,7 +560,7 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
             />
             <span class="font-medium text-linear-ink">{{ hoveredMuscle.display_name }}</span>
             <span
-              class="rounded border border-white/[0.07] bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10px] text-linear-muted"
+              class="rounded border border-tint/[0.07] bg-tint/[0.04] px-1.5 py-0.5 font-mono text-[10px] text-linear-muted"
             >
               {{ hoveredMuscle.view_side === 'front' ? '前视图' : '后视图' }}
             </span>
@@ -584,7 +590,7 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
           <!-- FRONT VIEW SVG -->
           <div class="flex flex-col items-center">
             <span
-              class="mb-2 rounded-md border border-white/[0.07] bg-linear-panel/90 px-2.5 py-0.5 text-[10px] tracking-wider text-linear-muted"
+              class="mb-2 rounded-md border border-tint/[0.07] bg-linear-panel/90 px-2.5 py-0.5 text-[10px] tracking-wider text-linear-muted"
             >
               前视图 · 4 区
             </span>
@@ -605,7 +611,7 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
               </defs>
 
               <!-- Base Body Silhouette -->
-              <g fill="#17191E" stroke="#2D3039" stroke-width="1.4">
+              <g :fill="bodySilhouetteFill" :stroke="bodySilhouetteStroke" stroke-width="1.4">
                 <circle cx="110" cy="36" r="20" />
                 <rect x="100" y="55" width="20" height="16" rx="6" />
                 <path
@@ -787,7 +793,7 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
           <!-- BACK VIEW SVG -->
           <div class="flex flex-col items-center">
             <span
-              class="mb-2 rounded-md border border-white/[0.07] bg-linear-panel/90 px-2.5 py-0.5 text-[10px] tracking-wider text-linear-muted"
+              class="mb-2 rounded-md border border-tint/[0.07] bg-linear-panel/90 px-2.5 py-0.5 text-[10px] tracking-wider text-linear-muted"
             >
               后视图 · 6 区
             </span>
@@ -808,7 +814,7 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
               </defs>
 
               <!-- Base Body Silhouette -->
-              <g fill="#17191E" stroke="#2D3039" stroke-width="1.4">
+              <g :fill="bodySilhouetteFill" :stroke="bodySilhouetteStroke" stroke-width="1.4">
                 <circle cx="110" cy="36" r="20" />
                 <rect x="100" y="55" width="20" height="16" rx="6" />
                 <path
@@ -1015,7 +1021,7 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
         />
 
         <!-- 10-Muscle Quick Selector Strip -->
-        <div class="mt-4 border-t border-white/[0.06] pt-3">
+        <div class="mt-4 border-t border-tint/[0.06] pt-3">
           <div class="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
             <button
               v-for="item in [...frontMuscles, ...backMuscles]"
@@ -1024,8 +1030,8 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
               class="flex items-center justify-between rounded-md border px-2 py-1.5 text-left text-[11px] transition-all"
               :class="
                 item.muscle_key === selectedMuscleKey
-                  ? 'border-linear-accent/60 bg-linear-accent/[0.14] text-white'
-                  : 'border-white/[0.06] bg-linear-panel/90 text-linear-muted hover:border-white/[0.12] hover:bg-linear-elevated hover:text-linear-ink'
+                  ? 'border-linear-accent/60 bg-linear-accent/[0.14] text-linear-accent-soft'
+                  : 'border-tint/[0.06] bg-linear-panel/90 text-linear-muted hover:border-tint/[0.12] hover:bg-linear-elevated hover:text-linear-ink'
               "
               @mouseenter="onHoverMuscle(item.muscle_key)"
               @mouseleave="onHoverMuscle(null)"
@@ -1059,7 +1065,7 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
                   {{ selectedMuscle.display_name }}
                 </h3>
                 <span
-                  class="rounded border border-white/[0.08] bg-white/[0.03] px-1.5 py-0.5 font-mono text-[10px] text-linear-muted"
+                  class="rounded border border-tint/[0.08] bg-tint/[0.03] px-1.5 py-0.5 font-mono text-[10px] text-linear-muted"
                 >
                   {{ selectedMuscle.view_side === 'front' ? '前视图' : '后视图' }}
                 </span>
@@ -1097,14 +1103,14 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
               </span>
             </div>
 
-            <div class="relative mt-2.5 h-2 w-full overflow-hidden rounded-full bg-white/[0.07]">
+            <div class="relative mt-2.5 h-2 w-full overflow-hidden rounded-full bg-tint/[0.07]">
               <div
                 class="h-full rounded-full transition-all duration-300"
                 :class="selectedTokens.barClass"
                 :style="{ width: `${Math.min(100, selectedMuscle.fatigue_score)}%` }"
               />
               <span
-                class="absolute bottom-0 top-0 w-px bg-white/40"
+                class="absolute bottom-0 top-0 w-px bg-tint/40"
                 style="left: 40%"
                 title="40 分琥珀阈值"
               />
@@ -1125,7 +1131,7 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
 
           <!-- Key Telemetry Rows -->
           <div class="grid grid-cols-2 gap-2.5">
-            <div class="rounded-lg border border-white/[0.06] bg-linear-surface p-3">
+            <div class="rounded-lg border border-tint/[0.06] bg-linear-surface p-3">
               <p class="text-[11px] text-linear-subtle">预计恢复至绿区</p>
               <p class="mt-1 font-mono text-sm font-semibold tabular-nums text-linear-ink">
                 {{
@@ -1135,7 +1141,7 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
                 }}
               </p>
             </div>
-            <div class="rounded-lg border border-white/[0.06] bg-linear-surface p-3">
+            <div class="rounded-lg border border-tint/[0.06] bg-linear-surface p-3">
               <p class="text-[11px] text-linear-subtle">近 72h 有效负荷</p>
               <p
                 class="mt-1 font-mono text-sm font-semibold tabular-nums text-linear-accent-soft"
@@ -1145,7 +1151,7 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
             </div>
           </div>
 
-          <div class="rounded-lg border border-white/[0.06] bg-linear-surface p-3 text-xs">
+          <div class="rounded-lg border border-tint/[0.06] bg-linear-surface p-3 text-xs">
             <div class="flex items-center justify-between gap-2">
               <span class="text-linear-subtle">最近主要刺激来源</span>
               <span class="font-mono text-[11px] text-linear-subtle">
@@ -1183,7 +1189,7 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
                 <span
                   v-for="exName in selectedGuidance.recommendedExercises"
                   :key="exName"
-                  class="rounded-md border border-white/[0.1] bg-linear-canvas/70 px-2 py-0.5 text-[11px] text-linear-ink"
+                  class="rounded-md border border-tint/[0.1] bg-linear-canvas/70 px-2 py-0.5 text-[11px] text-linear-ink"
                 >
                   {{ exName }}
                 </span>
@@ -1192,7 +1198,7 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
 
             <div
               v-if="selectedGuidance.matchedTodayExercises.length > 0"
-              class="mt-2.5 border-t border-white/[0.08] pt-2 text-[11px]"
+              class="mt-2.5 border-t border-tint/[0.08] pt-2 text-[11px]"
             >
               今日课表涉及动作：
               <span class="font-medium">

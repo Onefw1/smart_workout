@@ -14,7 +14,9 @@ import { useTrainerDerivedState } from '@/composables/useTrainerDerivedState'
 import { useTrainerToasts } from '@/composables/useTrainerToasts'
 import { createTrainingSession, uploadSessionRecording } from '@/services/sessionsApi'
 import type { SessionReviewDetail, VisionExerciseCode } from '@/services/types'
+import { getPoseHudPalette } from '@/components/themeTokens'
 import { useSandboxStore } from '@/stores/sandboxStore'
+import { useThemeStore } from '@/stores/themeStore'
 import { useTrainerStore } from '@/stores/trainerStore'
 import { getExerciseStrategy, isVisionExerciseCode } from '@/vision'
 import {
@@ -26,6 +28,7 @@ import {
 const router = useRouter()
 const route = useRoute()
 const sandboxStore = useSandboxStore()
+const themeStore = useThemeStore()
 const trainerStore = useTrainerStore()
 
 const controlStripRef = ref<InstanceType<typeof TrainerControlStrip> | null>(null)
@@ -315,6 +318,13 @@ watch(
   },
 )
 
+watch(
+  () => themeStore.theme,
+  (nextTheme) => {
+    runner?.setHudPalette(getPoseHudPalette(nextTheme))
+  },
+)
+
 onMounted(async () => {
   // Support deep link from weekly plan / dashboard: /trainer?exercise=bicep_curl&reps=10
   const queryExercise = route.query.exercise
@@ -345,6 +355,7 @@ onMounted(async () => {
 
   voiceSupported.value = runner.voiceSupported
   runner.setTargetReps(targetReps.value)
+  runner.setHudPalette(getPoseHudPalette(themeStore.theme))
 
   const videoEl = stageRef.value?.getVideoElement() ?? null
   const overlayCanvasEl = stageRef.value?.getOverlayCanvasElement() ?? null
@@ -492,7 +503,7 @@ onBeforeUnmount(() => {
       >
         <template #rpe>
           <div
-            class="mt-4 space-y-2.5 rounded-lg border border-white/[0.07] bg-linear-panel p-3"
+            class="mt-4 space-y-2.5 rounded-lg border border-tint/[0.07] bg-linear-panel p-3"
           >
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="inline-flex items-center gap-1.5">
@@ -504,7 +515,7 @@ onBeforeUnmount(() => {
                     id="trainer-record-rpe"
                     v-model="recordRpe"
                     type="checkbox"
-                    class="h-3.5 w-3.5 rounded border-white/20 bg-linear-canvas accent-linear-accent"
+                    class="h-3.5 w-3.5 rounded border-tint/30 bg-linear-canvas accent-linear-accent"
                   />
                   <span>记录本次 RPE（1–10 主观疲劳度）</span>
                 </label>
@@ -548,7 +559,7 @@ onBeforeUnmount(() => {
                 :class="
                   recordRpe && rpeScore <= 3
                     ? 'border-athletic-emerald/45 bg-athletic-emerald/[0.12] text-emerald-200'
-                    : 'border-white/[0.05] bg-linear-canvas/60'
+                    : 'border-tint/[0.05] bg-linear-canvas/60'
                 "
               >
                 1-3 轻松
@@ -558,7 +569,7 @@ onBeforeUnmount(() => {
                 :class="
                   recordRpe && rpeScore >= 4 && rpeScore <= 6
                     ? 'border-linear-accent/45 bg-linear-accent/[0.14] text-indigo-200'
-                    : 'border-white/[0.05] bg-linear-canvas/60'
+                    : 'border-tint/[0.05] bg-linear-canvas/60'
                 "
               >
                 4-6 适中
@@ -568,7 +579,7 @@ onBeforeUnmount(() => {
                 :class="
                   recordRpe && rpeScore >= 7 && rpeScore <= 8
                     ? 'border-athletic-amber/45 bg-athletic-amber/[0.12] text-amber-200'
-                    : 'border-white/[0.05] bg-linear-canvas/60'
+                    : 'border-tint/[0.05] bg-linear-canvas/60'
                 "
               >
                 7-8 吃力
@@ -578,7 +589,7 @@ onBeforeUnmount(() => {
                 :class="
                   recordRpe && rpeScore >= 9
                     ? 'border-athletic-crimson/45 bg-athletic-crimson/[0.12] text-rose-200'
-                    : 'border-white/[0.05] bg-linear-canvas/60'
+                    : 'border-tint/[0.05] bg-linear-canvas/60'
                 "
               >
                 9-10 极限力竭

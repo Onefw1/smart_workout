@@ -28,7 +28,7 @@ const primaryAlert = computed(() => props.overview.active_risk_alerts[0] ?? null
 
 const riskCardClass = computed(() => {
   if (!primaryAlert.value) {
-    return 'border-white/[0.07]'
+    return 'border-tint/[0.07]'
   }
   if (primaryAlert.value.severity === 'critical') {
     return 'border-athletic-crimson/35 bg-[radial-gradient(ellipse_80%_60%_at_100%_0%,rgba(244,63,94,0.09),transparent)]'
@@ -96,19 +96,19 @@ const riskCardClass = computed(() => {
 
         <div class="flex flex-wrap items-center gap-1.5 pt-1 font-mono text-[11px] tabular-nums">
           <span
-            class="inline-flex items-center gap-1 rounded border border-white/[0.06] bg-white/[0.025] px-1.5 py-0.5 text-linear-muted"
+            class="inline-flex items-center gap-1 rounded border border-tint/[0.06] bg-tint/[0.025] px-1.5 py-0.5 text-linear-muted"
           >
             <span class="h-1.5 w-1.5 rounded-full bg-athletic-emerald" />
             绿 {{ overview.load_72h_summary.green_muscle_count }}
           </span>
           <span
-            class="inline-flex items-center gap-1 rounded border border-white/[0.06] bg-white/[0.025] px-1.5 py-0.5 text-linear-muted"
+            class="inline-flex items-center gap-1 rounded border border-tint/[0.06] bg-tint/[0.025] px-1.5 py-0.5 text-linear-muted"
           >
             <span class="h-1.5 w-1.5 rounded-full bg-athletic-amber" />
             琥珀 {{ overview.load_72h_summary.amber_muscle_count }}
           </span>
           <span
-            class="inline-flex items-center gap-1 rounded border border-white/[0.06] bg-white/[0.025] px-1.5 py-0.5 text-linear-muted"
+            class="inline-flex items-center gap-1 rounded border border-tint/[0.06] bg-tint/[0.025] px-1.5 py-0.5 text-linear-muted"
           >
             <span class="h-1.5 w-1.5 rounded-full bg-athletic-crimson" />
             红 {{ overview.load_72h_summary.red_muscle_count }}
@@ -124,7 +124,7 @@ const riskCardClass = computed(() => {
           本周有效训练容量
         </h2>
         <span
-          class="rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 font-mono text-[11px] text-linear-muted"
+          class="rounded-md border border-tint/[0.08] bg-tint/[0.03] px-2 py-0.5 font-mono text-[11px] text-linear-muted"
         >
           已完成 {{ volumeSummary.completedDays }}/{{ volumeSummary.plannedTrainingDays || 5 }} 练日
         </span>
@@ -141,7 +141,7 @@ const riskCardClass = computed(() => {
       </div>
 
       <div class="mt-3">
-        <div class="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.07]">
+        <div class="h-1.5 w-full overflow-hidden rounded-full bg-tint/[0.07]">
           <div
             class="h-full rounded-full bg-gradient-to-r from-linear-accent to-linear-accent-soft transition-all duration-500"
             :style="{ width: `${volumeSummary.completionPct}%` }"
@@ -226,7 +226,7 @@ const riskCardClass = computed(() => {
           全肌群均未触及 70 分过劳红线，可按今日课表正常推进。
         </p>
         <div
-          class="mt-3 flex items-center justify-between rounded-lg border border-white/[0.06] bg-linear-canvas/60 px-3 py-2 text-xs"
+          class="mt-3 flex items-center justify-between rounded-lg border border-tint/[0.06] bg-linear-canvas/60 px-3 py-2 text-xs"
         >
           <span class="text-emerald-300">护栏状态：绿区通行</span>
           <span class="font-mono text-[11px] text-linear-subtle">

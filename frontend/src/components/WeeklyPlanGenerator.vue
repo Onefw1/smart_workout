@@ -295,7 +295,7 @@ function diffCardClass(diff: WeeklyPlanDayDiff): string {
   <section class="linear-card overflow-hidden rounded-xl" aria-label="小红书攻略提纯与 7 天周计划生成">
     <!-- Header -->
     <div
-      class="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] bg-linear-canvas/60 px-4 py-3.5 lg:px-5"
+      class="flex flex-wrap items-center justify-between gap-3 border-b border-tint/[0.06] bg-linear-canvas/60 px-4 py-3.5 lg:px-5"
     >
       <div class="flex flex-wrap items-center gap-1.5">
         <h3 class="text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
@@ -321,16 +321,16 @@ function diffCardClass(diff: WeeklyPlanDayDiff): string {
             :class="
               enableOnlineSearch
                 ? 'border-athletic-emerald/45 bg-athletic-emerald/[0.1] text-emerald-200'
-                : 'border-white/[0.08] bg-linear-canvas text-linear-muted hover:text-linear-ink'
+                : 'border-tint/[0.08] bg-linear-canvas text-linear-muted hover:text-linear-ink'
             "
             @click="enableOnlineSearch = !enableOnlineSearch"
           >
             <span
               class="relative h-4 w-7 rounded-full transition-colors"
-              :class="enableOnlineSearch ? 'bg-athletic-emerald' : 'bg-white/[0.12]'"
+              :class="enableOnlineSearch ? 'bg-athletic-emerald' : 'bg-tint/[0.12]'"
             >
               <span
-                class="absolute top-0.5 h-3 w-3 rounded-full bg-white shadow transition-all"
+                class="absolute top-0.5 h-3 w-3 rounded-full border border-tint/[0.15] bg-white shadow transition-all"
                 :class="enableOnlineSearch ? 'left-3.5' : 'left-0.5'"
               />
             </span>
@@ -390,7 +390,7 @@ function diffCardClass(diff: WeeklyPlanDayDiff): string {
             type="text"
             :maxlength="WEEKLY_CUSTOM_GOAL_MAX_LENGTH"
             placeholder="仅填本次临时偏好，例如：本周想重点强化臀腿与核心，避免跳跃扰民"
-            class="w-full rounded-lg border border-white/[0.08] bg-linear-canvas px-3 py-2 text-xs text-linear-ink placeholder-linear-subtle transition-colors focus:border-linear-accent/70 focus:outline-none"
+            class="w-full rounded-lg border border-tint/[0.08] bg-linear-canvas px-3 py-2 text-xs text-linear-ink placeholder-linear-subtle transition-colors focus:border-linear-accent/70 focus:outline-none"
           />
         </label>
 
@@ -409,21 +409,21 @@ function diffCardClass(diff: WeeklyPlanDayDiff): string {
               type="url"
               maxlength="500"
               placeholder="链接 1：https://www.xiaohongshu.com/explore/..."
-              class="w-full rounded-lg border border-white/[0.08] bg-linear-canvas px-3 py-2 text-xs text-linear-ink placeholder-linear-subtle transition-colors focus:border-linear-accent/70 focus:outline-none"
+              class="w-full rounded-lg border border-tint/[0.08] bg-linear-canvas px-3 py-2 text-xs text-linear-ink placeholder-linear-subtle transition-colors focus:border-linear-accent/70 focus:outline-none"
             />
             <input
               v-model="pastedUrl2"
               type="url"
               maxlength="500"
               placeholder="链接 2（可选）"
-              class="w-full rounded-lg border border-white/[0.08] bg-linear-canvas px-3 py-2 text-xs text-linear-ink placeholder-linear-subtle transition-colors focus:border-linear-accent/70 focus:outline-none"
+              class="w-full rounded-lg border border-tint/[0.08] bg-linear-canvas px-3 py-2 text-xs text-linear-ink placeholder-linear-subtle transition-colors focus:border-linear-accent/70 focus:outline-none"
             />
             <input
               v-model="pastedUrl3"
               type="url"
               maxlength="500"
               placeholder="链接 3（可选）"
-              class="w-full rounded-lg border border-white/[0.08] bg-linear-canvas px-3 py-2 text-xs text-linear-ink placeholder-linear-subtle transition-colors focus:border-linear-accent/70 focus:outline-none"
+              class="w-full rounded-lg border border-tint/[0.08] bg-linear-canvas px-3 py-2 text-xs text-linear-ink placeholder-linear-subtle transition-colors focus:border-linear-accent/70 focus:outline-none"
             />
             <p v-if="urlValidationError" class="text-[11px] text-rose-300">
               {{ urlValidationError }}
@@ -442,13 +442,13 @@ function diffCardClass(diff: WeeklyPlanDayDiff): string {
               rows="6"
               maxlength="4000"
               placeholder="把小红书笔记正文粘贴到这里（如：居家无器械 4 天分化，臀桥 4×15、跪姿俯卧撑 3×10、平板支撑 3×40 秒，注意膝盖不适避免深蹲……）"
-              class="h-[156px] w-full resize-none rounded-lg border border-white/[0.08] bg-linear-canvas px-3 py-2 text-xs leading-relaxed text-linear-ink placeholder-linear-subtle transition-colors focus:border-linear-accent/70 focus:outline-none"
+              class="h-[156px] w-full resize-none rounded-lg border border-tint/[0.08] bg-linear-canvas px-3 py-2 text-xs leading-relaxed text-linear-ink placeholder-linear-subtle transition-colors focus:border-linear-accent/70 focus:outline-none"
             />
           </label>
         </div>
 
         <!-- Generate action -->
-        <div class="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.06] pt-3">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-t border-tint/[0.06] pt-3">
           <div class="min-w-0 flex-1 space-y-1">
             <p v-if="generateError" class="text-xs text-rose-300">{{ generateError }}</p>
           </div>
@@ -500,7 +500,7 @@ function diffCardClass(diff: WeeklyPlanDayDiff): string {
           </span>
         </div>
 
-        <div class="mt-3 h-1 overflow-hidden rounded-full bg-white/[0.06]" aria-hidden="true">
+        <div class="mt-3 h-1 overflow-hidden rounded-full bg-tint/[0.06]" aria-hidden="true">
           <div
             class="waiting-progress h-full w-1/3 rounded-full bg-gradient-to-r from-transparent via-linear-accent-soft to-transparent"
           />
@@ -514,7 +514,7 @@ function diffCardClass(diff: WeeklyPlanDayDiff): string {
             :class="
               idx === activeWaitStepIndex
                 ? 'border-linear-accent/55 bg-linear-accent/[0.1]'
-                : 'border-white/[0.06] bg-white/[0.015]'
+                : 'border-tint/[0.06] bg-tint/[0.015]'
             "
           >
             <div class="flex items-center justify-between gap-1">
@@ -529,7 +529,7 @@ function diffCardClass(diff: WeeklyPlanDayDiff): string {
                 :class="
                   idx === activeWaitStepIndex
                     ? 'border-linear-accent/45 bg-linear-accent/20 text-indigo-100'
-                    : 'border-white/[0.07] bg-white/[0.03] text-linear-subtle'
+                    : 'border-tint/[0.07] bg-tint/[0.03] text-linear-subtle'
                 "
               >
                 {{ idx === activeWaitStepIndex ? '预计进行中' : idx < activeWaitStepIndex ? '预计已过' : '等待' }}
@@ -537,7 +537,7 @@ function diffCardClass(diff: WeeklyPlanDayDiff): string {
             </div>
             <p
               class="mt-1.5 text-[11px] font-medium"
-              :class="idx === activeWaitStepIndex ? 'text-white' : 'text-linear-muted'"
+              :class="idx === activeWaitStepIndex ? 'text-linear-accent-soft' : 'text-linear-muted'"
             >
               {{ step.label }}
             </p>
@@ -595,7 +595,7 @@ function diffCardClass(diff: WeeklyPlanDayDiff): string {
               </span>
               <span
                 v-if="finalizedStatus === 'discarded'"
-                class="rounded-md border border-white/[0.12] bg-white/[0.04] px-2 py-0.5 text-[11px] font-medium text-linear-muted"
+                class="rounded-md border border-tint/[0.12] bg-tint/[0.04] px-2 py-0.5 text-[11px] font-medium text-linear-muted"
               >
                 草案已放弃
               </span>
@@ -649,7 +649,7 @@ function diffCardClass(diff: WeeklyPlanDayDiff): string {
           <!-- Weekly summary strip (frontend-derived from after_week & day_diffs) -->
           <div
             v-if="proposalSummary"
-            class="mt-3 grid grid-cols-2 gap-2.5 border-t border-white/[0.06] pt-3 sm:grid-cols-4"
+            class="mt-3 grid grid-cols-2 gap-2.5 border-t border-tint/[0.06] pt-3 sm:grid-cols-4"
             aria-label="周计划汇总条"
           >
             <div class="linear-inset rounded-lg px-3 py-2.5">
@@ -709,7 +709,7 @@ function diffCardClass(diff: WeeklyPlanDayDiff): string {
               <span class="rounded border border-linear-accent/45 bg-linear-accent/[0.12] px-1.5 py-0.5 text-indigo-200">
                 待更新
               </span>
-              <span class="rounded border border-white/[0.08] bg-white/[0.03] px-1.5 py-0.5 text-linear-muted">
+              <span class="rounded border border-tint/[0.08] bg-tint/[0.03] px-1.5 py-0.5 text-linear-muted">
                 保持不变
               </span>
             </div>
@@ -736,7 +736,7 @@ function diffCardClass(diff: WeeklyPlanDayDiff): string {
               </div>
 
               <div class="mt-2.5 space-y-1.5">
-                <div class="rounded-md border border-white/[0.05] bg-linear-canvas/60 px-2 py-1.5">
+                <div class="rounded-md border border-tint/[0.05] bg-linear-canvas/60 px-2 py-1.5">
                   <p class="text-[9px] font-medium text-linear-subtle">原计划</p>
                   <p
                     class="mt-0.5 text-[11px] leading-snug"
@@ -757,14 +757,14 @@ function diffCardClass(diff: WeeklyPlanDayDiff): string {
                   :class="
                     diff.day_action === 'preserved_completed'
                       ? 'border-athletic-emerald/25 bg-athletic-emerald/[0.05]'
-                      : 'border-white/[0.06] bg-linear-surface'
+                      : 'border-tint/[0.06] bg-linear-surface'
                   "
                 >
                   <p
                     class="font-mono text-[9px]"
                     :class="
                       diff.day_action === 'preserved_completed'
-                        ? 'text-emerald-300/80'
+                        ? 'text-emerald-300'
                         : 'text-linear-subtle'
                     "
                   >
@@ -781,12 +781,12 @@ function diffCardClass(diff: WeeklyPlanDayDiff): string {
 
               <div
                 v-if="diff.day_action !== 'preserved_completed' && getAfterDay(diff.day_of_week)?.exercises?.length"
-                class="mt-2 space-y-1 border-t border-white/[0.06] pt-2"
+                class="mt-2 space-y-1 border-t border-tint/[0.06] pt-2"
               >
                 <div
                   v-for="ex in getAfterDay(diff.day_of_week)?.exercises ?? []"
                   :key="ex.exercise_code"
-                  class="rounded border border-white/[0.05] bg-linear-canvas/60 px-1.5 py-1 text-[10px]"
+                  class="rounded border border-tint/[0.05] bg-linear-canvas/60 px-1.5 py-1 text-[10px]"
                 >
                   <div class="flex items-center justify-between gap-1">
                     <span class="truncate text-linear-ink">{{ ex.name }}</span>
@@ -803,7 +803,7 @@ function diffCardClass(diff: WeeklyPlanDayDiff): string {
                 </div>
               </div>
 
-              <p class="mt-2 border-t border-white/[0.06] pt-2 text-[10px] leading-relaxed text-linear-muted">
+              <p class="mt-2 border-t border-tint/[0.06] pt-2 text-[10px] leading-relaxed text-linear-muted">
                 {{ diff.summary }}
               </p>
             </div>
@@ -812,7 +812,7 @@ function diffCardClass(diff: WeeklyPlanDayDiff): string {
 
         <!-- Adopt / Discard action bar -->
         <div
-          class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-linear-canvas/70 px-4 py-3"
+          class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-tint/[0.07] bg-linear-canvas/70 px-4 py-3"
         >
           <div class="min-w-0 flex-1 space-y-1">
             <p v-if="actionError" class="text-xs text-rose-300">{{ actionError }}</p>

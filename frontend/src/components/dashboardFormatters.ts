@@ -193,7 +193,7 @@ export function getReadinessVisualMeta(level: ReadinessLevel): ReadinessVisualMe
     trackColor: 'rgba(34, 197, 94, 0.14)',
     badgeClass: 'border-athletic-emerald/35 bg-athletic-emerald/[0.08] text-emerald-200',
     scoreTextClass: 'text-emerald-300',
-    glowClass: 'border-white/[0.07]',
+    glowClass: 'border-tint/[0.07]',
   }
 }
 
@@ -411,8 +411,8 @@ export function getDiffChangeMeta(changeType: DiffChangeType): DiffChangeMeta {
     default:
       return {
         label: '保留',
-        badgeClass: 'border-white/[0.08] bg-white/[0.04] text-linear-muted',
-        borderClass: 'border-white/[0.06] bg-white/[0.015]',
+        badgeClass: 'border-tint/[0.08] bg-tint/[0.04] text-linear-muted',
+        borderClass: 'border-tint/[0.06] bg-tint/[0.015]',
       }
   }
 }
@@ -544,7 +544,7 @@ export function formatFatigueDeltaBadge(delta: number): string {
 export function getSimulationDeltaBadgeClass(delta: number, positiveIsGood: boolean): string {
   const rounded = Math.round(delta * 10) / 10
   if (rounded === 0) {
-    return 'border-white/[0.1] bg-white/[0.04] text-linear-muted'
+    return 'border-tint/[0.1] bg-tint/[0.04] text-linear-muted'
   }
   const isPositiveOutcome = positiveIsGood ? rounded > 0 : rounded < 0
   return isPositiveOutcome

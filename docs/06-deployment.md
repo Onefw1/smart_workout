@@ -5,7 +5,7 @@
 - **上游事实来源**：
   - [AGENTS.md](../AGENTS.md)
   - [01-requirements.md](./01-requirements.md)（`NFR-04` ~ `NFR-07`）
-  - [02-acceptance-criteria.md](./02-acceptance-criteria.md)（`AC-NFR-04`, `AC-NFR-05`）
+  - [02-acceptance-criteria.md](./02-acceptance-criteria.md)（`AC-NFR-04`, `AC-NFR-05`, `AC-NFR-06`）
   - [03-architecture.md](./03-architecture.md)
 
 ---
@@ -212,7 +212,7 @@ docker compose down
    curl -s "http://localhost:8000/api/v1/analytics/audit-logs?persona_key=overtrained_alert"
    ```
    预期 `trends` 返回 `4` 条 `history_weeks`（`W-3..W0`）、`2` 条 `forecast_weeks`（`W+1..W+2`）及 `overtraining` 风险预警；`audit-logs` 按 `adopted_at` 倒序返回已采纳调优记录。
-6. **前端 4 页面与暗黑视觉巡检**：访问 `http://localhost:5173`，依次浏览 **Dashboard**、**AI Trainer**、**Session Review**、**Analytics & Plan**，确认控制台 0 未捕获报错、无横向滚动条、暗黑运动科技风格一致。
+6. **前端 5 页面与双主题视觉巡检**：访问 `http://localhost:5173`，依次浏览 **Dashboard**、**AI Trainer**、**Session Review**、**Analytics & Plan** 与 `/plan` 画像与计划整合页；确认首屏默认亮色、顶栏切换按钮可即时切到暗黑，刷新后保持所选主题，切换前后 ECharts 图表、2D/3D 热力图与训练页叠加层配色整体跟随，控制台 0 未捕获报错、无横向滚动条。
 7. **AI Trainer 端侧零上传验证**：打开 DevTools Network 面板并播放预录深蹲测试视频 10 秒，确认除本地 `/mediapipe/` 与 `/sandbox/` 静态资产外，向后端上传视频流/帧请求数为 `0`。
 
 ---

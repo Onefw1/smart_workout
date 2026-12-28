@@ -8,11 +8,13 @@ import {
   type TrendMetricMode,
 } from '@/components/analyticsFormatters'
 import type { AnalyticsTrendsResponse } from '@/services/types'
+import { useThemeStore } from '@/stores/themeStore'
 
 const props = defineProps<{
   trends: AnalyticsTrendsResponse
 }>()
 
+const themeStore = useThemeStore()
 const activeMode = ref<TrendMetricMode>('combined')
 const chartContainer = ref<HTMLDivElement | null>(null)
 let chartInstance: echarts.ECharts | null = null
@@ -22,7 +24,7 @@ function renderChart(): void {
   if (!chartInstance) {
     return
   }
-  const option = buildDualTrackTrendChartOption(props.trends, activeMode.value)
+  const option = buildDualTrackTrendChartOption(props.trends, activeMode.value, themeStore.theme)
   chartInstance.setOption(option, { notMerge: true })
 }
 
@@ -42,7 +44,7 @@ onMounted(() => {
 })
 
 watch(
-  [() => props.trends, activeMode],
+  [() => props.trends, activeMode, () => themeStore.themeRevision],
   () => {
     renderChart()
   },
@@ -60,7 +62,7 @@ onBeforeUnmount(() => {
 <template>
   <article class="linear-card rounded-xl p-4 lg:p-5">
     <div
-      class="flex flex-wrap items-start justify-between gap-4 border-b border-white/[0.06] pb-3.5"
+      class="flex flex-wrap items-start justify-between gap-4 border-b border-tint/[0.06] pb-3.5"
     >
       <div class="flex flex-wrap items-center gap-2">
         <h3 class="text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
@@ -74,7 +76,7 @@ onBeforeUnmount(() => {
 
       <!-- Metric Toggle Buttons (Linear Segmented Tabs) -->
       <div
-        class="flex flex-wrap items-center gap-0.5 rounded-lg border border-white/[0.07] bg-linear-canvas p-0.5"
+        class="flex flex-wrap items-center gap-0.5 rounded-lg border border-tint/[0.07] bg-linear-canvas p-0.5"
       >
         <button
           v-for="item in TREND_MODE_DEFINITIONS"
@@ -83,7 +85,7 @@ onBeforeUnmount(() => {
           class="rounded-md px-2.5 py-1 text-xs font-medium transition"
           :class="
             activeMode === item.key
-              ? 'bg-linear-hover text-linear-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] ring-1 ring-white/[0.1]'
+              ? 'bg-linear-hover text-linear-ink shadow-inset-highlight ring-1 ring-tint/[0.1]'
               : 'text-linear-muted hover:text-linear-ink'
           "
           @click="activeMode = item.key"
@@ -162,7 +164,7 @@ onBeforeUnmount(() => {
             :class="
               trends.consecutive_low_readiness_days >= 3
                 ? 'border-athletic-crimson/35 bg-athletic-crimson/[0.1] text-rose-200'
-                : 'border-white/[0.07] bg-white/[0.03] text-linear-muted'
+                : 'border-tint/[0.07] bg-tint/[0.03] text-linear-muted'
             "
           >
             预警线 ≥ 3 天

@@ -67,7 +67,7 @@ function handleToggleVoice(): void {
               cx="74"
               cy="74"
               :r="ringRadius"
-              stroke="rgba(255, 255, 255, 0.07)"
+              stroke="currentColor" class="text-tint/10"
               stroke-width="7.5"
               fill="none"
             />
@@ -85,7 +85,7 @@ function handleToggleVoice(): void {
             />
           </svg>
           <div class="absolute inset-0 flex flex-col items-center justify-center">
-            <span class="font-mono text-4xl font-semibold tabular-nums text-white">
+            <span class="font-mono text-4xl font-semibold tabular-nums text-linear-ink">
               {{ telemetry.repCount }}
             </span>
             <span class="font-mono text-xs text-linear-subtle">/ {{ targetReps }} 次</span>
@@ -134,8 +134,8 @@ function handleToggleVoice(): void {
                   ? 'border-athletic-crimson/60 bg-athletic-crimson/[0.12] text-rose-100'
                   : 'border-athletic-emerald/60 bg-athletic-emerald/[0.12] text-emerald-100'
                 : idx < activePhaseIndex
-                  ? 'border-athletic-emerald/25 bg-linear-panel text-emerald-300/80'
-                  : 'border-white/[0.06] bg-linear-panel text-linear-subtle'
+                  ? 'border-athletic-emerald/25 bg-linear-panel text-emerald-300'
+                  : 'border-tint/[0.06] bg-linear-panel text-linear-subtle'
             "
           >
             <p class="text-[11px] font-medium">{{ step.subLabel }}</p>
@@ -178,7 +178,7 @@ function handleToggleVoice(): void {
         :class="
           !voiceMuted && voiceSupported
             ? 'border-athletic-emerald/40 bg-athletic-emerald/[0.1] text-emerald-200 hover:bg-athletic-emerald/[0.16]'
-            : 'border-white/[0.08] bg-white/[0.03] text-linear-muted hover:text-linear-ink'
+            : 'border-tint/[0.08] bg-tint/[0.03] text-linear-muted hover:text-linear-ink'
         "
         @click="handleToggleVoice"
       >
@@ -258,7 +258,7 @@ function handleToggleVoice(): void {
 
         <div
           v-if="toastList.length === 0 && recentCompletedReps.length === 0"
-          class="rounded-lg border border-dashed border-white/[0.08] bg-linear-canvas/45 px-3 py-6 text-center text-xs text-linear-subtle"
+          class="rounded-lg border border-dashed border-tint/[0.08] bg-linear-canvas/45 px-3 py-6 text-center text-xs text-linear-subtle"
         >
           姿态识别运行中，完成动作或触发纠偏规则后将在此实时滚动记录。
         </div>

@@ -237,7 +237,7 @@ async function onSave(): Promise<void> {
   <section class="linear-card overflow-hidden rounded-xl" aria-label="个人画像与头像档案">
     <!-- Header -->
     <div
-      class="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] bg-linear-canvas/60 px-4 py-3.5 lg:px-5"
+      class="flex flex-wrap items-center justify-between gap-3 border-b border-tint/[0.06] bg-linear-canvas/60 px-4 py-3.5 lg:px-5"
     >
       <div class="flex flex-wrap items-center gap-1.5">
         <h3 class="text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
@@ -265,7 +265,7 @@ async function onSave(): Promise<void> {
           <!-- Current preview -->
           <div class="flex items-center gap-4">
             <div
-              class="relative h-20 w-20 shrink-0 overflow-hidden rounded-2xl border border-white/[0.1] bg-linear-canvas shadow-linear-card ring-1 ring-white/[0.06]"
+              class="relative h-20 w-20 shrink-0 overflow-hidden rounded-2xl border border-tint/[0.1] bg-linear-canvas shadow-linear-card ring-1 ring-tint/[0.06]"
             >
               <img
                 :src="avatarPreviewSrc"
@@ -313,8 +313,8 @@ async function onSave(): Promise<void> {
                 class="group flex flex-col items-center gap-1.5 rounded-lg border px-1.5 py-2 transition-all"
                 :class="
                   avatarData === preset.id
-                    ? 'border-linear-accent/65 bg-linear-accent/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
-                    : 'border-white/[0.06] bg-linear-canvas/70 hover:border-white/[0.14] hover:bg-linear-elevated'
+                    ? 'border-linear-accent/65 bg-linear-accent/[0.12] shadow-inset-highlight'
+                    : 'border-tint/[0.06] bg-linear-canvas/70 hover:border-tint/[0.14] hover:bg-linear-elevated'
                 "
                 :title="`${preset.label} · ${preset.tagline}`"
                 @click="selectPreset(preset.id)"
@@ -322,11 +322,11 @@ async function onSave(): Promise<void> {
                 <img
                   :src="resolveAvatarImageSrc(preset.id)"
                   :alt="preset.label"
-                  class="h-10 w-10 rounded-lg border border-white/[0.08]"
+                  class="h-10 w-10 rounded-lg border border-tint/[0.08]"
                 />
                 <span
                   class="text-[10px] font-medium"
-                  :class="avatarData === preset.id ? 'text-white' : 'text-linear-muted'"
+                  :class="avatarData === preset.id ? 'text-linear-accent-soft' : 'text-linear-muted'"
                 >
                   {{ preset.label }}
                 </span>
@@ -356,7 +356,7 @@ async function onSave(): Promise<void> {
               type="text"
               maxlength="64"
               placeholder="请输入显示名称"
-              class="w-full rounded-lg border border-white/[0.08] bg-linear-canvas px-3 py-2 text-xs text-linear-ink placeholder-linear-subtle transition-colors focus:border-linear-accent/70 focus:outline-none"
+              class="w-full rounded-lg border border-tint/[0.08] bg-linear-canvas px-3 py-2 text-xs text-linear-ink placeholder-linear-subtle transition-colors focus:border-linear-accent/70 focus:outline-none"
             />
           </label>
 
@@ -371,8 +371,8 @@ async function onSave(): Promise<void> {
                 class="rounded-lg border px-3 py-1.5 text-xs font-medium transition-all"
                 :class="
                   gender === option
-                    ? 'border-linear-accent/65 bg-linear-accent/[0.14] text-white'
-                    : 'border-white/[0.07] bg-linear-canvas text-linear-muted hover:border-white/[0.14] hover:text-linear-ink'
+                    ? 'border-linear-accent/65 bg-linear-accent/[0.14] text-linear-accent-soft'
+                    : 'border-tint/[0.07] bg-linear-canvas text-linear-muted hover:border-tint/[0.14] hover:text-linear-ink'
                 "
                 @click="gender = option"
               >
@@ -448,7 +448,7 @@ async function onSave(): Promise<void> {
               </span>
             </div>
             <div class="mt-3">
-              <div class="relative h-2 overflow-hidden rounded-full bg-white/[0.06]">
+              <div class="relative h-2 overflow-hidden rounded-full bg-tint/[0.06]">
                 <div
                   class="absolute inset-y-0 left-0 rounded-full opacity-60"
                   :class="bmiStyle.barClass"
@@ -485,8 +485,8 @@ async function onSave(): Promise<void> {
                 class="rounded-lg border px-3 py-1.5 text-xs font-medium transition-all"
                 :class="
                   fitnessLevel === option
-                    ? 'border-linear-accent/65 bg-linear-accent/[0.14] text-white'
-                    : 'border-white/[0.07] bg-linear-canvas text-linear-muted hover:border-white/[0.14] hover:text-linear-ink'
+                    ? 'border-linear-accent/65 bg-linear-accent/[0.14] text-linear-accent-soft'
+                    : 'border-tint/[0.07] bg-linear-canvas text-linear-muted hover:border-tint/[0.14] hover:text-linear-ink'
                 "
                 @click="fitnessLevel = option"
               >
@@ -543,7 +543,7 @@ async function onSave(): Promise<void> {
                 :class="
                   availableEquipment.includes(option)
                     ? 'border-athletic-emerald/50 bg-athletic-emerald/[0.1] text-emerald-200'
-                    : 'border-white/[0.07] bg-linear-canvas text-linear-muted hover:border-white/[0.14] hover:text-linear-ink'
+                    : 'border-tint/[0.07] bg-linear-canvas text-linear-muted hover:border-tint/[0.14] hover:text-linear-ink'
                 "
                 @click="onToggleEquipment(option)"
               >
@@ -569,7 +569,7 @@ async function onSave(): Promise<void> {
                 :class="
                   chronicInjuries.includes(option)
                     ? 'border-athletic-amber/50 bg-athletic-amber/[0.1] text-amber-200'
-                    : 'border-white/[0.07] bg-linear-canvas text-linear-muted hover:border-white/[0.14] hover:text-linear-ink'
+                    : 'border-tint/[0.07] bg-linear-canvas text-linear-muted hover:border-tint/[0.14] hover:text-linear-ink'
                 "
                 @click="onToggleInjury(option)"
               >
@@ -590,13 +590,13 @@ async function onSave(): Promise<void> {
                 :class="
                   primaryGoal === option
                     ? 'border-linear-accent/65 bg-linear-accent/[0.12]'
-                    : 'border-white/[0.07] bg-linear-canvas hover:border-white/[0.14]'
+                    : 'border-tint/[0.07] bg-linear-canvas hover:border-tint/[0.14]'
                 "
                 @click="primaryGoal = option"
               >
                 <span
                   class="block text-xs font-medium"
-                  :class="primaryGoal === option ? 'text-white' : 'text-linear-ink'"
+                  :class="primaryGoal === option ? 'text-linear-accent-soft' : 'text-linear-ink'"
                 >
                   {{ PRIMARY_GOAL_LABELS[option] }}
                 </span>
@@ -619,7 +619,7 @@ async function onSave(): Promise<void> {
               rows="2"
               maxlength="300"
               placeholder="例如：工作日 35 分钟高效居家力量与核心塑形，避免高冲击跳跃"
-              class="w-full resize-none rounded-lg border border-white/[0.08] bg-linear-canvas px-3 py-2 text-xs leading-relaxed text-linear-ink placeholder-linear-subtle transition-colors focus:border-linear-accent/70 focus:outline-none"
+              class="w-full resize-none rounded-lg border border-tint/[0.08] bg-linear-canvas px-3 py-2 text-xs leading-relaxed text-linear-ink placeholder-linear-subtle transition-colors focus:border-linear-accent/70 focus:outline-none"
             />
           </label>
         </div>
@@ -647,7 +647,7 @@ async function onSave(): Promise<void> {
           </span>
           <span
             v-if="localDerivedConstraints.length === 0"
-            class="rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-1 text-[11px] text-linear-muted"
+            class="rounded-md border border-tint/[0.08] bg-tint/[0.03] px-2 py-1 text-[11px] text-linear-muted"
           >
             当前未选择慢性伤病且器械齐全，暂无额外长期保护底线
           </span>
@@ -657,7 +657,7 @@ async function onSave(): Promise<void> {
 
     <!-- Footer actions -->
     <div
-      class="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.06] bg-linear-canvas/70 px-4 py-3 lg:px-5"
+      class="flex flex-wrap items-center justify-between gap-3 border-t border-tint/[0.06] bg-linear-canvas/70 px-4 py-3 lg:px-5"
     >
       <div class="min-w-0 flex-1 space-y-1">
         <p v-if="saveError" class="text-xs text-rose-300">{{ saveError }}</p>

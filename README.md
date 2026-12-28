@@ -105,7 +105,7 @@ CI 流水线配置位于 [.github/workflows/ci.yml](.github/workflows/ci.yml)，
 
 - [AGENTS.md](./AGENTS.md) — AI 编码工程总纲与架构门禁
 - [docs/01-requirements.md](./docs/01-requirements.md) — 功能与非功能需求基线（`FR-01` ~ `FR-12`, `NFR-01` ~ `NFR-07`）
-- [docs/02-acceptance-criteria.md](./docs/02-acceptance-criteria.md) — 量化验收标准（`AC-01-1` ~ `AC-12-2`, `AC-NFR-01` ~ `AC-NFR-05`）
+- [docs/02-acceptance-criteria.md](./docs/02-acceptance-criteria.md) — 量化验收标准（`AC-01-1` ~ `AC-12-2`, `AC-NFR-01` ~ `AC-NFR-06`）
 - [docs/03-architecture.md](./docs/03-architecture.md) — 软件体系结构、ER 图与分层设计
 - [docs/contracts/api-schema.yaml](./docs/contracts/api-schema.yaml) — 前后端唯一 OpenAPI 3.1 API 契约
 - [docs/04-core-implementation.md](./docs/04-core-implementation.md) — 核心算法、状态机、安全护栏与预测数学规范

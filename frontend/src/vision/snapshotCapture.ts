@@ -247,6 +247,7 @@ export class OffscreenSnapshotCapturer {
           this.pendingErrorCanvas.width,
           this.pendingErrorCanvas.height,
           caption,
+          renderOptions.hud,
         )
       }
 

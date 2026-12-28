@@ -89,7 +89,7 @@ function onCustomInput(event: Event): void {
       </div>
       <RouterLink
         to="/plan"
-        class="shrink-0 rounded-md border border-athletic-emerald/30 bg-white/[0.02] px-2 py-0.5 text-[11px] font-medium text-emerald-200 transition hover:border-athletic-emerald/55 hover:bg-athletic-emerald/[0.1]"
+        class="shrink-0 rounded-md border border-athletic-emerald/30 bg-tint/[0.02] px-2 py-0.5 text-[11px] font-medium text-emerald-200 transition hover:border-athletic-emerald/55 hover:bg-athletic-emerald/[0.1]"
       >
         前往画像页修改 →
       </RouterLink>
@@ -105,17 +105,17 @@ function onCustomInput(event: Event): void {
         class="group flex flex-col items-start rounded-lg border p-3 text-left transition-all disabled:cursor-not-allowed disabled:opacity-55"
         :class="
           isSelected(capsule.key)
-            ? 'border-linear-accent/65 bg-linear-accent/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
+            ? 'border-linear-accent/65 bg-linear-accent/[0.12] shadow-inset-highlight'
             : isInherited(capsule.key)
               ? 'border-athletic-emerald/30 bg-athletic-emerald/[0.035] hover:border-athletic-emerald/50 hover:bg-athletic-emerald/[0.07]'
-              : 'border-white/[0.07] bg-linear-panel hover:border-white/[0.14] hover:bg-linear-elevated'
+              : 'border-tint/[0.07] bg-linear-panel hover:border-tint/[0.14] hover:bg-linear-elevated'
         "
         @click="emit('toggle-constraint', capsule.key)"
       >
         <div class="flex w-full items-center justify-between gap-2">
           <span
             class="flex items-center gap-1.5 text-[13px] font-medium"
-            :class="isSelected(capsule.key) ? 'text-white' : 'text-linear-ink'"
+            :class="isSelected(capsule.key) ? 'text-linear-accent-soft' : 'text-linear-ink'"
           >
             <span
               class="h-1.5 w-1.5 rounded-full transition-colors"
@@ -124,7 +124,7 @@ function onCustomInput(event: Event): void {
                   ? 'bg-linear-accent-soft'
                   : isInherited(capsule.key)
                     ? 'bg-athletic-emerald'
-                    : 'bg-white/20 group-hover:bg-white/40'
+                    : 'bg-tint/25 group-hover:bg-tint/45'
               "
             />
             {{ capsule.label }}
@@ -142,7 +142,7 @@ function onCustomInput(event: Event): void {
               :class="
                 isSelected(capsule.key)
                   ? 'border-linear-accent/45 bg-linear-accent/20 text-indigo-100'
-                  : 'border-white/[0.07] bg-white/[0.03] text-linear-subtle'
+                  : 'border-tint/[0.07] bg-tint/[0.03] text-linear-subtle'
               "
             >
               {{ isSelected(capsule.key) ? '已启用' : capsule.badge }}
@@ -154,7 +154,7 @@ function onCustomInput(event: Event): void {
         </p>
         <p
           v-if="isInherited(capsule.key)"
-          class="mt-1 text-[10px] leading-snug text-emerald-300/80"
+          class="mt-1 text-[10px] leading-snug text-emerald-300"
         >
           长期保护底线 · 由个人画像自动继承，区别于今日临时胶囊
         </p>
@@ -172,7 +172,7 @@ function onCustomInput(event: Event): void {
         :value="customNote"
         :disabled="disabled || isAdapting"
         placeholder="可选补充今日临时状态说明（例如：左膝下楼轻微酸胀，优先核心与上肢恢复）"
-        class="w-full flex-1 rounded-lg border border-white/[0.08] bg-linear-canvas px-3 py-2 text-xs text-linear-ink placeholder-linear-subtle transition-colors focus:border-linear-accent/70 focus:outline-none disabled:opacity-55"
+        class="w-full flex-1 rounded-lg border border-tint/[0.08] bg-linear-canvas px-3 py-2 text-xs text-linear-ink placeholder-linear-subtle transition-colors focus:border-linear-accent/70 focus:outline-none disabled:opacity-55"
         @input="onCustomInput"
       />
       <button

@@ -1,4 +1,5 @@
 import type { EChartsOption } from 'echarts'
+import { DEFAULT_THEME, getChartPalette, type ThemeMode } from '@/components/themeTokens'
 import type {
   AngleDeviation,
   FormErrorCode,
@@ -113,7 +114,7 @@ export function getRpeTierLabel(rpeScore: number | null): string {
 
 export function getRpeBadgeClass(rpeScore: number | null): string {
   if (rpeScore === null) {
-    return 'border-white/[0.08] bg-white/[0.03] text-linear-muted'
+    return 'border-tint/[0.08] bg-tint/[0.03] text-linear-muted'
   }
   if (rpeScore <= 3) {
     return 'border-athletic-emerald/35 bg-athletic-emerald/[0.09] text-emerald-200'
@@ -165,7 +166,9 @@ export function selectInitialRepIndex(detail: SessionReviewDetail): number | nul
 export function buildRepTimelineChartOption(
   detail: SessionReviewDetail,
   selectedRepIndex: number | null,
+  theme: ThemeMode = DEFAULT_THEME,
 ): EChartsOption {
+  const p = getChartPalette(theme)
   const reps: RepMetricDetail[] = detail.reps
   const xLabels = reps.map((r) => `第 ${r.rep_index} 次`)
   const maxDurationSec = Math.max(
@@ -176,7 +179,7 @@ export function buildRepTimelineChartOption(
   const scoreData = reps.map((rep) => {
     const isSelected = rep.rep_index === selectedRepIndex
     const isRed = rep.is_anomalous || rep.is_inflection_point
-    const baseColor = isRed ? '#F43F5E' : '#22C55E'
+    const baseColor = isRed ? p.roseLine : p.qualityLine
     return {
       value: rep.quality_score,
       repIndex: rep.rep_index,
@@ -184,7 +187,11 @@ export function buildRepTimelineChartOption(
       symbolSize: isSelected ? 15 : rep.is_inflection_point ? 13 : isRed ? 11 : 8,
       itemStyle: {
         color: baseColor,
-        borderColor: isSelected ? '#F8FAFC' : isRed ? '#FDA4AF' : '#86EFAC',
+        borderColor: isSelected
+          ? p.scorePointSelectedRing
+          : isRed
+            ? p.scorePointErrorRing
+            : p.scorePointOkRing,
         borderWidth: isSelected ? 3 : 2,
         shadowBlur: isSelected || isRed ? 12 : 0,
         shadowColor: isRed ? 'rgba(244, 63, 94, 0.65)' : 'rgba(34, 197, 94, 0.45)',
@@ -199,12 +206,12 @@ export function buildRepTimelineChartOption(
       value: rep.duration_sec,
       repIndex: rep.rep_index,
       itemStyle: {
-        color: isSelected
-          ? 'rgba(94, 106, 210, 0.55)'
+        color: isSelected ? p.barSelectedFill : isRed ? p.barErrorFill : p.barMutedFill,
+        borderColor: isSelected
+          ? p.barSelectedBorder
           : isRed
-            ? 'rgba(244, 63, 94, 0.24)'
-            : 'rgba(94, 106, 210, 0.22)',
-        borderColor: isSelected ? '#828FFF' : isRed ? '#FB7185' : 'rgba(130, 143, 255, 0.55)',
+            ? p.barErrorBorder
+            : p.barMutedBorder,
         borderWidth: isSelected ? 1.5 : 1,
         borderRadius: [4, 4, 0, 0],
       },
@@ -216,7 +223,7 @@ export function buildRepTimelineChartOption(
       yAxis: detail.baseline_score,
       name: '基准质量分',
       lineStyle: {
-        color: '#62666D',
+        color: p.markLineColor,
         type: 'dashed',
         width: 1,
       },
@@ -224,7 +231,7 @@ export function buildRepTimelineChartOption(
         show: true,
         position: 'insideEndTop',
         formatter: `基准 ${detail.baseline_score.toFixed(1)}`,
-        color: '#8A8F98',
+        color: p.axisText,
         fontSize: 11,
       },
     },
@@ -237,7 +244,7 @@ export function buildRepTimelineChartOption(
         xAxis: xLabels[idx],
         name: `力竭拐点 第 ${detail.inflection_rep_index} 次`,
         lineStyle: {
-          color: '#F43F5E',
+          color: p.roseLine,
           type: 'dashed',
           width: 1.5,
         },
@@ -267,11 +274,11 @@ export function buildRepTimelineChartOption(
     },
     tooltip: {
       trigger: 'axis',
-      backgroundColor: '#111215',
-      borderColor: 'rgba(255, 255, 255, 0.12)',
+      backgroundColor: p.tooltipBg,
+      borderColor: p.tooltipBorder,
       borderWidth: 1,
       textStyle: {
-        color: '#F7F8F8',
+        color: p.tooltipText,
         fontSize: 12,
       },
       formatter: (params: unknown) => {
@@ -282,18 +289,18 @@ export function buildRepTimelineChartOption(
           return ''
         }
         const statusTag = rep.is_inflection_point
-          ? '<span style="color:#FB7185;font-weight:600;">[力竭拐点]</span>'
+          ? `<span style="color:${p.tooltipTagError};font-weight:600;">[力竭拐点]</span>`
           : rep.is_anomalous
-            ? '<span style="color:#FDA4AF;font-weight:500;">[异常代偿 · 点击查看抓拍]</span>'
-            : '<span style="color:#4ADE80;">[动作达标]</span>'
+            ? `<span style="color:${p.tooltipTagError};font-weight:500;">[异常代偿 · 点击查看抓拍]</span>`
+            : `<span style="color:${p.tooltipTagOk};">[动作达标]</span>`
         const errList =
           rep.error_codes.length > 0
-            ? `<div style="margin-top:4px;color:#FDA4AF;">错误：${rep.error_codes.map(formatErrorCodeLabel).join('、')}</div>`
+            ? `<div style="margin-top:4px;color:${p.tooltipErrorText};">错误：${rep.error_codes.map(formatErrorCodeLabel).join('、')}</div>`
             : ''
         return [
           `<div style="font-weight:600;margin-bottom:4px;">第 ${rep.rep_index} 次 ${statusTag}</div>`,
-          `<div>动作质量分：<b style="color:#4ADE80;">${rep.quality_score.toFixed(1)}</b> / 100</div>`,
-          `<div>发力耗时：<b style="color:#828FFF;">${rep.duration_sec.toFixed(2)} s</b>（离心 ${rep.eccentric_ms} ms）</div>`,
+          `<div>动作质量分：<b style="color:${p.tooltipValueQuality};">${rep.quality_score.toFixed(1)}</b> / 100</div>`,
+          `<div>发力耗时：<b style="color:${p.tooltipValueAccent};">${rep.duration_sec.toFixed(2)} s</b>（离心 ${rep.eccentric_ms} ms）</div>`,
           `<div>关键极值角：<b>${rep.min_primary_angle_deg.toFixed(1)}°</b></div>`,
           errList,
         ].join('')
@@ -303,7 +310,7 @@ export function buildRepTimelineChartOption(
       top: 6,
       right: 12,
       textStyle: {
-        color: '#8A8F98',
+        color: p.legendText,
         fontSize: 11,
       },
       data: ['动作质量分', '单次耗时 (s)'],
@@ -311,9 +318,9 @@ export function buildRepTimelineChartOption(
     xAxis: {
       type: 'category',
       data: xLabels,
-      axisLine: { lineStyle: { color: 'rgba(255, 255, 255, 0.1)' } },
+      axisLine: { lineStyle: { color: p.axisLine } },
       axisLabel: {
-        color: '#8A8F98',
+        color: p.axisText,
         fontSize: 11,
       },
       axisTick: { alignWithLabel: true },
@@ -325,17 +332,17 @@ export function buildRepTimelineChartOption(
         min: 0,
         max: 100,
         interval: 20,
-        nameTextStyle: { color: '#62666D', fontSize: 11 },
-        axisLabel: { color: '#62666D', fontSize: 11 },
-        splitLine: { lineStyle: { color: 'rgba(255, 255, 255, 0.05)', type: 'dashed' } },
+        nameTextStyle: { color: p.axisName, fontSize: 11 },
+        axisLabel: { color: p.axisText, fontSize: 11 },
+        splitLine: { lineStyle: { color: p.splitLine, type: 'dashed' } },
       },
       {
         type: 'value',
         name: '耗时 (s)',
         min: 0,
         max: maxDurationSec,
-        nameTextStyle: { color: '#62666D', fontSize: 11 },
-        axisLabel: { color: '#62666D', fontSize: 11, formatter: '{value}s' },
+        nameTextStyle: { color: p.axisName, fontSize: 11 },
+        axisLabel: { color: p.axisText, fontSize: 11, formatter: '{value}s' },
         splitLine: { show: false },
       },
     ],
@@ -353,7 +360,7 @@ export function buildRepTimelineChartOption(
         yAxisIndex: 0,
         smooth: 0.25,
         lineStyle: {
-          color: '#22C55E',
+          color: p.qualityLine,
           width: 2,
         },
         areaStyle: {
@@ -364,8 +371,8 @@ export function buildRepTimelineChartOption(
             x2: 0,
             y2: 1,
             colorStops: [
-              { offset: 0, color: 'rgba(34, 197, 94, 0.16)' },
-              { offset: 1, color: 'rgba(34, 197, 94, 0.0)' },
+              { offset: 0, color: p.qualityAreaTop },
+              { offset: 1, color: p.qualityAreaBottom },
             ],
           },
         },

@@ -4,11 +4,17 @@ import { useRoute } from 'vue-router'
 import { resolveAvatarImageSrc } from '@/components/profileFormatters'
 import { useProfileStore } from '@/stores/profileStore'
 import { useSandboxStore } from '@/stores/sandboxStore'
+import { useThemeStore } from '@/stores/themeStore'
 import type { PersonaKey } from '@/services/types'
 
 const route = useRoute()
 const sandboxStore = useSandboxStore()
 const profileStore = useProfileStore()
+const themeStore = useThemeStore()
+
+const themeToggleLabel = computed(() =>
+  themeStore.isDark ? '切换至亮色主题' : '切换至暗黑主题',
+)
 
 const activeProfile = computed(
   () => profileStore.profileByPersona[sandboxStore.activePersonaKey] ?? null,
@@ -60,14 +66,14 @@ function onResetSandbox(): void {
 
 <template>
   <header
-    class="sticky top-0 z-20 flex min-h-[52px] flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] bg-linear-panel/85 px-5 py-2 backdrop-blur-md lg:px-7"
+    class="sticky top-0 z-20 flex min-h-[52px] flex-wrap items-center justify-between gap-3 border-b border-tint/[0.06] bg-linear-panel/85 px-5 py-2 backdrop-blur-md lg:px-7"
   >
     <!-- Left Breadcrumb -->
     <div class="flex min-w-0 items-center gap-2">
       <span class="hidden text-xs font-medium text-linear-subtle sm:inline">
         演示沙盒
       </span>
-      <span class="hidden text-xs text-white/20 sm:inline">/</span>
+      <span class="hidden text-xs text-tint/30 sm:inline">/</span>
       <h1 class="truncate text-[13px] font-semibold tracking-[-0.015em] text-linear-ink">
         {{ pageTitle }}
       </h1>
@@ -78,13 +84,13 @@ function onResetSandbox(): void {
       <!-- Active Persona Avatar (synced with profile archive) -->
       <div
         v-if="sandboxStore.activePersona"
-        class="flex items-center gap-1.5 rounded-lg border border-white/[0.07] bg-linear-canvas px-1.5 py-1"
+        class="flex items-center gap-1.5 rounded-lg border border-tint/[0.07] bg-linear-canvas px-1.5 py-1"
         :title="`当前激活角色头像 · ${activeProfile?.display_name ?? sandboxStore.activePersona.display_name}`"
       >
         <img
           :src="activeAvatarSrc"
           :alt="`${activeProfile?.display_name ?? sandboxStore.activePersona.display_name} 头像`"
-          class="h-6 w-6 shrink-0 rounded-md border border-white/[0.1] object-cover"
+          class="h-6 w-6 shrink-0 rounded-md border border-tint/[0.1] object-cover"
         />
         <span class="hidden max-w-[120px] truncate text-[11px] font-medium text-linear-muted xl:inline">
           {{ activeProfile?.display_name ?? sandboxStore.activePersona.display_name }}
@@ -93,7 +99,7 @@ function onResetSandbox(): void {
 
       <!-- Segmented Persona Switcher -->
       <div
-        class="inline-flex items-center rounded-lg border border-white/[0.07] bg-linear-canvas p-0.5"
+        class="inline-flex items-center rounded-lg border border-tint/[0.07] bg-linear-canvas p-0.5"
         role="group"
         aria-label="演示沙盒角色切换"
       >
@@ -106,7 +112,7 @@ function onResetSandbox(): void {
           class="flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-all disabled:opacity-60"
           :class="
             persona.persona_key === sandboxStore.activePersonaKey
-              ? 'bg-linear-hover text-linear-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] ring-1 ring-white/[0.1]'
+              ? 'bg-linear-hover text-linear-ink shadow-inset-highlight ring-1 ring-tint/[0.1]'
               : 'text-linear-muted hover:text-linear-ink'
           "
           @click="onSelectPersona(persona.persona_key)"
@@ -141,6 +147,45 @@ function onResetSandbox(): void {
         <span class="opacity-40">·</span>
         <span>红区 {{ sandboxStore.activePersona.red_muscle_count }}</span>
       </div>
+
+      <!-- Theme Toggle (light default <-> dark) -->
+      <button
+        type="button"
+        class="linear-btn-ghost flex h-7 w-7 items-center justify-center rounded-md"
+        :aria-label="themeToggleLabel"
+        :title="themeToggleLabel"
+        @click="themeStore.toggleTheme()"
+      >
+        <svg
+          v-if="themeStore.isDark"
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class="h-3.5 w-3.5"
+          aria-hidden="true"
+        >
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+        </svg>
+        <svg
+          v-else
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class="h-3.5 w-3.5"
+          aria-hidden="true"
+        >
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+        </svg>
+      </button>
 
       <!-- Reset Ghost Button -->
       <button

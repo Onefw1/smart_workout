@@ -40,11 +40,11 @@ function formatAlignmentMuscles(item: ExerciseAlignmentItem): string {
         <div
           v-for="(stage, idx) in stages"
           :key="stage.stage_key"
-          class="relative rounded-lg border border-white/[0.07] bg-linear-canvas/75 p-3"
+          class="relative rounded-lg border border-tint/[0.07] bg-linear-canvas/75 p-3"
         >
           <div class="flex items-center justify-between gap-2">
             <span
-              class="flex h-5 w-5 items-center justify-center rounded-md border border-white/[0.1] bg-white/[0.04] font-mono text-[10px] font-semibold text-linear-ink"
+              class="flex h-5 w-5 items-center justify-center rounded-md border border-tint/[0.1] bg-tint/[0.04] font-mono text-[10px] font-semibold text-linear-ink"
             >
               {{ idx + 1 }}
             </span>
@@ -68,7 +68,7 @@ function formatAlignmentMuscles(item: ExerciseAlignmentItem): string {
           <p class="mt-1.5 text-[11px] leading-relaxed text-linear-muted">{{ stage.detail }}</p>
           <span
             v-if="idx < stages.length - 1"
-            class="pointer-events-none absolute -right-[9px] top-1/2 hidden h-px w-[9px] bg-white/[0.12] xl:block"
+            class="pointer-events-none absolute -right-[9px] top-1/2 hidden h-px w-[9px] bg-tint/[0.12] xl:block"
             aria-hidden="true"
           />
         </div>
@@ -93,7 +93,7 @@ function formatAlignmentMuscles(item: ExerciseAlignmentItem): string {
         <article
           v-for="guide in guides"
           :key="guide.guide_id"
-          class="flex flex-col rounded-lg border border-white/[0.07] bg-linear-canvas/75 p-3.5"
+          class="flex flex-col rounded-lg border border-tint/[0.07] bg-linear-canvas/75 p-3.5"
         >
           <div class="flex flex-wrap items-center justify-between gap-1.5">
             <span
@@ -121,14 +121,14 @@ function formatAlignmentMuscles(item: ExerciseAlignmentItem): string {
             </li>
           </ul>
 
-          <div class="mt-3 flex items-center justify-between gap-2 border-t border-white/[0.06] pt-2">
+          <div class="mt-3 flex items-center justify-between gap-2 border-t border-tint/[0.06] pt-2">
             <span class="font-mono text-[10px] text-linear-subtle">{{ guide.guide_id }}</span>
             <a
               v-if="guide.url"
               :href="guide.url"
               target="_blank"
               rel="noopener noreferrer"
-              class="text-[11px] font-medium text-linear-accent-soft transition-colors hover:text-white"
+              class="text-[11px] font-medium text-linear-accent-soft transition-colors hover:text-linear-ink"
             >
               查看原笔记 ↗
             </a>
@@ -146,7 +146,7 @@ function formatAlignmentMuscles(item: ExerciseAlignmentItem): string {
         </h4>
         <span
           v-if="insights.search_query"
-          class="rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-1 font-mono text-[10px] text-linear-muted"
+          class="rounded-md border border-tint/[0.08] bg-tint/[0.03] px-2 py-1 font-mono text-[10px] text-linear-muted"
         >
           检索关键词 · {{ insights.search_query }}
         </span>
@@ -157,7 +157,7 @@ function formatAlignmentMuscles(item: ExerciseAlignmentItem): string {
       </p>
 
       <div class="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
-        <div class="rounded-lg border border-white/[0.07] bg-linear-canvas/70 p-3">
+        <div class="rounded-lg border border-tint/[0.07] bg-linear-canvas/70 p-3">
           <p class="text-[11px] font-semibold text-emerald-300">核心提纯要点</p>
           <ul v-if="insights.key_takeaways.length > 0" class="mt-2 space-y-1.5">
             <li
@@ -184,7 +184,7 @@ function formatAlignmentMuscles(item: ExerciseAlignmentItem): string {
               <span>{{ item }}</span>
             </li>
           </ul>
-          <p v-else class="mt-1.5 text-[11px] text-amber-200/70">未记录额外避坑提示</p>
+          <p v-else class="mt-1.5 text-[11px] text-amber-200">未记录额外避坑提示</p>
         </div>
       </div>
 
@@ -207,13 +207,13 @@ function formatAlignmentMuscles(item: ExerciseAlignmentItem): string {
             class="rounded-lg border p-2.5"
             :class="
               item.matched_code
-                ? 'border-white/[0.07] bg-linear-canvas/70'
+                ? 'border-tint/[0.07] bg-linear-canvas/70'
                 : 'border-athletic-amber/30 bg-athletic-amber/[0.05]'
             "
           >
             <div class="flex flex-wrap items-center gap-1.5">
               <span
-                class="rounded border border-white/[0.08] bg-white/[0.03] px-1.5 py-0.5 text-[11px] text-linear-muted"
+                class="rounded border border-tint/[0.08] bg-tint/[0.03] px-1.5 py-0.5 text-[11px] text-linear-muted"
               >
                 {{ item.raw_name }}
               </span>

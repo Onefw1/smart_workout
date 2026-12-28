@@ -80,7 +80,7 @@ onMounted(() => {
       <div class="flex flex-wrap items-center gap-2">
         <span
           v-if="activeProfile"
-          class="rounded-md border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 font-mono text-[11px] text-linear-muted"
+          class="rounded-md border border-tint/[0.08] bg-tint/[0.03] px-2.5 py-1 font-mono text-[11px] text-linear-muted"
         >
           BMI {{ formatBmiValue(activeProfile.bmi) }} · {{ activeProfile.bmi_category }}
         </span>
@@ -90,7 +90,7 @@ onMounted(() => {
           :class="
             activeProfile.search_provider_configured
               ? 'border-athletic-emerald/35 bg-athletic-emerald/[0.08] text-emerald-200'
-              : 'border-white/[0.08] bg-white/[0.03] text-linear-muted'
+              : 'border-tint/[0.08] bg-tint/[0.03] text-linear-muted'
           "
         >
           {{ activeProfile.search_provider_configured ? '在线搜索已配置' : '在线搜索未配置 · 兜底可用' }}
@@ -120,7 +120,7 @@ onMounted(() => {
         </RouterLink>
         <RouterLink
           to="/analytics"
-          class="rounded-md border border-white/[0.12] bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-linear-ink transition hover:border-white/[0.2] hover:bg-white/[0.08]"
+          class="rounded-md border border-tint/[0.12] bg-tint/[0.04] px-2.5 py-1 text-[11px] font-medium text-linear-ink transition hover:border-tint/[0.2] hover:bg-tint/[0.08]"
         >
           前往周期趋势查看周课表与审计
         </RouterLink>
@@ -135,7 +135,7 @@ onMounted(() => {
       <span>{{ profileStore.errorMessage }}</span>
       <button
         type="button"
-        class="rounded-md border border-athletic-crimson/45 bg-athletic-crimson/20 px-3 py-1 font-medium text-white"
+        class="rounded-md border border-athletic-crimson/45 bg-athletic-crimson/20 px-3 py-1 font-medium text-rose-100"
         @click="loadProfile"
       >
         重新加载
@@ -144,8 +144,8 @@ onMounted(() => {
 
     <!-- Loading Skeleton -->
     <div v-else-if="profileStore.isLoading && !activeProfile" class="space-y-4">
-      <div class="h-72 animate-pulse rounded-xl border border-white/[0.06] bg-linear-surface" />
-      <div class="h-64 animate-pulse rounded-xl border border-white/[0.06] bg-linear-surface" />
+      <div class="h-72 animate-pulse rounded-xl border border-tint/[0.06] bg-linear-surface" />
+      <div class="h-64 animate-pulse rounded-xl border border-tint/[0.06] bg-linear-surface" />
     </div>
 
     <template v-else-if="activeProfile">

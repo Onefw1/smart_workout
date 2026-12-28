@@ -187,7 +187,7 @@ onMounted(() => {
           <label for="session-selector" class="text-xs text-linear-subtle">历史会话</label>
           <select
             id="session-selector"
-            class="rounded-lg border border-white/[0.08] bg-linear-canvas px-3 py-1.5 text-xs text-linear-ink transition-colors focus:border-linear-accent/70 focus:outline-none"
+            class="rounded-lg border border-tint/[0.08] bg-linear-canvas px-3 py-1.5 text-xs text-linear-ink transition-colors focus:border-linear-accent/70 focus:outline-none"
             :value="activeDetail?.session_id ?? ''"
             @change="selectSession(Number(($event.target as HTMLSelectElement).value))"
           >
@@ -221,7 +221,7 @@ onMounted(() => {
       <span>{{ errorMessage }}</span>
       <button
         type="button"
-        class="rounded-md border border-athletic-crimson/45 bg-athletic-crimson/20 px-3 py-1 font-medium text-white"
+        class="rounded-md border border-athletic-crimson/45 bg-athletic-crimson/20 px-3 py-1 font-medium text-rose-100"
         @click="loadSessionsAndDetail()"
       >
         重试
@@ -234,16 +234,16 @@ onMounted(() => {
         <div
           v-for="idx in 4"
           :key="idx"
-          class="h-28 animate-pulse rounded-xl border border-white/[0.06] bg-linear-surface"
+          class="h-28 animate-pulse rounded-xl border border-tint/[0.06] bg-linear-surface"
         />
       </div>
-      <div class="h-80 animate-pulse rounded-xl border border-white/[0.06] bg-linear-surface" />
+      <div class="h-80 animate-pulse rounded-xl border border-tint/[0.06] bg-linear-surface" />
     </div>
 
     <!-- Empty State -->
     <div
       v-else-if="!activeDetail"
-      class="rounded-xl border border-dashed border-white/[0.09] bg-linear-surface/50 p-10 text-center"
+      class="rounded-xl border border-dashed border-tint/[0.09] bg-linear-surface/50 p-10 text-center"
     >
       <p class="text-sm font-medium text-linear-ink">当前角色暂无历史训练复盘记录</p>
       <p class="mt-1 text-xs text-linear-subtle">
@@ -339,7 +339,7 @@ onMounted(() => {
                 短板诊断摘要与下组建议
               </h3>
               <span
-                class="rounded border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-[11px] text-linear-muted"
+                class="rounded border border-tint/[0.08] bg-tint/[0.03] px-2 py-0.5 text-[11px] text-linear-muted"
               >
                 {{ activeDetail.input_source === 'camera' ? '实时摄像头' : '预录测试视频流' }}
               </span>
@@ -356,7 +356,7 @@ onMounted(() => {
           </div>
 
           <!-- Error frequency pills -->
-          <div class="mt-3 flex flex-wrap items-center gap-1.5 border-t border-white/[0.06] pt-2.5">
+          <div class="mt-3 flex flex-wrap items-center gap-1.5 border-t border-tint/[0.06] pt-2.5">
             <span class="text-[11px] text-linear-subtle">错误频次：</span>
             <template v-if="errorSummaryEntries.length > 0">
               <span
@@ -413,7 +413,7 @@ onMounted(() => {
       <!-- 3. 底部联动诊断卡片（骨骼抓拍图 + 实测角度与标准区间对比 + 改进提示） -->
       <article v-if="selectedRep" class="linear-card rounded-xl p-4 lg:p-5">
         <div
-          class="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-3.5"
+          class="flex flex-wrap items-center justify-between gap-3 border-b border-tint/[0.06] pb-3.5"
         >
           <div class="flex flex-wrap items-center gap-2">
             <h3 class="text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
@@ -467,7 +467,7 @@ onMounted(() => {
 
             <div
               v-if="selectedRep.snapshot_data_url || selectedRep.snapshot_path"
-              class="overflow-hidden rounded-lg border border-white/[0.08] bg-linear-canvas"
+              class="overflow-hidden rounded-lg border border-tint/[0.08] bg-linear-canvas"
             >
               <img
                 :src="selectedRep.snapshot_data_url ?? selectedRep.snapshot_path ?? ''"
@@ -478,7 +478,7 @@ onMounted(() => {
 
             <div
               v-else
-              class="linear-dot-grid flex aspect-video flex-col items-center justify-center rounded-lg border border-dashed border-white/[0.09] px-6 text-center"
+              class="linear-dot-grid flex aspect-video flex-col items-center justify-center rounded-lg border border-dashed border-tint/[0.09] px-6 text-center"
             >
               <p
                 class="text-xs font-medium"
@@ -555,7 +555,7 @@ onMounted(() => {
                   :class="
                     dev.is_error
                       ? 'border-athletic-crimson/35 bg-athletic-crimson/[0.06]'
-                      : 'border-white/[0.06] bg-linear-panel'
+                      : 'border-tint/[0.06] bg-linear-panel'
                   "
                 >
                   <div class="flex flex-wrap items-center justify-between gap-2">
@@ -585,13 +585,13 @@ onMounted(() => {
                   <div
                     class="mt-2 grid grid-cols-2 gap-2.5 font-mono text-xs tabular-nums text-linear-muted"
                   >
-                    <div class="rounded-md border border-white/[0.05] bg-linear-canvas/80 px-2.5 py-1.5">
+                    <div class="rounded-md border border-tint/[0.05] bg-linear-canvas/80 px-2.5 py-1.5">
                       <span class="text-linear-subtle">实测值：</span>
                       <strong class="text-linear-ink">
                         {{ formatAngleUnit(dev.measured_deg, dev.unit) }}
                       </strong>
                     </div>
-                    <div class="rounded-md border border-white/[0.05] bg-linear-canvas/80 px-2.5 py-1.5">
+                    <div class="rounded-md border border-tint/[0.05] bg-linear-canvas/80 px-2.5 py-1.5">
                       <span class="text-linear-subtle">标准范围：</span>
                       <strong class="text-linear-accent-soft">{{ dev.target_range }}</strong>
                     </div>
@@ -601,7 +601,7 @@ onMounted(() => {
 
               <div
                 v-else
-                class="mt-2.5 rounded-lg border border-white/[0.06] bg-linear-panel px-3.5 py-3 text-xs text-linear-subtle"
+                class="mt-2.5 rounded-lg border border-tint/[0.06] bg-linear-panel px-3.5 py-3 text-xs text-linear-subtle"
               >
                 该历史记录未附加细粒度偏差条目，关键主关节实测角为
                 {{ selectedRep.min_primary_angle_deg.toFixed(1) }}°。

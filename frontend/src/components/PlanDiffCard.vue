@@ -35,7 +35,7 @@ const volumeDeltaText = computed(() => formatSignedDelta(props.proposal.volume_d
     aria-label="自适应课表变更对比卡片"
   >
     <!-- Top Banner: Reasoning Tags & Orchestration Source -->
-    <div class="border-b border-white/[0.06] bg-linear-canvas/80 px-4 py-3.5">
+    <div class="border-b border-tint/[0.06] bg-linear-canvas/80 px-4 py-3.5">
       <div class="flex flex-wrap items-center justify-between gap-2.5">
         <div class="flex flex-wrap items-center gap-2">
           <span
@@ -63,7 +63,7 @@ const volumeDeltaText = computed(() => formatSignedDelta(props.proposal.volume_d
           <span
             v-for="constraint in proposal.constraints"
             :key="constraint"
-            class="rounded border border-white/[0.07] bg-white/[0.03] px-2 py-0.5 text-[11px] text-linear-muted"
+            class="rounded border border-tint/[0.07] bg-tint/[0.03] px-2 py-0.5 text-[11px] text-linear-muted"
           >
             {{ formatConstraintLabel(constraint) }}
           </span>
@@ -111,7 +111,7 @@ const volumeDeltaText = computed(() => formatSignedDelta(props.proposal.volume_d
 
     <!-- Summary Metrics Comparison Strip -->
     <div
-      class="grid grid-cols-1 gap-2.5 border-b border-white/[0.06] bg-white/[0.015] px-4 py-3 sm:grid-cols-3"
+      class="grid grid-cols-1 gap-2.5 border-b border-tint/[0.06] bg-tint/[0.015] px-4 py-3 sm:grid-cols-3"
     >
       <div class="linear-subcard rounded-lg px-3 py-2.5">
         <p class="text-[11px] text-linear-subtle">预计总时长对比</p>
@@ -190,7 +190,7 @@ const volumeDeltaText = computed(() => formatSignedDelta(props.proposal.volume_d
               {{ getDiffChangeMeta(item.change_type).label }}
             </span>
             <span
-              class="rounded border border-white/[0.06] bg-linear-canvas px-1.5 py-0.5 font-mono text-[10px] text-linear-accent-soft"
+              class="rounded border border-tint/[0.06] bg-linear-canvas px-1.5 py-0.5 font-mono text-[10px] text-linear-accent-soft"
             >
               {{ item.reason_tag }}
             </span>
@@ -213,7 +213,7 @@ const volumeDeltaText = computed(() => formatSignedDelta(props.proposal.volume_d
           <!-- Original Exercise -->
           <div
             v-if="item.before_exercise"
-            class="rounded-md border border-white/[0.06] bg-linear-canvas/70 px-3 py-2"
+            class="rounded-md border border-tint/[0.06] bg-linear-canvas/70 px-3 py-2"
             :class="
               item.change_type === 'removed' || item.change_type === 'replaced'
                 ? 'opacity-60'
@@ -245,7 +245,7 @@ const volumeDeltaText = computed(() => formatSignedDelta(props.proposal.volume_d
           </div>
           <div
             v-else
-            class="flex items-center rounded-md border border-dashed border-white/[0.08] bg-linear-canvas/35 px-3 py-2 text-xs text-linear-subtle"
+            class="flex items-center rounded-md border border-dashed border-tint/[0.08] bg-linear-canvas/35 px-3 py-2 text-xs text-linear-subtle"
           >
             原计划无此动作（本次新增）
           </div>
@@ -256,11 +256,11 @@ const volumeDeltaText = computed(() => formatSignedDelta(props.proposal.volume_d
             class="rounded-md border px-3 py-2"
             :class="
               item.change_type === 'kept'
-                ? 'border-white/[0.06] bg-linear-surface'
+                ? 'border-tint/[0.06] bg-linear-surface'
                 : 'border-athletic-emerald/30 bg-athletic-emerald/[0.06]'
             "
           >
-            <p class="text-[10px] font-medium text-emerald-300/80">
+            <p class="text-[10px] font-medium text-emerald-300">
               {{ item.change_type === 'kept' ? '保留执行' : '调整后动作' }}
             </p>
             <div class="mt-0.5 flex items-center gap-2">
@@ -295,7 +295,7 @@ const volumeDeltaText = computed(() => formatSignedDelta(props.proposal.volume_d
 
     <!-- Action Bar -->
     <div
-      class="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.06] bg-linear-canvas/80 px-4 py-3"
+      class="flex flex-wrap items-center justify-between gap-3 border-t border-tint/[0.06] bg-linear-canvas/80 px-4 py-3"
     >
       <p class="text-xs text-linear-subtle">
         确认采纳后实时更新今日与周课表，并写入审计日志。

@@ -11,7 +11,7 @@
 | 维度 | 锁定选型 | 硬性约束 |
 | :--- | :--- | :--- |
 | 前端框架与构建 | Vue 3 (`<script setup>`) + TypeScript (strict) + Vite | 禁止混用 Options API 或 JS 业务文件 |
-| 样式与可视化 | Tailwind CSS + ECharts 5 | 统一暗黑运动科技风格，禁止引入第二套图表库或重型 UI 组件库 |
+| 样式与可视化 | Tailwind CSS + ECharts 5 | 默认 Linear 浅灰白亮色主题 + 可切换暗黑双主题（CSS 变量语义 token，`html.dark` 为暗色），两套主题均须满足 WCAG AA `≥ 4.5:1`；禁止引入第二套图表库或重型 UI 组件库 |
 | 3D 可视化 | `three`（仅 Dashboard 热力图 3D 视图） | 必须动态 `import` 懒加载、独立 chunk；禁止外部模型素材；禁止引入其他 3D/动画库 |
 | 端侧视觉推理 | `@mediapipe/tasks-vision` (Pose Landmarker) | 100% 浏览器端推理，零服务端 GPU 依赖 |
 | 后端框架与校验 | Python 3.11+ + FastAPI + Pydantic v2 | 全量类型注解，禁止使用 Pydantic v1 兼容语法 |

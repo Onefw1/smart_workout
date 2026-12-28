@@ -3,13 +3,106 @@
 @tailwind utilities;
 
 @layer base {
+  /* ------------------------------------------------------------------
+   * Light theme (default): Linear light neutral
+   * Tokens are RGB channel triplets consumed by tailwind.config.js via
+   * rgb(var(--c-xxx) / <alpha-value>). Keep in sync with themeTokens.ts.
+   * ------------------------------------------------------------------ */
+  :root {
+    color-scheme: light;
+    --c-canvas: 247 247 248;
+    --c-panel: 255 255 255;
+    --c-surface: 255 255 255;
+    --c-elevated: 255 255 255;
+    --c-hover: 238 240 243;
+    --c-inset: 244 244 246;
+    --c-tint: 15 23 42;
+    --c-accent: 88 99 206;
+    --c-accent-hover: 74 85 190;
+    --c-accent-soft: 70 81 190;
+    --c-ink: 23 24 28;
+    --c-muted: 87 93 104;
+    --c-subtle: 94 101 114;
+
+    --c-emerald-100: 6 78 59;
+    --c-emerald-200: 6 95 70;
+    --c-emerald-300: 4 120 87;
+    --c-amber-100: 120 53 15;
+    --c-amber-200: 146 64 14;
+    --c-amber-300: 180 83 9;
+    --c-rose-50: 136 19 55;
+    --c-rose-100: 159 18 57;
+    --c-rose-200: 190 18 60;
+    --c-rose-300: 209 25 63;
+    --c-indigo-100: 55 48 163;
+    --c-indigo-200: 67 56 202;
+    --c-cyan-200: 21 94 117;
+    --c-cyan-300: 14 116 144;
+
+    --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.05);
+    --shadow-elevated: 0 1px 2px rgba(15, 23, 42, 0.05), 0 10px 28px rgba(15, 23, 42, 0.12);
+    --shadow-btn: 0 1px 2px rgba(15, 23, 42, 0.14);
+    --shadow-frame: 0 0 0 1px rgba(15, 23, 42, 0.05), 0 2px 10px rgba(15, 23, 42, 0.05);
+    --shadow-inset-highlight:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.75), 0 1px 2px rgba(15, 23, 42, 0.1);
+
+    --scrollbar-thumb: rgba(15, 23, 42, 0.18);
+    --scrollbar-thumb-hover: rgba(15, 23, 42, 0.3);
+    --ambient-glow: rgba(88, 99, 206, 0.07);
+  }
+
+  /* ------------------------------------------------------------------
+   * Dark theme: Linear graphite (activated by `html.dark`)
+   * ------------------------------------------------------------------ */
+  html.dark {
+    color-scheme: dark;
+    --c-canvas: 8 9 10;
+    --c-panel: 15 16 18;
+    --c-surface: 20 21 24;
+    --c-elevated: 25 27 31;
+    --c-hover: 31 33 39;
+    --c-inset: 10 11 13;
+    --c-tint: 255 255 255;
+    --c-accent: 94 106 210;
+    --c-accent-hover: 110 123 242;
+    --c-accent-soft: 130 143 255;
+    --c-ink: 247 248 248;
+    --c-muted: 155 161 171;
+    --c-subtle: 136 142 152;
+
+    --c-emerald-100: 209 250 229;
+    --c-emerald-200: 167 243 208;
+    --c-emerald-300: 110 231 183;
+    --c-amber-100: 254 243 199;
+    --c-amber-200: 253 230 138;
+    --c-amber-300: 252 211 77;
+    --c-rose-50: 255 241 242;
+    --c-rose-100: 255 228 230;
+    --c-rose-200: 254 205 211;
+    --c-rose-300: 253 164 175;
+    --c-indigo-100: 224 231 255;
+    --c-indigo-200: 199 210 254;
+    --c-cyan-200: 165 243 252;
+    --c-cyan-300: 103 232 249;
+
+    --shadow-card: inset 0 1px 0 0 rgba(255, 255, 255, 0.05), 0 1px 2px rgba(0, 0, 0, 0.45);
+    --shadow-elevated: inset 0 1px 0 0 rgba(255, 255, 255, 0.07), 0 8px 30px rgba(0, 0, 0, 0.55);
+    --shadow-btn: inset 0 1px 0 0 rgba(255, 255, 255, 0.18), 0 1px 2px rgba(0, 0, 0, 0.5);
+    --shadow-frame: 0 0 0 1px rgba(0, 0, 0, 0.4);
+    --shadow-inset-highlight: inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
+
+    --scrollbar-thumb: rgba(255, 255, 255, 0.11);
+    --scrollbar-thumb-hover: rgba(255, 255, 255, 0.2);
+    --ambient-glow: rgba(94, 106, 210, 0.12);
+  }
+
   html,
   body,
   #app {
     height: 100%;
     margin: 0;
-    background-color: #08090a;
-    color: #f7f8f8;
+    background-color: rgb(var(--c-canvas));
+    color: rgb(var(--c-ink));
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -22,37 +115,54 @@
 
 @layer components {
   .linear-card {
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.025) 0%, rgba(255, 255, 255, 0) 100%),
+    background: #ffffff;
+    border: 1px solid rgb(var(--c-tint) / 0.08);
+    box-shadow: var(--shadow-card);
+  }
+
+  html.dark .linear-card {
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.025) 0%, rgba(255, 255, 255, 0) 100%),
       #131417;
-    border: 1px solid rgba(255, 255, 255, 0.07);
-    box-shadow:
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.045),
-      0 1px 2px rgba(0, 0, 0, 0.4);
+    border-color: rgba(255, 255, 255, 0.07);
   }
 
   .linear-subcard {
+    background-color: #fafafb;
+    border: 1px solid rgb(var(--c-tint) / 0.06);
+  }
+
+  html.dark .linear-subcard {
     background-color: #0e1013;
-    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.06);
   }
 
   .linear-inset {
+    background-color: rgb(var(--c-inset));
+    border: 1px solid rgb(var(--c-tint) / 0.06);
+  }
+
+  html.dark .linear-inset {
     background-color: #0a0b0d;
-    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.06);
   }
 
   .linear-dot-grid {
+    background-color: #fafafb;
+    background-image: radial-gradient(rgb(var(--c-tint) / 0.1) 1px, transparent 1px);
+    background-size: 18px 18px;
+  }
+
+  html.dark .linear-dot-grid {
     background-color: #0b0c0e;
     background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
-    background-size: 18px 18px;
   }
 
   .linear-btn-primary {
     background: linear-gradient(180deg, #6875e5 0%, #5e6ad2 100%);
     border: 1px solid rgba(255, 255, 255, 0.14);
     color: #ffffff;
-    box-shadow:
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.2),
-      0 1px 2px rgba(0, 0, 0, 0.45);
+    box-shadow: var(--shadow-btn);
     transition:
       background 0.15s ease,
       border-color 0.15s ease,
@@ -65,9 +175,9 @@
   }
 
   .linear-btn-ghost {
-    background-color: rgba(255, 255, 255, 0.03);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    color: #d0d6e0;
+    background-color: #ffffff;
+    border: 1px solid rgb(var(--c-tint) / 0.14);
+    color: #333944;
     transition:
       background-color 0.15s ease,
       border-color 0.15s ease,
@@ -75,11 +185,27 @@
   }
 
   .linear-btn-ghost:hover:not(:disabled) {
+    background-color: #f2f3f5;
+    border-color: rgb(var(--c-tint) / 0.22);
+    color: #16181d;
+  }
+
+  html.dark .linear-btn-ghost {
+    background-color: rgba(255, 255, 255, 0.03);
+    border-color: rgba(255, 255, 255, 0.08);
+    color: #d0d6e0;
+  }
+
+  html.dark .linear-btn-ghost:hover:not(:disabled) {
     background-color: rgba(255, 255, 255, 0.065);
     border-color: rgba(255, 255, 255, 0.14);
     color: #ffffff;
   }
 
+  /* Ambient page glow behind the top bar (light: subtle, dark: indigo halo). */
+  .ambient-glow {
+    background: radial-gradient(ellipse 65% 50% at 50% -15%, var(--ambient-glow), transparent);
+  }
 }
 
 ::-webkit-scrollbar {
@@ -92,10 +218,10 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.11);
+  background: var(--scrollbar-thumb);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.2);
+  background: var(--scrollbar-thumb-hover);
 }

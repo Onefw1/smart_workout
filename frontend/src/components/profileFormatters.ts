@@ -348,7 +348,7 @@ export const PIPELINE_STAGE_STATUS_META: Record<PipelineStageStatus, PipelineSta
   },
   skipped: {
     label: '已跳过',
-    badgeClass: 'border-white/[0.09] bg-white/[0.03] text-linear-muted',
+    badgeClass: 'border-tint/[0.09] bg-tint/[0.03] text-linear-muted',
     dotClass: 'bg-linear-subtle',
   },
 }
@@ -405,8 +405,8 @@ export const WEEKLY_DAY_ACTION_META: Record<WeeklyDayAction, WeeklyDayActionMeta
     label: '保持不变',
     shortLabel: '不变',
     description: '该日课表与新方案一致',
-    badgeClass: 'border-white/[0.09] bg-white/[0.03] text-linear-muted',
-    cardClass: 'border-white/[0.06] bg-white/[0.015]',
+    badgeClass: 'border-tint/[0.09] bg-tint/[0.03] text-linear-muted',
+    cardClass: 'border-tint/[0.06] bg-tint/[0.015]',
   },
 }
 
