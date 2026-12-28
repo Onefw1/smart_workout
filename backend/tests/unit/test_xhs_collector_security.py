@@ -148,6 +148,42 @@ async def test_public_xiaohongshu_ssr_succeeds_and_receives_cookie() -> None:
 
 
 @pytest.mark.asyncio
+async def test_pasted_share_copy_extracts_xhs_url_and_strips_extra_text() -> None:
+    seen: list[str] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        return httpx.Response(
+            200,
+            text=_ssr_html("分享文案里的公开笔记"),
+            headers={"content-type": "text/html; charset=utf-8"},
+        )
+
+    share_url = (
+        "https://www.xiaohongshu.com/discovery/item/6afaeee9000000001603260d"
+        "?source=webshare&xhsshare=pc_web&xsec_token=abc123=&xsec_source=pc_share"
+    )
+    share_text = f"43 【新手0基础健身房攻略|不请私教】 😆 g76PqaaykLp6eFz 😆 {share_url}"
+    collector = XhsCollector(
+        settings=_settings(xhs_cookie="web_session=demo-cookie"),
+        transport=httpx.MockTransport(handler),
+        resolver=_resolver_for({}),
+    )
+
+    result = await collector.collect_guides(
+        _profile(),
+        enable_online_search=False,
+        pasted_note_urls=[share_text],
+    )
+
+    assert result.ssr_stage.status == PipelineStageStatus.OK
+    assert seen == [share_url]
+    live = [g for g in result.source_guides if g.source_type == GuideSourceType.XHS_SSR_LIVE]
+    assert len(live) == 1
+    assert live[0].url == share_url
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("url", "expected_reason"),
     [

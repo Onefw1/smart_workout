@@ -78,13 +78,17 @@ _WEEKLY_SYSTEM_PROMPT = (
     "若该值为 0，则所有非 completed 天均 is_rest=true 且 exercises=[]。"
     "2. 每个训练日最多 4 个动作，优先复合动作与参考攻略高频动作；"
     "禁止为红区高疲劳肌群安排高负荷动作，禁止包含画像长期伤病或无器械禁忌动作。"
-    "3. 每个动作对象仅含 raw_name(口语或标准动作名), sets, reps, duration_sec, "
-    "estimated_min 五个字段（计时动作 reps=0）。"
+    "3. 每个动作对象仅含 raw_name、sets、reps、duration_sec、estimated_min 五个字段，"
+    "且必须为合法整数：sets 1..10、reps 0..100、duration_sec 0..600、estimated_min 1..60；"
+    "计时动作 reps=0，其余动作 duration_sec=0；严禁把 sets 或 estimated_min 填为 0。"
     "4. split_summary 不超过 60 字；key_takeaways 与 pitfalls 各最多 3 条且每条不超过 20 字；"
     "exercise_alignments 固定返回空数组 []。"
-    "5. 对 before_week 中 status=completed 的天，必须原样返回其 title，"
-    "并将 exercise_names 按原顺序原样作为 raw_name 输出，is_rest=false，"
-    "禁止增删或替换动作；其余未完成日期按训练目标正常编排。"
+    "5. 对 before_week 中 status=completed 的天，必须原样返回其 title 与 is_rest，"
+    "并按 before_week.exercises 原顺序逐个复制每个动作："
+    "raw_name 取 name，sets/reps/duration_sec/estimated_min 取原值，"
+    "禁止增删、替换动作或把数值改成 0；"
+    "其余非 completed 天按 editable_training_day_target 规则安排。"
+    "可充分检查后再输出，确保 JSON 字段完整、数值合法、严格通过校验。"
 )
 
 
@@ -226,8 +230,18 @@ class WeeklyPlanService:
                     "day_label": day.day_label,
                     "status": day.status.value,
                     "title": day.title,
+                    "is_rest": day.status == PlanDayStatus.REST,
                     "estimated_duration_min": day.estimated_duration_min,
-                    "exercise_names": [ex.name for ex in day.exercises],
+                    "exercises": [
+                        {
+                            "name": ex.name,
+                            "sets": ex.sets,
+                            "reps": ex.reps,
+                            "duration_sec": ex.duration_sec,
+                            "estimated_min": ex.estimated_min,
+                        }
+                        for ex in day.exercises
+                    ],
                 }
                 for day in before_week
             ],

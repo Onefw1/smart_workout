@@ -19,6 +19,7 @@ import {
   computeBmi,
   computeBmiMarkerPercent,
   deriveLongTermConstraints,
+  extractFirstHttpUrl,
   formatAvatarSizeKb,
   formatBmiValue,
   formatLongTermConstraintLabel,
@@ -31,6 +32,7 @@ import {
   getPipelineStageStepLabel,
   getWeeklyDayActionMeta,
   parsePastedNoteUrls,
+  normalizePastedNoteUrl,
   resolveAvatarImageSrc,
   summarizeWeeklyPlanProposal,
   toggleEquipmentSelection,
@@ -220,6 +222,25 @@ describe('profileFormatters BMI and long-term constraint derivation', () => {
       'https://www.xiaohongshu.com/explore/ccc3333333',
     ])
     expect(formatAvatarSizeKb(120 * 1024)).toBe('120.0 KB')
+  })
+
+  it('extracts http(s) URL from full Xiaohongshu share copy text', () => {
+    const shareText =
+      '43 【新手0基础健身房攻略|不请私教|快速通关✅ - 米斯特杨 | 小红书】 😆 g76PqaaykLp6eFz 😆 ' +
+      'https://www.xiaohongshu.com/discovery/item/6afaeee9000000001603260d' +
+      '?source=webshare&xhsshare=pc_web&xsec_token=ABa2fo_kNZZ-Tw2qVNderR0mQTosSWUSUBhnAT-wfBzdw=&xsec_source=pc_share'
+    const expectedUrl =
+      'https://www.xiaohongshu.com/discovery/item/6afaeee9000000001603260d' +
+      '?source=webshare&xhsshare=pc_web&xsec_token=ABa2fo_kNZZ-Tw2qVNderR0mQTosSWUSUBhnAT-wfBzdw=&xsec_source=pc_share'
+    expect(extractFirstHttpUrl(shareText)).toBe(expectedUrl)
+    expect(normalizePastedNoteUrl(shareText)).toBe(expectedUrl)
+    expect(extractFirstHttpUrl('没有链接的普通文本')).toBeNull()
+    expect(normalizePastedNoteUrl('   ')).toBeNull()
+    expect(normalizePastedNoteUrl('普通文本')).toBe('普通文本')
+    expect(parsePastedNoteUrls(`${shareText}\nhttps://xhslink.com/abc123`)).toEqual([
+      expectedUrl,
+      'https://xhslink.com/abc123',
+    ])
   })
 
   it('summarizes weekly proposal training/rest days, duration, volume and diff counts', () => {

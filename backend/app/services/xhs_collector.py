@@ -49,6 +49,21 @@ MAX_CANDIDATE_URLS = 5
 MAX_REDIRECT_HOPS = 3
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 REDIRECT_STATUS_CODES = frozenset({301, 302, 303, 307, 308})
+_PASTED_URL_RE = re.compile(
+    r"https?://[A-Za-z0-9\-._~:/?#\[\]@!$&()*+,;=%]+",
+    re.IGNORECASE,
+)
+
+
+def _normalize_pasted_url(raw: str) -> str:
+    """Extract the first http(s) URL from pasted share copy, else return stripped raw."""
+    trimmed = raw.strip()
+    if not trimmed:
+        return ""
+    match = _PASTED_URL_RE.search(trimmed)
+    if match is not None:
+        return match.group(0).rstrip("),.;!]}")
+    return trimmed
 
 _SENTENCE_SPLIT_RE = re.compile(r"[\n\r。！？!?；;]+")
 
@@ -96,6 +111,18 @@ def _is_localhost_host(host: str) -> bool:
         return ipaddress.ip_address(host).is_loopback
     except ValueError:
         return False
+
+
+_PROXY_FAKE_IP_NETWORK = ipaddress.ip_network("198.18.0.0/15")
+
+
+def _is_proxy_fake_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    """Detect local proxy/VPN fake-IP DNS answers in the 198.18.0.0/15 range."""
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped is None:
+            return False
+        ip = ip.ipv4_mapped
+    return ip in _PROXY_FAKE_IP_NETWORK
 
 
 @dataclass(frozen=True)
@@ -410,8 +437,18 @@ class XhsCollector:
             if any(not ip.is_loopback for ip in parsed_ips):
                 return None, "blocked_ip"
             return host, None
-        if any(not _is_public_ip(ip) for ip in parsed_ips):
-            return None, "blocked_ip"
+        non_public_ips = [ip for ip in parsed_ips if not _is_public_ip(ip)]
+        if non_public_ips:
+            # Local VPN / proxy fake-IP DNS (198.18.0.0/15) resolves whitelisted XHS
+            # hosts locally while the system transparent proxy handles the real route.
+            # Injected resolvers (tests) and direct non-fake private IPs stay blocked.
+            fake_ip_mediated = (
+                self._resolver is None
+                and self._is_host_whitelisted(host)
+                and all(_is_proxy_fake_ip(ip) for ip in non_public_ips)
+            )
+            if not fake_ip_mediated:
+                return None, "blocked_ip"
         return host, None
 
     def _build_fetch_headers(self, host: str) -> dict[str, str]:
@@ -555,7 +592,11 @@ class XhsCollector:
         pasted_note_text: str | None = None,
     ) -> CollectedGuides:
         query = build_xhs_search_query(profile, custom_goal_input)
-        urls = [u.strip() for u in (pasted_note_urls or []) if u.strip()]
+        urls = [
+            normalized
+            for raw in (pasted_note_urls or [])
+            if (normalized := _normalize_pasted_url(raw))
+        ]
         pasted_text = (pasted_note_text or "").strip()
 
         total_budget = self._budget_seconds

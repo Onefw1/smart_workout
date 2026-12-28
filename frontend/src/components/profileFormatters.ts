@@ -732,22 +732,49 @@ export function normalizeCustomGoalNote(raw: string): string | null {
   return trimmed.length > 0 ? trimmed : null
 }
 
+const PASTED_URL_EXTRACT_RE = /https?:\/\/[^\s\u0080-\uffff<>"']+/i
+
+export function extractFirstHttpUrl(raw: string): string | null {
+  const trimmed = raw.trim()
+  if (!trimmed) {
+    return null
+  }
+  const match = PASTED_URL_EXTRACT_RE.exec(trimmed)
+  if (!match) {
+    return null
+  }
+  const url = match[0].replace(/[),.;!\]}]+$/, '')
+  return url.length >= 10 ? url : null
+}
+
+/**
+ * Normalize a pasted Xiaohongshu share text / URL input to a pure http(s) URL.
+ * Empty input returns null; non-URL text is returned trimmed so validation can
+ * surface a helpful error instead of silently dropping user input.
+ */
+export function normalizePastedNoteUrl(raw: string): string | null {
+  const trimmed = raw.trim()
+  if (!trimmed) {
+    return null
+  }
+  return extractFirstHttpUrl(trimmed) ?? trimmed
+}
+
 export function parsePastedNoteUrls(raw: string): string[] {
   const seen = new Set<string>()
   const result: string[] = []
-  for (const token of raw.split(/[\s,，;；]+/)) {
-    const trimmed = token.trim()
-    if (trimmed.length < 10 || trimmed.length > 500) {
-      continue
+  const globalRegex = /https?:\/\/[^\s\u0080-\uffff<>"']+/gi
+  let match: RegExpExecArray | null = globalRegex.exec(raw)
+  while (match !== null) {
+    const candidate = match[0].replace(/[),.;!\]}]+$/, '')
+    if (candidate.length >= 10 && candidate.length <= 500 && !seen.has(candidate)) {
+      seen.add(candidate)
+      result.push(candidate)
+      if (result.length >= 3) {
+        break
+      }
     }
-    if (seen.has(trimmed)) {
-      continue
-    }
-    seen.add(trimmed)
-    result.push(trimmed)
-    if (result.length >= 3) {
-      break
-    }
+    match = globalRegex.exec(raw)
   }
   return result
 }

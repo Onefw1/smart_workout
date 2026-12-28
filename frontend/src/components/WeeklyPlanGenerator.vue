@@ -11,7 +11,9 @@ import {
   WEEKLY_CUSTOM_GOAL_MAX_LENGTH,
   buildWeeklyCustomGoalPayload,
   classifyGuardrailNotes,
+  extractFirstHttpUrl,
   getWeeklyDayActionMeta,
+  normalizePastedNoteUrl,
   summarizeWeeklyPlanProposal,
 } from '@/components/profileFormatters'
 import {
@@ -84,11 +86,17 @@ const effectiveGoalLength = computed(() => effectiveGoalPreview.value.length)
 
 const collectedUrls = computed(() =>
   [pastedUrl1.value, pastedUrl2.value, pastedUrl3.value]
-    .map((item) => item.trim())
-    .filter((item) => item.length > 0),
+    .map((item) => normalizePastedNoteUrl(item))
+    .filter((item): item is string => item !== null),
 )
 
 const urlValidationError = computed(() => {
+  const nonEmptyRaw = [pastedUrl1.value, pastedUrl2.value, pastedUrl3.value]
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0)
+  if (nonEmptyRaw.some((raw) => extractFirstHttpUrl(raw) === null)) {
+    return '未从粘贴内容中识别到 http(s) 链接，请粘贴小红书链接或改用下方正文粘贴'
+  }
   if (collectedUrls.value.length > 3) {
     return '最多粘贴 3 条小红书公开笔记链接'
   }
@@ -427,6 +435,9 @@ function diffCardClass(diff: WeeklyPlanDayDiff): string {
             />
             <p v-if="urlValidationError" class="text-[11px] text-rose-300">
               {{ urlValidationError }}
+            </p>
+            <p v-else class="text-[10px] text-linear-subtle">
+              支持直接粘贴整段小红书分享文案（自动提取其中 http(s) 链接）；若 SSR 遇登录墙，可继续粘贴下方正文或配置 XHS_COOKIE。
             </p>
           </div>
 
