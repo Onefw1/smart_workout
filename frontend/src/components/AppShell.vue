@@ -1,10 +1,16 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { onMounted, ref } from 'vue'
 import SideNavRail from '@/components/SideNavRail.vue'
 import TopSandboxBar from '@/components/TopSandboxBar.vue'
+import DemoTourOverlay from '@/components/tour/DemoTourOverlay.vue'
 import { useSandboxStore } from '@/stores/sandboxStore'
 
 const sandboxStore = useSandboxStore()
+const isTourActive = ref(false)
+
+function startDemoTour(): void {
+  isTourActive.value = true
+}
 
 onMounted(() => {
   void sandboxStore.initialize()
@@ -21,7 +27,7 @@ onMounted(() => {
       <!-- Subtle Linear ambient top glow -->
       <div class="ambient-glow pointer-events-none absolute inset-x-0 top-0 h-44" aria-hidden="true" />
 
-      <TopSandboxBar />
+      <TopSandboxBar @start-tour="startDemoTour" />
 
       <div
         v-if="sandboxStore.errorMessage"
@@ -43,5 +49,7 @@ onMounted(() => {
         <slot />
       </main>
     </div>
+
+    <DemoTourOverlay v-model:active="isTourActive" />
   </div>
 </template>

@@ -7,6 +7,10 @@ import { useSandboxStore } from '@/stores/sandboxStore'
 import { useThemeStore } from '@/stores/themeStore'
 import type { PersonaKey } from '@/services/types'
 
+const emit = defineEmits<{
+  'start-tour': []
+}>()
+
 const route = useRoute()
 const sandboxStore = useSandboxStore()
 const profileStore = useProfileStore()
@@ -61,6 +65,10 @@ function onSelectPersona(personaKey: PersonaKey): void {
 
 function onResetSandbox(): void {
   void sandboxStore.resetActivePersona()
+}
+
+function onStartTour(): void {
+  emit('start-tour')
 }
 </script>
 
@@ -185,6 +193,31 @@ function onResetSandbox(): void {
         >
           <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
         </svg>
+      </button>
+
+      <!-- Demo Tour Entry -->
+      <button
+        type="button"
+        data-tour="tour-entry-button"
+        title="按预设脚本自动串联核心功能演示"
+        class="linear-btn-ghost flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium"
+        @click="onStartTour"
+      >
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class="h-3.5 w-3.5"
+          aria-hidden="true"
+        >
+          <circle cx="12" cy="12" r="9" />
+          <polygon points="10 8 16 12 10 16 10 8" />
+        </svg>
+        <span>演示导览</span>
       </button>
 
       <!-- Reset Ghost Button -->

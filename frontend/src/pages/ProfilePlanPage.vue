@@ -161,6 +161,7 @@ onMounted(() => {
       <!-- Downstream: XHS guide extraction + 7-day plan generation -->
       <WeeklyPlanGenerator
         :key="`generator-${sandboxStore.activePersonaKey}-${sandboxStore.resetTick}`"
+        data-tour="weekly-plan-generator"
         :persona-key="sandboxStore.activePersonaKey"
         :profile="activeProfile"
         :profile-dirty="profileDirty"

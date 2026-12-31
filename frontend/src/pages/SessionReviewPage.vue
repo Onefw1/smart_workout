@@ -405,13 +405,18 @@ onMounted(() => {
 
       <!-- 2. 中部：ECharts 5 逐次动作得分与发力时长双指标时间轴 -->
       <RepTimelineChart
+        data-tour="review-timeline"
         :detail="activeDetail"
         :selected-rep-index="selectedRepIndex"
         @select-rep="selectedRepIndex = $event"
       />
 
       <!-- 3. 底部联动诊断卡片（骨骼抓拍图 + 实测角度与标准区间对比 + 改进提示） -->
-      <article v-if="selectedRep" class="linear-card rounded-xl p-4 lg:p-5">
+      <article
+        v-if="selectedRep"
+        data-tour="review-snapshot"
+        class="linear-card rounded-xl p-4 lg:p-5"
+      >
         <div
           class="flex flex-wrap items-center justify-between gap-3 border-b border-tint/[0.06] pb-3.5"
         >

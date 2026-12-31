@@ -122,7 +122,11 @@ onMounted(() => {
 
     <template v-else-if="trends && weeklyPlan && auditLogs">
       <!-- 1. 平台期 / 过劳风险预警横幅区 -->
-      <div v-if="trends.risk_alerts.length > 0" class="space-y-2.5">
+      <div
+        v-if="trends.risk_alerts.length > 0"
+        data-tour="risk-alerts"
+        class="space-y-2.5"
+      >
         <div
           v-for="alert in trends.risk_alerts"
           :key="alert.alert_type"
@@ -154,6 +158,7 @@ onMounted(() => {
 
       <div
         v-else
+        data-tour="risk-alerts"
         class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-athletic-emerald/30 bg-athletic-emerald/[0.06] px-4 py-3 text-xs text-emerald-100"
       >
         <div class="flex items-center gap-2">
@@ -169,7 +174,7 @@ onMounted(() => {
       </div>
 
       <!-- 2. 上半区：ECharts 5 双轨趋势看板（近 4 周实线 + 未来 2 周虚线） -->
-      <DualTrackTrendChart :trends="trends" />
+      <DualTrackTrendChart data-tour="dual-track-trend" :trends="trends" />
 
       <!-- 3. 下半区 A：7 天周训练课表视图 -->
       <WeeklyPlanGrid :weekly-plan="weeklyPlan" @launch-trainer="onLaunchTrainer" />

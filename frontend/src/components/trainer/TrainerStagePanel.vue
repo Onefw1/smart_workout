@@ -69,6 +69,7 @@ defineExpose({
       :class="hasActiveError ? 'border-athletic-crimson/65' : 'border-tint/[0.08]'"
     >
       <div
+        data-tour="trainer-stage"
         class="relative aspect-video w-full overflow-hidden"
         :class="canControlPlayback ? 'cursor-pointer' : ''"
         :title="canControlPlayback ? '点击画面或按空格键切换暂停/继续' : undefined"

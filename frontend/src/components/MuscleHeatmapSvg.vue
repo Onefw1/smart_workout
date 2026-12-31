@@ -337,6 +337,7 @@ function onKeySelect(event: KeyboardEvent, key: MuscleGroupKey): void {
           </button>
           <button
             type="button"
+            data-tour="heatmap-3d-toggle"
             class="border-l border-tint/[0.08] px-2.5 py-1 font-medium transition-colors"
             :aria-pressed="viewMode === '3d'"
             :disabled="is3dDisabled"

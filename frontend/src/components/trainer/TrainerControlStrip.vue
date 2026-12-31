@@ -73,6 +73,7 @@ defineExpose({ triggerLocalVideoPicker })
           class="inline-flex rounded-lg border border-tint/[0.07] bg-linear-canvas p-0.5"
           role="group"
           aria-label="视频输入源切换"
+          data-tour="sandbox-source"
         >
           <button
             type="button"

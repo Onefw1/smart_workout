@@ -488,10 +488,15 @@ onBeforeUnmount(() => {
     <!-- Main Dashboard Content -->
     <template v-else-if="overview && heatmap">
       <!-- 1. 顶部核心指标条 -->
-      <ReadinessKpiStrip :overview="overview" :weekly-plan="weeklyPlan" />
+      <ReadinessKpiStrip
+        data-tour="dashboard-kpi"
+        :overview="overview"
+        :weekly-plan="weeklyPlan"
+      />
 
       <!-- 2. 近 72 小时交互式人体肌群疲劳热力图（前后双视图 + 72h 推演与课表预演） -->
       <MuscleHeatmapSvg
+        data-tour="dashboard-heatmap"
         :muscles="heatmap.muscles"
         :selected-muscle-key="selectedMuscleKey"
         :today-plan="overview.today_plan"
@@ -630,6 +635,7 @@ onBeforeUnmount(() => {
         <!-- Right: State Capsules + Expandable Diff Card -->
         <div class="linear-card space-y-4 rounded-xl p-4 xl:col-span-7">
           <StateCapsuleSelector
+            data-tour="state-capsule"
             :selected-constraints="selectedConstraints"
             :derived-constraints="inheritedConstraints"
             :custom-note="customNote"
@@ -674,6 +680,7 @@ onBeforeUnmount(() => {
           <Transition name="diff-expand">
             <PlanDiffCard
               v-if="activeProposal && !isAdapting"
+              data-tour="plan-diff"
               :proposal="activeProposal"
               :is-adopting="isAdopting"
               :is-discarding="isDiscarding"
