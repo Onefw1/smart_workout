@@ -100,6 +100,16 @@ export const useSandboxStore = defineStore('sandbox', () => {
     }
   }
 
+  async function notifyExternalMutation(): Promise<void> {
+    try {
+      await refreshPersonas()
+    } catch (err) {
+      errorMessage.value = err instanceof Error ? err.message : '刷新角色状态失败。'
+    } finally {
+      revisionTick.value += 1
+    }
+  }
+
   function clearFeedback(): void {
     lastFeedback.value = null
     errorMessage.value = null
@@ -122,6 +132,7 @@ export const useSandboxStore = defineStore('sandbox', () => {
     selectPersona,
     togglePersona,
     resetActivePersona,
+    notifyExternalMutation,
     clearFeedback,
   }
 })

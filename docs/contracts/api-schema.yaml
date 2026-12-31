@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: smart-fitness-coach API
-  version: 1.4.0
+  version: 1.5.0
   summary: 智能健身 Web 系统前后端唯一 API 契约（SSOT）
   description: |
     本契约是 `smart-fitness-coach` 前后端交互的唯一事实来源，严格对应
@@ -25,6 +25,8 @@ tags:
     description: AI Trainer 单组训练归档、抓拍与合成录像存储及 Session Review 复盘诊断（FR-08, FR-09, FR-10）
   - name: Analytics
     description: 近 4 周实测 + 未来 2 周虚线预测、风险预警与调优审计日志（FR-11, FR-12）
+  - name: Coach
+    description: 上下文感知 AI 运动教练对话、证据引用与自然语言课表安全重排（FR-16）
 
 paths:
   /health:
@@ -587,6 +589,37 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationError'
 
+
+  /api/v1/coach/chat:
+    post:
+      tags: [Coach]
+      operationId: chatWithCoach
+      summary: 上下文感知 AI 运动教练对话（含证据引用、自然语言课表重排与规则引擎零中断兜底）
+      description: |
+        基于当前沙盒角色真实生理疲劳、最近复盘偏差、周期预警与个人画像生成带数据引用链的中文回复。
+        优先调用 OpenAI 兼容 LLM（硬超时 <= 4.0s，代码上限 3.9s，严格 JSON Schema 校验）；
+        未配置 Key、超时、网络错误、非 2xx、非法 JSON 或 Schema 校验失败时无缝回退至纯 Python 确定性规则引擎，
+        始终返回 HTTP 200 并如实标注 `orchestration_source` 与 `fallback_reason`。
+        当识别为调课意图（`plan_adapt_request`）时，`suggested_adapt.proposal` 复用既有课表编排与确定性安全护栏生成
+        待确认草案（尚未写入课表与审计日志，需由既有采纳接口确认）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoachChatRequest'
+      responses:
+        '200':
+          description: 教练回复、意图、证据引用、可选调课草案与后续追问（LLM 成功或规则降级均返回 200）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoachChatResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
 components:
   parameters:
     PersonaKeyQuery:
@@ -874,6 +907,24 @@ components:
         - preserved_completed
         - updated
         - unchanged
+
+    CoachIntent:
+      type: string
+      enum:
+        - qa_diagnosis
+        - plan_adapt_request
+        - fatigue_recovery
+        - trend_risk
+        - general_guidance
+
+    CoachCitationKind:
+      type: string
+      enum:
+        - readiness
+        - muscle_fatigue
+        - session_review
+        - analytics_risk
+        - profile_constraint
 
     ErrorCode:
       type: string
@@ -2740,3 +2791,145 @@ components:
           const: discarded
         message:
           type: string
+
+    # ---------- AI 运动教练对话抽屉（FR-16） ----------
+    CoachHistoryTurn:
+      type: object
+      additionalProperties: false
+      required:
+        - role
+        - content
+      properties:
+        role:
+          type: string
+          enum:
+            - user
+            - assistant
+        content:
+          type: string
+          minLength: 1
+          maxLength: 1000
+
+    CoachChatRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - persona_key
+        - message
+      properties:
+        persona_key:
+          $ref: '#/components/schemas/PersonaKey'
+        message:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: 用户原始提问（服务端先去除首尾空白后校验长度 1..500）
+        history:
+          type: array
+          maxItems: 20
+          description: 对话历史（可选，默认空数组；服务端仅保留最近 6 条参与推理）
+          items:
+            $ref: '#/components/schemas/CoachHistoryTurn'
+        current_route:
+          oneOf:
+            - type: string
+              maxLength: 120
+            - type: 'null'
+          description: 当前前端页面路由（可选，用于上下文提示）
+
+    CoachEvidenceCitation:
+      type: object
+      additionalProperties: false
+      required:
+        - kind
+        - label
+        - value
+        - target_route
+        - target_session_id
+      properties:
+        kind:
+          $ref: '#/components/schemas/CoachCitationKind'
+        label:
+          type: string
+          minLength: 1
+          maxLength: 64
+        value:
+          type: string
+          minLength: 1
+          maxLength: 200
+        target_route:
+          type: string
+          minLength: 1
+          maxLength: 120
+        target_session_id:
+          oneOf:
+            - type: integer
+              minimum: 1
+            - type: 'null'
+
+    CoachAdaptSuggestion:
+      type: object
+      additionalProperties: false
+      required:
+        - detected_constraints
+        - custom_note
+        - proposal
+      properties:
+        detected_constraints:
+          type: array
+          items:
+            $ref: '#/components/schemas/StateConstraintKey'
+        custom_note:
+          type: string
+          minLength: 1
+          maxLength: 200
+        proposal:
+          oneOf:
+            - $ref: '#/components/schemas/PlanAdaptResponse'
+            - type: 'null'
+
+    CoachChatResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - persona_key
+        - reply
+        - intent
+        - orchestration_source
+        - fallback_reason
+        - latency_ms
+        - citations
+        - suggested_adapt
+        - follow_up_prompts
+      properties:
+        persona_key:
+          $ref: '#/components/schemas/PersonaKey'
+        reply:
+          type: string
+          minLength: 1
+          description: 克制、专业、引用真实指标的纯中文答复（含运动安全边界意识）
+        intent:
+          $ref: '#/components/schemas/CoachIntent'
+        orchestration_source:
+          $ref: '#/components/schemas/OrchestrationSource'
+        fallback_reason:
+          oneOf:
+            - $ref: '#/components/schemas/FallbackReason'
+            - type: 'null'
+        latency_ms:
+          type: integer
+          minimum: 0
+        citations:
+          type: array
+          items:
+            $ref: '#/components/schemas/CoachEvidenceCitation'
+        suggested_adapt:
+          oneOf:
+            - $ref: '#/components/schemas/CoachAdaptSuggestion'
+            - type: 'null'
+        follow_up_prompts:
+          type: array
+          minItems: 2
+          maxItems: 3
+          items:
+            type: string

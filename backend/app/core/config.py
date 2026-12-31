@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     llm_model: str = "deepseek-chat"
     llm_timeout_seconds: float = 3.0
     weekly_llm_timeout_seconds: float = 8.0
+    coach_llm_timeout_seconds: float = 3.9
 
     search_provider: Literal["bocha", "tavily", "none"] = "none"
     search_api_key: str = ""
@@ -54,6 +55,13 @@ class Settings(BaseSettings):
         if value <= 0:
             return 8.0
         return min(value, 8.0)
+
+    @field_validator("coach_llm_timeout_seconds")
+    @classmethod
+    def clamp_coach_llm_timeout(cls, value: float) -> float:
+        if value <= 0:
+            return 3.9
+        return min(value, 3.9)
 
     @field_validator("xhs_fetch_timeout_seconds")
     @classmethod

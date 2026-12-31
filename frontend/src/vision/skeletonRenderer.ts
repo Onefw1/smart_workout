@@ -12,12 +12,24 @@ import {
   type SkeletonSegment,
   type VisionExerciseCode,
 } from './index'
+import type { GhostGuideOverlay } from './ghostGuide'
+import type { TrailBand, TrailRenderSegment } from './movementTrail'
 
 export const COLOR_COMPLIANT = '#22C55E'
 export const COLOR_COMPLIANT_GLOW = 'rgba(16, 185, 129, 0.55)'
 export const COLOR_ERROR = '#F43F5E'
 export const COLOR_ERROR_GLOW = 'rgba(251, 113, 133, 0.72)'
 export const COLOR_JOINT_NEUTRAL = '#38BDF8'
+export const GHOST_GUIDE_SAFE_COLOR = '#22D3EE'
+export const GHOST_GUIDE_ERROR_COLOR = '#F43F5E'
+
+/** Colour tier for movement-trail strokes: eccentric cyan, concentric neon green, peak indigo, error coral. */
+export const TRAIL_BAND_COLORS: Readonly<Record<TrailBand, string>> = {
+  eccentric: '#22D3EE',
+  concentric: '#4ADE80',
+  bottom_or_peak: '#818CF8',
+  error: '#FB7185',
+}
 
 const VISIBILITY_DRAW_THRESHOLD = 0.35
 
@@ -63,6 +75,159 @@ export interface PoseRenderOptions {
   mirrorX?: boolean
   /** Theme-aware glass colors for angle pills / joint cores. Bones stay constant over video. */
   hud?: PoseHudPalette
+  /** Whether to draw the top-layer movement trail (defaults to true when segments are supplied). */
+  showTrail?: boolean
+  /** Whether to draw the bottom-layer AR ghost guide (defaults to true when an overlay is supplied). */
+  showGhostGuide?: boolean
+  /** Pre-segmented trail polylines from the pure MovementTrailTracker. */
+  trailSegments?: readonly TrailRenderSegment[]
+  /** Pure ghost guide overlay computed for the current frame. */
+  ghostGuide?: GhostGuideOverlay | null
+}
+
+function hexToRgba(hex: string, alpha: number): string {
+  const normalized = hex.replace('#', '')
+  const value =
+    normalized.length === 3
+      ? normalized
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : normalized
+  const parsed = Number.parseInt(value, 16)
+  if (!Number.isFinite(parsed)) return `rgba(255, 255, 255, ${alpha})`
+  const r = (parsed >> 16) & 255
+  const g = (parsed >> 8) & 255
+  const b = parsed & 255
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`
+}
+
+function drawGhostGuide(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  overlay: GhostGuideOverlay,
+  mirrorX: boolean,
+  baseScale: number,
+): void {
+  const mapX = (x: number): number => (mirrorX ? 1 - x : x) * width
+  const mapY = (y: number): number => y * height
+  const dashPattern = [Math.max(4, 7 * baseScale), Math.max(4, 6 * baseScale)]
+
+  ctx.save()
+  ctx.lineJoin = 'round'
+  ctx.lineCap = 'round'
+
+  for (const primitive of overlay.primitives) {
+    const toneColor =
+      primitive.tone === 'error' ? GHOST_GUIDE_ERROR_COLOR : GHOST_GUIDE_SAFE_COLOR
+
+    if (primitive.kind === 'polygon') {
+      if (primitive.points.length < 3) continue
+      ctx.beginPath()
+      for (let i = 0; i < primitive.points.length; i += 1) {
+        const point = primitive.points[i]
+        if (!point) continue
+        const px = mapX(point.x)
+        const py = mapY(point.y)
+        if (i === 0) ctx.moveTo(px, py)
+        else ctx.lineTo(px, py)
+      }
+      ctx.closePath()
+      ctx.fillStyle = hexToRgba(toneColor, primitive.tone === 'error' ? 0.16 : 0.11)
+      ctx.fill()
+      ctx.setLineDash(primitive.dashed ? dashPattern : [])
+      ctx.strokeStyle = hexToRgba(toneColor, primitive.tone === 'error' ? 0.92 : 0.72)
+      ctx.lineWidth = (primitive.tone === 'error' ? 2.2 : 1.5) * baseScale
+      ctx.stroke()
+      continue
+    }
+
+    ctx.beginPath()
+    ctx.moveTo(mapX(primitive.x1), mapY(primitive.y1))
+    ctx.lineTo(mapX(primitive.x2), mapY(primitive.y2))
+    ctx.setLineDash(primitive.dashed ? dashPattern : [])
+    ctx.strokeStyle = hexToRgba(toneColor, 0.9)
+    ctx.lineWidth = (primitive.tone === 'error' ? 2.4 : 1.7) * baseScale
+    ctx.stroke()
+  }
+
+  ctx.setLineDash([])
+  ctx.restore()
+}
+
+function drawTrail(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  segments: readonly TrailRenderSegment[],
+  mirrorX: boolean,
+  baseScale: number,
+): void {
+  const mapX = (x: number): number => (mirrorX ? 1 - x : x) * width
+  const mapY = (y: number): number => y * height
+  let anchorPoint: { x: number; y: number } | null = null
+  let anchorColor: string | null = null
+
+  ctx.save()
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+
+  for (const segment of segments) {
+    const points = segment.points
+    if (points.length === 0) continue
+    const color = TRAIL_BAND_COLORS[segment.band] ?? COLOR_COMPLIANT
+    const last = points[points.length - 1]
+    if (last) {
+      anchorPoint = { x: mapX(last.x), y: mapY(last.y) }
+      anchorColor = color
+    }
+    if (points.length < 2) continue
+
+    const denom = Math.max(1, points.length - 1)
+    for (let i = 1; i < points.length; i += 1) {
+      const from = points[i - 1]
+      const to = points[i]
+      if (!from || !to) continue
+      const t = i / denom
+      ctx.beginPath()
+      ctx.moveTo(mapX(from.x), mapY(from.y))
+      ctx.lineTo(mapX(to.x), mapY(to.y))
+      ctx.strokeStyle = hexToRgba(color, 0.22 + 0.68 * t)
+      ctx.lineWidth = (1.4 + 4.4 * t) * baseScale
+      ctx.stroke()
+    }
+  }
+
+  if (anchorPoint && anchorColor) {
+    const glowRadius = 13 * baseScale
+    const gradient = ctx.createRadialGradient(
+      anchorPoint.x,
+      anchorPoint.y,
+      0,
+      anchorPoint.x,
+      anchorPoint.y,
+      glowRadius,
+    )
+    gradient.addColorStop(0, hexToRgba(anchorColor, 0.6))
+    gradient.addColorStop(1, hexToRgba(anchorColor, 0))
+    ctx.beginPath()
+    ctx.arc(anchorPoint.x, anchorPoint.y, glowRadius, 0, Math.PI * 2)
+    ctx.fillStyle = gradient
+    ctx.fill()
+
+    ctx.beginPath()
+    ctx.arc(anchorPoint.x, anchorPoint.y, 4 * baseScale, 0, Math.PI * 2)
+    ctx.fillStyle = anchorColor
+    ctx.fill()
+
+    ctx.beginPath()
+    ctx.arc(anchorPoint.x, anchorPoint.y, 1.6 * baseScale, 0, Math.PI * 2)
+    ctx.fillStyle = '#FFFFFF'
+    ctx.fill()
+  }
+
+  ctx.restore()
 }
 
 function segmentKey(a: number, b: number): string {
@@ -214,6 +379,11 @@ export function renderPoseOverlay(
   const baseScale = Math.max(0.75, Math.min(1.6, width / 640))
   const sectorRadius = Math.round(28 * baseScale)
 
+  // 0. Bottom layer: AR ghost standard-reference lines & safety envelopes
+  if (options.showGhostGuide !== false && options.ghostGuide) {
+    drawGhostGuide(ctx, width, height, options.ghostGuide, mirrorX, baseScale)
+  }
+
   // 1. Registry-driven dynamic angle sectors rendered under joints for clarity
   const drawLeft = activeSide === 'left' || activeSide === 'both' || activeSide === null
   const strategy = getExerciseStrategy(exerciseCode)
@@ -317,6 +487,11 @@ export function renderPoseOverlay(
     ctx.fill()
   }
   ctx.restore()
+
+  // 5. Top layer: gradient-thickness movement trail & current anchor glow
+  if (options.showTrail !== false && options.trailSegments && options.trailSegments.length > 0) {
+    drawTrail(ctx, width, height, options.trailSegments, mirrorX, baseScale)
+  }
 }
 
 /**

@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import inspect
 
 from app.api.analytics import router as analytics_router
+from app.api.coach import router as coach_router
 from app.api.dashboard import router as dashboard_router
 from app.api.health import router as health_router
 from app.api.plans import router as plans_router
@@ -53,6 +54,7 @@ def create_app() -> FastAPI:
     app.include_router(plans_router)
     app.include_router(sessions_router)
     app.include_router(analytics_router)
+    app.include_router(coach_router)
     return app
 
 

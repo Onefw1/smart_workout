@@ -8,6 +8,8 @@ const props = defineProps<{
   exerciseCode: VisionExerciseCode
   sourceMode: VideoSourceMode
   uploadedFileName: string | null
+  showTrail: boolean
+  showGhostGuide: boolean
 }>()
 
 const emit = defineEmits<{
@@ -16,6 +18,8 @@ const emit = defineEmits<{
   'switch-camera': []
   'upload-local-video': [file: File]
   'reset-set': []
+  'toggle-trail': []
+  'toggle-ghost-guide': []
 }>()
 
 const fileInputRef = ref<HTMLInputElement | null>(null)
@@ -47,6 +51,14 @@ function handleResetSet(): void {
 
 function switchExercise(nextExercise: VisionExerciseCode): void {
   emit('select-exercise', nextExercise)
+}
+
+function toggleTrail(): void {
+  emit('toggle-trail')
+}
+
+function toggleGhostGuide(): void {
+  emit('toggle-ghost-guide')
 }
 
 defineExpose({ triggerLocalVideoPicker })
@@ -123,6 +135,49 @@ defineExpose({ triggerLocalVideoPicker })
         >
           重置本组
         </button>
+      </div>
+    </div>
+
+    <!-- Lab-grade HUD Overlay Toggles -->
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-[13px] font-semibold text-linear-ink">画面叠加层</span>
+        <div
+          class="inline-flex rounded-lg border border-tint/[0.07] bg-linear-canvas p-0.5"
+          role="group"
+          aria-label="画面叠加层开关"
+        >
+          <button
+            type="button"
+            :aria-pressed="showTrail"
+            class="rounded-md px-2.5 py-1 text-xs font-medium transition"
+            :class="
+              showTrail
+                ? 'bg-linear-accent/20 text-indigo-100 ring-1 ring-linear-accent/45'
+                : 'text-linear-muted hover:text-linear-ink'
+            "
+            @click="toggleTrail"
+          >
+            发力轨迹
+          </button>
+          <button
+            type="button"
+            :aria-pressed="showGhostGuide"
+            class="rounded-md px-2.5 py-1 text-xs font-medium transition"
+            :class="
+              showGhostGuide
+                ? 'bg-linear-accent/20 text-indigo-100 ring-1 ring-linear-accent/45'
+                : 'text-linear-muted hover:text-linear-ink'
+            "
+            @click="toggleGhostGuide"
+          >
+            幽灵参考线
+          </button>
+        </div>
+        <InfoTip
+          text="发力轨迹：青蓝为离心下放、绿色为向心发力、靛蓝为极值停顿、珊瑚红为代偿报错。幽灵参考线：按当前身体尺度实时投影的达标深度、安全倾角与身体直线基准，越界时边界转为珊瑚红。"
+          label="查看轨迹颜色与幽灵参考线说明"
+        />
       </div>
     </div>
 

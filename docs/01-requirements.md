@@ -1,6 +1,6 @@
 # 01 — 项目需求分析 (`smart-fitness-coach`)
 
-- **文档版本**：v1.5（个人画像头像档案 + 小红书攻略提纯与 7 天周计划生成闭环 + 一键直接下载 A4 专业级评估报告 PDF 版）
+- **文档版本**：v1.7（个人画像头像档案 + 小红书攻略提纯与 7 天周计划生成闭环 + 一键直接下载 A4 专业级评估报告 PDF 版 + 上下文感知 AI 运动教练对话抽屉 + 运动科学实验室级 HUD：关节发力轨迹尾迹与 AR 幽灵标准参考线）
 - **项目名称**：`smart-fitness-coach`（智能健身 Web 系统）
 - **开发模式**：文档驱动开发（Spec-Driven Development, SDD）
 - **技术基线**：
@@ -55,7 +55,7 @@
 
 ---
 
-## 3. 功能需求清单（`FR-01` ~ `FR-15`）
+## 3. 功能需求清单（`FR-01` ~ `FR-17`）
 
 ### 3.1 全局沙盒控制
 
@@ -253,6 +253,41 @@
 - **PDF 文件**：每页 JPEG（`pixelRatio` 对应 150 DPI 画布）以 `DCTDecode` 图像 XObject 全页铺入 A4（`MediaBox [0 0 595.28 841.89]`），生成带 Catalog / Pages / Page / Contents / Image / xref / trailer 的标准 PDF 1.4 字节流；下载文件名为 `{报告标题}_{YYYYMMDDHHmm}.pdf`（如 `单次动作生物力学复盘报告_202612311930.pdf`），通过临时 `URL.createObjectURL` + `<a download>` 触发浏览器直接下载，随后回收对象 URL。
 - **模块与可测性**：报告视图模型组装与格式化逻辑置于纯 TypeScript 模块 `frontend/src/components/report/reportBuilder.ts`（零 DOM/BOM/Vue 依赖）；纯 TypeScript 模块 `frontend/src/components/report/pdfWriter.ts` 负责 A4 图像页 PDF 字节组装与 Data URL 解码（零 DOM 依赖，可在 Vitest 纯 Node 环境独立单测）；浏览器适配层 `frontend/src/components/report/printChartRenderer.ts` 负责离屏 ECharts 渲染，`frontend/src/components/report/reportCanvasRenderer.ts` 负责 A4 画布分页绘制、图片加载、JPEG 导出与下载触发。
 - 文案遵循纯中文极简规范（无装饰性英文眉标与双语标题），触发按钮在亮 / 暗双主题下均满足 WCAG AA 对比度。
+
+### 3.8 全局：上下文感知 AI 运动教练对话抽屉（Coach Copilot）
+
+#### `FR-16` 上下文感知 AI 运动教练对话抽屉与自然语言课表重排
+- 系统在全局顶栏（`TopSandboxBar`）提供「AI 教练」入口按钮，可在任意页面一键呼出/收起右侧教练抽屉；抽屉支持 `Esc` 键关闭与点击遮罩关闭，挂载于全局壳层 `AppShell`。
+- 抽屉顶部展示当前沙盒角色名称、准备度等级标签与 `ⓘ` 提示（说明上下文来源与规则引擎兜底机制），并明确当前对话数据归属当前激活角色。
+- 教练回复必须基于当前沙盒角色的真实上下文生成，至少融合：近 72 小时综合准备度与 10 肌群疲劳分布、最近训练复盘摘要（综合得分、力竭拐点、最高频代偿与短板建议）、周期 ACWR / 风险预警与个人画像长期保护约束。
+- 后端新增 `POST /api/v1/coach/chat`（`CoachChatRequest` → `CoachChatResponse`，详见 `docs/contracts/api-schema.yaml`）：
+  - 请求字段：`persona_key`、`message`（去首尾空白后 1–500 字）、可选 `history`（仅保留最近 6 条对话）、可选 `current_route`；
+  - 响应字段：`reply`（纯中文、引用真实指标、含运动安全边界）、`intent`（`qa_diagnosis` / `plan_adapt_request` / `fatigue_recovery` / `trend_risk` / `general_guidance`）、`orchestration_source`、`fallback_reason`、`latency_ms`、`citations`（结构化可点击证据引用：`readiness` / `muscle_fatigue` / `session_review` / `analytics_risk` / `profile_constraint`）、`suggested_adapt`（当识别为调课意图时非空，含 `detected_constraints`、`custom_note` 与复用现有课表编排安全护栏生成的 `proposal`）以及 `follow_up_prompts`（2–3 条贴合上下文的后续追问）。
+- **确定性意图识别与状态约束抽取**：由纯 Python 引擎 `backend/app/engines/coach_copilot.py` 完成中文意图分类与状态约束抽取（如“爬山 / 膝盖疼 / 换掉练腿”触发 `plan_adapt_request` 与 `knee_discomfort`；“只有 15 分钟 / 赶时间 / 压缩”触发 `time_15min`；“没睡好 / 熬夜 / 太累减量”触发 `poor_sleep`；“肩痛 / 肩膀不舒服”触发 `shoulder_discomfort`；“腰酸 / 下背紧”触发 `lower_back_tight`；“没哑铃 / 纯徒手”触发 `no_equipment`；询问深蹲 / 动作错误 / 力竭拐点归入 `qa_diagnosis`；询问疲劳 / 恢复归入 `fatigue_recovery`；询问 ACWR / 过劳 / 平台期归入 `trend_risk`）。
+- **自然语言调课与页内 Diff 采纳**：当判定为 `plan_adapt_request` 时，服务端直接委托既有 `PlanOrchestratorService.adapt_plan(...)` 生成受确定性安全护栏保护的调课草案（复用 `PlanRevision` 持久化与审计链路，不重复实现护栏逻辑）；前端在助手气泡内直接复用 `PlanDiffCard.vue` 渲染调优前后对比，用户点击「确认采纳此方案」后调用既有 `adoptPlanRevision` 并触发全局数据刷新（递增 `revisionTick`、不递增 `resetTick`），点击放弃后调用 `discardPlanRevision` 并更新气泡状态。
+- **AI 硬超时与零中断兜底**：`OpenAICompatibleLLMClient` 新增 `request_coach_reply`，配置显式硬超时（`≤ 4.0 秒`，代码上限 `3.9 秒`）并启用 `response_format: {"type": "json_object"}`，输出经严格 Pydantic v2 校验；未配置 API Key、超时、网络错误、非 2xx、非法 JSON 或 Schema 校验失败时，无缝回退至 `coach_copilot.py` 确定性规则回复引擎，始终返回合法 HTTP 200 并如实标注 `orchestration_source` 与 `fallback_reason`。
+- **对话会话隔离与重置口径**：对话历史仅保存在前端 Pinia Store（`coachStore`）中并按 `persona_key` 隔离，不新增数据库迁移；仅在 `sandboxStore.resetTick` 递增时清空当前角色对话，`revisionTick` 递增（如对话中采纳课表后的数据刷新）不得清空当前对话。
+- **界面规范**：空态与底部提供按当前角色与页面动态生成的 3–4 个快捷提问胶囊（如 `overtrained_alert` 默认推荐“我为什么触发了过劳预警？”与“帮我把今天课表调成低冲击恢复”，`normal_trainee` 默认推荐“分析我最近一次训练的代偿原因”与“今天只有 15 分钟帮我压缩课表”）；助手气泡展示来源徽标（`大模型回复` / `规则引擎兜底` + 降级原因提示）、可点击跳转证据引用胶囊与后续追问胶囊；文案遵循纯中文极简规范，禁止英文眉标与双语副标题，兼容亮色/暗黑双主题并满足 WCAG AA 对比度。
+
+### 3.9 实时视觉工作台增强 HUD
+
+#### `FR-17` 运动科学实验室级 HUD：关节发力轨迹尾迹与 AR 幽灵标准参考线
+- 在 AI Trainer 实时视觉纠偏工作台的 Overlay Canvas 叠加层新增两项默认开启的纯前端几何可视化能力（零新增 npm 依赖、零后端与 OpenAPI 契约改动），并同时兼容沙盒预录视频流、内置程序化标定流、本地上传视频、实时摄像头，以及自动随摄像头合成录像与离屏异常抓拍图一并绘制。
+- **关节发力轨迹尾迹**：
+  - 为全部 6 个视觉动作定义主追踪锚点：`squat` / `lunge` / `glute_bridge` 取髋中心（双髋可见取中点，否则取高可见度活跃侧髋点）；`pushup` 取肩中心（或活跃侧肩点）；`bicep_curl` / `shoulder_press` 取活跃侧腕关节（双侧均高可见时取腕中点）。
+  - 纯 TypeScript 环形缓冲保留最近 `≤ 180` 个有效采样点或最近 `5500 ms` 的轨迹，每个采样点记录 `{ x, y, timestampMs, phase, hasError, repIndex, segmentKind }`。
+  - **断线防飞线保护**：当 `trackingLost = true`、相邻采样点时间差 `> 500 ms`（暂停/卡顿）或归一化位移跳变超过阈值时自动断开折线，绝不跨屏拉出错误直线；在 `seek`、重置本组、切换动作、切换输入源、点击「开始记录」时必须清空轨迹缓存。
+  - 按运动相位与报错状态输出纯渲染指令色档：`eccentric`（青蓝，离心/下放）、`concentric`（荧光绿，向心/发力）、`bottom_or_peak`（靛蓝，波谷/顶峰极值）、`error`（珊瑚红，代偿报错，优先级最高），并同步计算当前轨迹的水平偏移比 `horizontalDriftRatio` 用于评估重心/发力轨稳定性。
+- **AR 幽灵标准参考线**：
+  - 依据当前帧可见关键点与用户身体尺度，实时计算归一化坐标 `[0, 1]` 的参考线/安全包络渲染指令；当所需关键点 `visibility < 0.50` 或 `trackingLost` 时返回 `null` 优雅隐藏：
+    - `squat` / `lunge`：以当前膝关节高度绘制水平虚线「达标下蹲深度参考线」，并从髋关节向上绘制躯干安全倾角扇形包络带（深蹲 `0°–45°`、弓箭步 `0°–30°`，超界时边界切为珊瑚红）；
+    - `pushup`：连接肩-踝绘制半透明虚线「身体直线基准轴」（低于 `160°` 时转红，直观暴露塌腰/翘臀偏离）；
+    - `bicep_curl`：以肩为顶点向下绘制上臂垂直参考线与 `±30°` 防借力晃动安全锥形区（超界转红）；
+    - `shoulder_press`：以髋为顶点绘制躯干直立 `±20°` 安全走廊（超界转红）与顶部伸肘参考水平线；
+    - `glute_bridge`：连接肩-膝绘制「顶峰完全伸髋基准直线」（低于 `165°` 时转红，直观对照顶峰要求）。
+- **渲染层级与交互开关**：
+  - Overlay 渲染严格按「底层：AR 幽灵参考线/安全包络 → 中层：语义骨骼与角度扇形 → 顶层：渐变粗细的发力轨迹尾迹与当前锚点光晕」顺序绘制，并统一正确处理 `mirrorX` 水平镜像；在 480p–720p 下仍满足 `NFR-01`（持续帧率 `≥ 24 FPS`）。
+  - 工作台控制条新增两个默认开启的纯中文切换胶囊「发力轨迹」与「幽灵参考线」，并附 `InfoTip` 说明轨迹颜色含义（青蓝离心 / 绿向心 / 红代偿）与幽灵参考线作用；文案遵循纯中文极简规范，兼容亮色/暗黑双主题。
 
 ---
 

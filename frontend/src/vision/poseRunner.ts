@@ -5,7 +5,9 @@ import { FilesetResolver, PoseLandmarker } from '@mediapipe/tasks-vision'
 import {
   FORM_ERROR_METADATA,
   MAX_SNAPSHOTS_PER_SESSION,
+  MovementTrailTracker,
   PlaybackClock,
+  computeGhostGuide,
   createExerciseStateMachine,
   getExerciseStrategy,
   toRepMetricInputPayload,
@@ -17,11 +19,12 @@ import {
   type PlaybackStatus,
   type RepCompletedEvent,
   type SessionMetricsSummary,
+  type TrailRenderSegment,
   type VisionExerciseCode,
 } from './index'
 import { SANDBOX_SYNTHESIZERS } from './sandboxSynthesizer'
 import { drawSandboxStudioFrame } from './sandboxStudioRenderer'
-import { renderPoseOverlay } from './skeletonRenderer'
+import { renderPoseOverlay, type PoseRenderOptions } from './skeletonRenderer'
 import { nextMonotonicTimestamp } from './monotonicTimestamp'
 import { CameraCompositeRecorder, type RecordedVideoArtifact } from './cameraCompositeRecorder'
 import {
@@ -117,6 +120,10 @@ export class PoseWorkoutRunner {
   private targetReps = 8
   private stateMachine: ExerciseStateMachine = createExerciseStateMachine('squat')
 
+  private readonly trailTracker = new MovementTrailTracker('squat')
+  private overlayOptions = { showTrail: true, showGhostGuide: true }
+  private readonly emptyTrailSegments: readonly TrailRenderSegment[] = []
+
   private running = false
   private rafId: number | null = null
   private lastVideoTime = -1
@@ -169,6 +176,26 @@ export class PoseWorkoutRunner {
 
   setHudPalette(palette: PoseHudPalette): void {
     this.hudPalette = palette
+  }
+
+  /**
+   * Toggles the lab-grade HUD overlay layers. Turning the trail off clears its buffer so
+   * re-enabling starts a clean stroke instead of bridging stale samples.
+   */
+  setOverlayOptions(options: { showTrail?: boolean; showGhostGuide?: boolean }): void {
+    if (typeof options.showTrail === 'boolean') {
+      this.overlayOptions.showTrail = options.showTrail
+      if (!options.showTrail) {
+        this.trailTracker.reset()
+      }
+    }
+    if (typeof options.showGhostGuide === 'boolean') {
+      this.overlayOptions.showGhostGuide = options.showGhostGuide
+    }
+  }
+
+  getOverlayOptions(): { showTrail: boolean; showGhostGuide: boolean } {
+    return { ...this.overlayOptions }
   }
 
   attachElements(videoEl: HTMLVideoElement, overlayCanvas: HTMLCanvasElement): void {
@@ -481,6 +508,7 @@ export class PoseWorkoutRunner {
   setExercise(exerciseCode: VisionExerciseCode): void {
     this.exerciseCode = exerciseCode
     this.stateMachine = createExerciseStateMachine(exerciseCode)
+    this.trailTracker.setExercise(exerciseCode)
     this.resetWorkoutState()
   }
 
@@ -494,6 +522,7 @@ export class PoseWorkoutRunner {
     this.lastDetectTsMs = 0
     this.lastVideoTime = -1
     this.resetFpsWindow(nowPerfMs)
+    this.trailTracker.reset()
     this.clearOverlayCanvas()
   }
 
@@ -529,6 +558,7 @@ export class PoseWorkoutRunner {
     this.lastDetectTsMs = 0
     this.lastVideoTime = -1
     this.resetFpsWindow(now)
+    this.trailTracker.reset()
     this.clearOverlayCanvas()
     if (this.videoEl?.paused) {
       void this.videoEl.play().catch(() => {
@@ -698,6 +728,7 @@ export class PoseWorkoutRunner {
 
     this.syntheticCanvas = null
     this.lastVideoTime = -1
+    this.trailTracker.reset()
     this.clearOverlayCanvas()
   }
 
@@ -959,7 +990,34 @@ export class PoseWorkoutRunner {
     const strategy = getExerciseStrategy(this.exerciseCode)
 
     const mirrorX = this.sourceMode === 'camera'
-    const renderOpts = {
+    const showTrail = this.overlayOptions.showTrail
+    const showGhostGuide = this.overlayOptions.showGhostGuide
+
+    let trailSegments: readonly TrailRenderSegment[] = this.emptyTrailSegments
+    if (showTrail) {
+      this.trailTracker.push({
+        exerciseCode: this.exerciseCode,
+        landmarks,
+        timestampMs: detectTsMs,
+        phase: output.phase,
+        hasError: output.activeErrors.length > 0,
+        repIndex: output.repCount,
+        trackingLost: output.trackingLost,
+        activeSide: output.metrics.activeSide,
+      })
+      trailSegments = this.trailTracker.getRenderSegments()
+    }
+
+    const ghostGuide = showGhostGuide
+      ? computeGhostGuide({
+          exerciseCode: this.exerciseCode,
+          landmarks,
+          activeSide: output.metrics.activeSide,
+          trackingLost: output.trackingLost,
+        })
+      : null
+
+    const renderOpts: PoseRenderOptions = {
       landmarks,
       exerciseCode: this.exerciseCode,
       activeSide: output.metrics.activeSide,
@@ -967,6 +1025,10 @@ export class PoseWorkoutRunner {
       highlightSegments: output.highlightSegments,
       mirrorX,
       hud: this.hudPalette,
+      showTrail,
+      showGhostGuide,
+      trailSegments: showTrail ? trailSegments : this.emptyTrailSegments,
+      ghostGuide,
     }
 
     renderPoseOverlay(ctx, targetW, targetH, renderOpts)

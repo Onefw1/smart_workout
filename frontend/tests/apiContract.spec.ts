@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest'
 import { ApiClientError, apiRequest } from '@/services/httpClient'
 import {
   BMI_CATEGORIES,
+  COACH_CITATION_KINDS,
+  COACH_INTENTS,
   CHRONIC_INJURY_KEYS,
   DIFF_CHANGE_TYPES,
   EQUIPMENT_KEYS,
@@ -51,6 +53,7 @@ interface OpenApiParameter {
 
 interface OpenApiOperation {
   operationId?: string
+  tags?: string[]
   parameters?: OpenApiParameter[]
   requestBody?: {
     required?: boolean
@@ -69,6 +72,8 @@ interface OpenApiSchema {
 }
 
 interface OpenApiSpec {
+  info?: { version?: string }
+  tags?: Array<{ name: string; description?: string }>
   paths: Record<
     string,
     {
@@ -116,6 +121,8 @@ describe('API contract alignment (api-schema.yaml)', () => {
       ['GuideSourceType', GUIDE_SOURCE_TYPES],
       ['PipelineStageStatus', PIPELINE_STAGE_STATUSES],
       ['WeeklyDayAction', WEEKLY_DAY_ACTIONS],
+      ['CoachIntent', COACH_INTENTS],
+      ['CoachCitationKind', COACH_CITATION_KINDS],
       ['ErrorCode', ERROR_CODES],
     ]
 
@@ -310,6 +317,66 @@ describe('API contract alignment (api-schema.yaml)', () => {
       )
     }
     expect(schemas.ErrorCode?.enum).toContain('RECORDING_LIMIT_EXCEEDED')
+  })
+
+  it('defines v1.5.0 Coach Copilot chat contract fields, enums and route', () => {
+    const schemaPath = resolve(__dirname, '../../docs/contracts/api-schema.yaml')
+    const spec = yaml.load(readFileSync(schemaPath, 'utf-8')) as OpenApiSpec
+    const schemas = spec.components.schemas
+
+    expect(spec.info?.version).toBe('1.5.0')
+    expect(spec.tags?.some((tag) => tag.name === 'Coach')).toBe(true)
+
+    const chatOp = spec.paths['/api/v1/coach/chat']?.post
+    expect(chatOp?.operationId).toBe('chatWithCoach')
+    expect(chatOp?.tags).toContain('Coach')
+    expect(chatOp?.requestBody?.required).toBe(true)
+    expect(chatOp?.requestBody?.content?.['application/json']?.schema?.$ref).toBe(
+      '#/components/schemas/CoachChatRequest',
+    )
+
+    const requestSchema = schemas.CoachChatRequest
+    expect(requestSchema?.required).toEqual(expect.arrayContaining(['persona_key', 'message']))
+    expect(requestSchema?.properties?.message?.maxLength).toBe(500)
+    expect(requestSchema?.properties?.message?.minLength).toBe(1)
+    expect(requestSchema?.properties?.history).toHaveProperty('items')
+    expect(requestSchema?.properties).toHaveProperty('current_route')
+
+    const historySchema = schemas.CoachHistoryTurn
+    expect(historySchema?.required).toEqual(expect.arrayContaining(['role', 'content']))
+    expect(historySchema?.properties?.role).toEqual({ type: 'string', enum: ['user', 'assistant'] })
+
+    const citationSchema = schemas.CoachEvidenceCitation
+    expect(citationSchema?.required).toEqual(
+      expect.arrayContaining(['kind', 'label', 'value', 'target_route', 'target_session_id']),
+    )
+    expect(citationSchema?.properties?.kind?.$ref).toBe('#/components/schemas/CoachCitationKind')
+
+    const adaptSchema = schemas.CoachAdaptSuggestion
+    expect(adaptSchema?.required).toEqual(
+      expect.arrayContaining(['detected_constraints', 'custom_note', 'proposal']),
+    )
+
+    const responseSchema = schemas.CoachChatResponse
+    for (const field of [
+      'persona_key',
+      'reply',
+      'intent',
+      'orchestration_source',
+      'fallback_reason',
+      'latency_ms',
+      'citations',
+      'suggested_adapt',
+      'follow_up_prompts',
+    ]) {
+      expect(responseSchema?.required, `CoachChatResponse missing ${field}`).toContain(field)
+      expect(responseSchema?.properties).toHaveProperty(field)
+    }
+    expect(responseSchema?.properties?.intent?.$ref).toBe('#/components/schemas/CoachIntent')
+    expect(responseSchema?.properties?.follow_up_prompts?.minItems).toBe(2)
+    expect(responseSchema?.properties?.follow_up_prompts?.maxItems).toBe(3)
+    expect(schemas.CoachIntent?.enum).toEqual([...COACH_INTENTS])
+    expect(schemas.CoachCitationKind?.enum).toEqual([...COACH_CITATION_KINDS])
   })
 
   it('parses successful responses and ErrorResponse envelopes in httpClient', async () => {

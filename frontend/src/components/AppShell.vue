@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { RouterView } from 'vue-router'
+import CoachCopilotDrawer from '@/components/CoachCopilotDrawer.vue'
 import SideNavRail from '@/components/SideNavRail.vue'
 import TopSandboxBar from '@/components/TopSandboxBar.vue'
 import DemoTourOverlay from '@/components/tour/DemoTourOverlay.vue'
@@ -55,6 +56,7 @@ onMounted(() => {
       </main>
     </div>
 
+    <CoachCopilotDrawer />
     <DemoTourOverlay v-model:active="isTourActive" />
   </div>
 </template>

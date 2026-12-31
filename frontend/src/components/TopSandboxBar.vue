@@ -2,6 +2,7 @@
 import { computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { resolveAvatarImageSrc } from '@/components/profileFormatters'
+import { useCoachStore } from '@/stores/coachStore'
 import { useProfileStore } from '@/stores/profileStore'
 import { useSandboxStore } from '@/stores/sandboxStore'
 import { useThemeStore } from '@/stores/themeStore'
@@ -14,6 +15,7 @@ const emit = defineEmits<{
 const route = useRoute()
 const sandboxStore = useSandboxStore()
 const profileStore = useProfileStore()
+const coachStore = useCoachStore()
 const themeStore = useThemeStore()
 
 const themeToggleLabel = computed(() =>
@@ -162,6 +164,37 @@ function onStartTour(): void {
         <span class="opacity-40">·</span>
         <span>红区 {{ sandboxStore.activePersona.red_muscle_count }}</span>
       </div>
+
+      <!-- AI Coach Copilot Entry -->
+      <button
+        type="button"
+        data-tour="coach-copilot-button"
+        :aria-expanded="coachStore.drawerOpen"
+        aria-controls="coach-copilot-drawer"
+        class="linear-btn-ghost flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium"
+        :class="
+          coachStore.drawerOpen
+            ? 'border-linear-accent/60 bg-linear-accent/[0.12] text-linear-ink'
+            : ''
+        "
+        title="呼出上下文感知 AI 运动教练"
+        @click="coachStore.toggleDrawer()"
+      >
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class="h-3.5 w-3.5"
+          aria-hidden="true"
+        >
+          <path d="M12 3a7 7 0 0 0-7 7v4a3 3 0 0 0 3 3h1v-6H7v-1a5 5 0 0 1 10 0v1h-2v6h1a3 3 0 0 0 3-3v-4a7 7 0 0 0-7-7Z" />
+        </svg>
+        <span>AI 教练</span>
+      </button>
 
       <!-- Theme Toggle (light default <-> dark) -->
       <button

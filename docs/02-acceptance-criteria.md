@@ -1,7 +1,7 @@
 # 02 — 验收标准 (`smart-fitness-coach`)
 
-- **文档版本**：v1.6（实时摄像头预览/开始/暂停/合成录像与持久化复盘回放 + 一键直接下载 A4 专业级评估报告 PDF 版）
-- **对应需求基线**：`docs/01-requirements.md`（`FR-01` ~ `FR-15`、`NFR-01` ~ `NFR-07`）
+- **文档版本**：v1.8（实时摄像头预览/开始/暂停/合成录像与持久化复盘回放 + 一键直接下载 A4 专业级评估报告 PDF 版 + 上下文感知 AI 运动教练对话抽屉 + 运动科学实验室级 HUD：关节发力轨迹尾迹与 AR 幽灵标准参考线）
+- **对应需求基线**：`docs/01-requirements.md`（`FR-01` ~ `FR-17`、`NFR-01` ~ `NFR-07`）
 - **验证方式标签约定**：
   - `[Unit]`：纯算法/状态机/引擎离线单元测试（前端 Vitest Node 环境、后端 Pytest 零 DB 零网络环境）
   - `[Integration]`：前后端 API 契约、数据库持久化、Mock LLM 故障注入与服务编排集成测试
@@ -28,11 +28,13 @@
 | `FR-13` | 个人画像档案、头像裁剪压缩与长期约束联动 | `AC-13-1`, `AC-13-2` | `[Unit]`, `[Integration]`, `[Manual/Sandbox]` |
 | `FR-14` | 小红书攻略四阶段采集提纯与 7 天计划生成采纳 | `AC-14-1`, `AC-14-2`, `AC-14-3`, `AC-14-4`, `AC-14-5` | `[Unit]`, `[Integration]`, `[Manual/Sandbox]` |
 | `FR-15` | 一键导出 A4 专业级运动生物力学评估报告 PDF（直接下载、零打印弹窗、离屏亮色高分图） | `AC-15-1`, `AC-15-2`, `AC-15-3` | `[Unit]`, `[Manual/Sandbox]` |
+| `FR-16` | 上下文感知 AI 运动教练对话抽屉、自然语言课表安全重排与页内 Diff 采纳 | `AC-16-1`, `AC-16-2`, `AC-16-3`, `AC-16-4` | `[Unit]`, `[Integration]`, `[Manual/Sandbox]` |
+| `FR-17` | 实验室级 HUD：关节发力轨迹尾迹与 AR 幽灵标准参考线 | `AC-17-1`, `AC-17-2`, `AC-17-3` | `[Unit]`, `[Manual/Sandbox]` |
 | `NFR-01` ~ `NFR-07` | 性能、降级 SLA、架构解耦、迁移、部署与双主题 | `AC-03-2`, `AC-14-3`, `AC-NFR-01` ~ `AC-NFR-06` | `[Unit]`, `[Integration]`, `[Manual/Sandbox]` |
 
 ---
 
-## 2. 功能需求验收标准（`FR-01` ~ `FR-15`）
+## 2. 功能需求验收标准（`FR-01` ~ `FR-17`）
 
 ### `FR-01` 演示沙盒角色切换与数据重置
 
@@ -591,6 +593,104 @@
   - 两处按钮在复盘详情 / 趋势与周课表未就绪时禁用；导出的 PDF 为 A4 纵向多页（内容超页自动分页、表格逐行不截断且跨页重复表头），包含全部规定区块与页脚免责声明；
   - 离屏 ECharts 以 `'light'` 主题与 `animation: false` 渲染并 `getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: '#ffffff' })` 导出后立即 `dispose()` 并移除离屏节点；暗黑主题下 PDF 画布仍为白底深字，不切换或闪烁页面主题；抓拍图不可读取时以占位框降级不阻塞导出；
   - 未新增 `jspdf` / `html2canvas` / `html2pdf` 等 npm 依赖，`api-schema.yaml` 与后端零改动；按钮文案、PDF 标题与表头均为纯中文。
+
+### `FR-16` 上下文感知 AI 运动教练对话抽屉与自然语言课表重排
+
+#### `AC-16-1` 确定性意图识别、约束抽取、证据引用与规则兜底回复引擎 `[Unit]`
+- **Given**：在零数据库、零 FastAPI 上下文、零外部网络环境下加载纯 Python 引擎 `backend/app/engines/coach_copilot.py`，构造 `normal_trainee`（准备度 `80–90`、无红区、含最近复盘）与 `overtrained_alert`（低准备度、红区肌群、过劳预警、含力竭拐点）两套纯值对象上下文。
+- **When**：
+  1. 调用 `detect_coach_intent_and_constraints` 依次处理“今天只有 15 分钟帮我压缩课表”“爬山后膝盖疼，帮我换掉练腿”“昨晚没睡好，今天太累减量”“肩膀不舒服想调课”“腰酸下背紧，换一下课表”“没哑铃，纯徒手重排”“分析我最近一次训练的代偿原因”“我现在的疲劳恢复得怎么样？”“我为什么触发了过劳预警？”以及多约束组合“只有 15 分钟而且膝盖疼，帮我调课”“没睡好又没哑铃，今天减量重排”；
+  2. 调用 `build_coach_context_and_citations` 与 `build_deterministic_coach_reply` 覆盖 5 类 `CoachIntent`；
+  3. 调用 `build_coach_llm_messages` 检查 System/User Prompt。
+- **Then**：
+  - 前 6 条分别命中 `plan_adapt_request` 并准确抽取 `time_15min` / `knee_discomfort` / `poor_sleep` / `shoulder_discomfort` / `lower_back_tight` / `no_equipment`；后 3 条分别命中 `qa_diagnosis` / `fatigue_recovery` / `trend_risk`；多约束组合同时返回对应约束集合且无重复；无关闲聊回落 `general_guidance`；
+  - 证据引用包含 `readiness`、`muscle_fatigue`、`analytics_risk`、`profile_constraint`，存在历史会话时还包含带 `target_session_id` 的 `session_review`；可点击目标路由为系统既有路由（`/`、`/review`、`/analytics`、`/plan`）；
+  - 5 类意图的确定性回复均引用上下文中的真实数值（精确准备度、红区肌群名称与百分比、最近复盘得分 / 力竭拐点序号 / 最高频代偿、ACWR 数值与预警文案），不编造未提供指标、不含医学诊断结论，并返回 2–3 条非空中文后续追问；
+  - LLM Prompt 明确要求严格 JSON 输出（`reply` + `follow_up_prompts`）、引用真实数值、不得编造、不做医学诊断；引擎源码零 `fastapi` / `sqlalchemy` / 网络库 / ORM 导入且不调用隐式 `datetime.now()`。
+
+#### `AC-16-2` 教练对话 API 集成：LLM 成功、无 Key / 超时 / 非法 JSON 降级与自然语言调课采纳 `[Integration]`
+- **Given**：使用隔离 SQLite 数据库与双角色种子数据启动 FastAPI 测试客户端；分别构造无 `LLM_API_KEY`、Mock LLM 正常返回、Mock LLM 超时、Mock LLM 返回非法 JSON 四种运行态。
+- **When**：
+  1. `POST /api/v1/coach/chat` 发送“分析我最近一次训练的代偿原因”与“我现在的疲劳恢复得怎么样？”；
+  2. 注入 Mock LLM 返回合法 `{"reply": "...", "follow_up_prompts": [...]}` 后再次请求；
+  3. 注入 Mock LLM 超时（客户端超时预算配置为短时上限）与非法 JSON 后请求；
+  4. 发送“今天只有 15 分钟帮我压缩课表”，随后调用 `POST /api/v1/plans/revisions/{revision_id}/adopt` 采纳回复中 `suggested_adapt.proposal.revision_id`；
+  5. 发送空字符串、纯空白与长度 `501` 的 `message`，非法 `persona_key` 枚举与非法 `history` 角色。
+- **Then**：
+  - 无 Key 场景返回 HTTP 200，`orchestration_source == "rule_fallback"`、`fallback_reason == "api_key_missing"`、`reply` 与 `citations` 含当前角色真实指标、`follow_up_prompts` 长度 2–3；
+  - Mock LLM 正常场景返回 `orchestration_source == "llm"`、`fallback_reason is None`，回复文本与 Prompt 要求严格 JSON 校验通过，响应字段完整；
+  - 超时与非法 JSON 场景均返回 HTTP 200 且 `orchestration_source == "rule_fallback"`，`fallback_reason` 分别为 `timeout` 与 `invalid_json`，`reply` 仍含真实指标，端到端耗时 `≤ 4.5 s`；
+  - 调课场景 `intent == "plan_adapt_request"`、`suggested_adapt.detected_constraints == ["time_15min"]`、`suggested_adapt.proposal` 非空且 `after_plan.estimated_duration_min ≤ 15`；采纳后审计日志总数 `+1`、今日课表状态变为 `adjusted` 且 7 天周课表同步；未采纳前审计日志总数不变；
+  - 空 / 纯空白 / 超长消息、非法 `persona_key` 枚举与非法 `history` 角色均返回 422（`VALIDATION_ERROR`）；`POST /api/v1/coach/chat` 契约字段与 `api-schema.yaml` 一致。
+
+#### `AC-16-3` 前端教练 Store 会话隔离、重置口径与页内 Diff 采纳联动 `[Unit]` & `[Integration]`
+- **Given**：Vitest 纯 Node 环境下加载 `frontend/src/stores/coachStore.ts`、`frontend/src/components/coachFormatters.ts`（零 DOM/Vue 依赖的核心逻辑）与 `frontend/src/services/coachApi.ts`，配合 Mock `fetch`。
+- **When**：
+  1. 分别在 `normal_trainee` 与 `overtrained_alert` 角色下发送消息并切换角色；
+  2. 手动递增 `sandboxStore.revisionTick` 与 `sandboxStore.resetTick`；
+  3. 对带 `suggested_adapt.proposal` 的助手消息执行采纳与放弃；
+  4. 调用 `buildCoachQuickPrompts(personaKey, route)` 遍历两类角色与 `/`、`/review`、`/analytics`、`/plan`。
+- **Then**：
+  - 两类角色的消息记录互相隔离、切换角色不串话；`revisionTick` 递增不清空当前角色对话，`resetTick` 递增仅清空当前角色历史；
+  - `sendCoachChat` 正确向 `/api/v1/coach/chat` 发送 `POST` 请求体（含 `persona_key`、`message`、最多最近 6 条 `history` 与 `current_route`）；加载态防重复提交，网络异常给出中文提示；
+  - 采纳成功调用 `POST /api/v1/plans/revisions/{id}/adopt` 后触发 `sandboxStore.notifyExternalMutation()`（刷新 `refreshPersonas()` 并递增 `revisionTick`、不递增 `resetTick`），消息采纳状态更新为已采纳；放弃调用 `discardPlanRevision` 且不影响 `revisionTick`；
+  - 快捷提问每类角色 / 页面均返回 3–4 条纯中文问题：`overtrained_alert` 在 `/` 必含“我为什么触发了过劳预警？”与“帮我把今天课表调成低冲击恢复”；`normal_trainee` 在 `/` 必含“分析我最近一次训练的代偿原因”与“今天只有 15 分钟帮我压缩课表”；`/review` 优先展示复盘诊断类问题，`/analytics` 优先展示周期风险类问题；
+  - `COACH_INTENTS` 与 `COACH_CITATION_KINDS` 与 `api-schema.yaml` 完全一致，`apiContract.spec.ts` 断言通过。
+
+#### `AC-16-4` 教练抽屉交互、来源徽标、证据引用跳转与接口架构边界 `[Manual/Sandbox]` & `[Unit]`
+- **Given**：浏览器分别以亮色与暗黑主题打开任一页面；静态检查 `AppShell.vue`、`TopSandboxBar.vue`、`CoachCopilotDrawer.vue`、`backend/app/api/coach.py` 与 `backend/app/services/coach_service.py`。
+- **When**：
+  1. 点击顶栏「AI 教练」按钮呼出抽屉，按 `Esc` 或点击遮罩关闭；
+  2. 在 `overtrained_alert` 角色下查看空态快捷提问并发送“我为什么触发了过劳预警？”；
+  3. 点击回复中的证据引用胶囊与后续追问胶囊；
+  4. 发送自然语言调课问题并在气泡内 Diff 卡片点击采纳/放弃；
+  5. 切换角色与重置演示数据后再次查看抽屉；执行后端架构导入检查。
+- **Then**：
+  - 抽屉挂载于 `AppShell.vue`、入口位于 `TopSandboxBar.vue`，打开后顶部展示当前角色名、准备度标签与 `InfoTip` 说明，支持 `Esc` 与遮罩点击关闭；
+  - 助手气泡展示 `大模型回复` / `规则引擎兜底` 来源徽标与降级原因提示（降级时），证据引用胶囊可点击跳转对应页面/会话，后续追问胶囊点击后直接发起新提问；
+  - 调课回复内直接复用 `PlanDiffCard.vue` 展示原/新方案对比，采纳后卡片切换为已采纳提示且 `Dashboard` / `Analytics & Plan` / 周课表数据同步刷新，放弃后原课表不变；对话在 `revisionTick` 刷新后仍保留；
+  - 亮/暗两套主题下抽屉、气泡、徽标、提示与按钮对比度满足 WCAG AA（`≥ 4.5:1`），无英文眉标、无英文副标题、无“中文 / English”双语拼接；
+  - `backend/app/api/coach.py` 仅包含路由声明、`Depends` 注入与 `CoachService` 调用，无任何业务判断、引擎/仓储直接调用或 SQLAlchemy 查询；`backend/app/engines/coach_copilot.py` 保持纯 Python 确定性导入边界。
+
+---
+
+### `FR-17` 运动科学实验室级 HUD：关节发力轨迹尾迹与 AR 幽灵标准参考线
+
+#### `AC-17-1` 纯 TS 发力轨迹引擎锚点提取、时间窗口裁剪、断线与色档映射 `[Unit]`
+- **Given**：Vitest 纯 Node 环境（无 DOM、无 Canvas、无 MediaPipe 运行时）下加载 `frontend/src/vision/movementTrail.ts`，以 `tests/vision/fixtures/landmarkBuilder.ts` 合成的 6 类动作关键点序列驱动 `MovementTrailTracker`。
+- **When**：
+  1. 分别对 `squat`、`lunge`、`glute_bridge`、`pushup`、`bicep_curl`、`shoulder_press` 推入单帧并读取采样点坐标；
+  2. 连续推入 200 帧（间隔 30 ms）及跨越 `> 5500 ms` 的 45 帧序列；
+  3. 在连续采样中插入 `trackingLost = true`、`> 500 ms` 时间间隔及归一化位移跳变，并调用 `reset()`；
+  4. 分别以 `DESCENDING`、`ASCENDING`、`BOTTOM`、`PEAK`、`IDLE` 搭配 `hasError = false / true` 推入采样点；构造纯垂直轨迹与带横向偏移的轨迹。
+- **Then**：
+  - 锚点坐标与关键点严格一致：`squat` / `lunge` / `glute_bridge` 取双髋中点（单侧低可见度时回落至活跃侧或高可见度侧髋点）；`pushup` 取肩中点或活跃侧肩点；`bicep_curl` / `shoulder_press` 在双腕均 `≥ 0.65` 可见时取腕中点，否则取活跃侧或高可见度侧腕关节；所有采样点均在归一化坐标内；
+  - 采样点数量始终 `≤ 180`，且所有点满足 `latestTimestamp - timestampMs ≤ 5500 ms`；每点包含 `{ x, y, timestampMs, phase, hasError, repIndex, segmentKind }`；
+  - `trackingLost = true` 时不写入无效采样且下一有效点开启新折线段；`> 500 ms` 时间差与位移跳变同样断开折线，渲染段内任意相邻点均不跨断点；`reset()` 后采样点、渲染段与 `horizontalDriftRatio` 归零；
+  - 色档映射准确率 100%：`DESCENDING -> eccentric`、`ASCENDING -> concentric`、`BOTTOM` / `PEAK -> bottom_or_peak`、`IDLE` / `REP_COMPLETE -> concentric`，且 `hasError = true` 时一律优先为 `error`；
+  - 纯垂直轨迹 `horizontalDriftRatio` 约等于 `0`，存在明显横向偏移时严格大于 `0`；模块源码零 DOM/BOM/Canvas/Vue/`@mediapipe/tasks-vision` 引用。
+
+#### `AC-17-2` 纯 TS 幽灵标准参考几何输出、低可见度隐藏与越界红区标记 `[Unit]`
+- **Given**：Vitest 纯 Node 环境下加载 `frontend/src/vision/ghostGuide.ts`，使用 6 类动作的合成关键点构造输入，并额外构造关键点 `visibility < 0.50` 与 `trackingLost = true` 场景。
+- **When**：调用 `computeGhostGuide` 分别处理 6 类动作的标准姿态与越界姿态（深蹲躯干前倾 `> 45°`、弓箭步前倾 `> 30°`、俯卧撑身体直线角 `< 160°`、弯举上臂偏移 `> 30°`、过头推举躯干倾角 `> 20°`、臀桥髋角 `< 165°`）。
+- **Then**：
+  - 6 类动作标准姿态均返回非空 `GhostGuideOverlay`，图元坐标全部位于归一化 `[0, 1]` 区间（允许包络弧点按身体尺度自然外扩至画布边界被裁剪）：
+    - `squat` 输出膝关节高度水平虚线（`y1 == y2 == 膝关节 y`）与以髋为顶点、`±45°` 半角的扇形包络；`lunge` 同样式但半角为 `±30°`；
+    - `pushup` 输出连接肩-踝的虚线基准轴；`bicep_curl` 输出以肩为顶点向下的垂直参考线与 `±30°` 锥形区；`shoulder_press` 输出以髋为顶点向上 `±20°` 走廊与位于肩部上方的顶部伸肘水平参考线；`glute_bridge` 输出连接肩-膝的基准直线；
+  - 任一所需关键点 `visibility < 0.50` 或 `trackingLost = true` 时返回 `null`，不抛出异常；
+  - 标准姿态 `outOfBounds == false` 且包络图元 `tone == "safe"`；越界姿态 `outOfBounds == true`、`measuredAngleDeg` 准确反映实测角度且包络边界图元 `tone == "error"`（珊瑚红）；`safeLimitDeg` 与规格阈值一致（`45 / 30 / 160 / 30 / 20 / 165`）。
+
+#### `AC-17-3` Overlay 渲染层级、Runner 轨迹清空门控与双开关接入 `[Unit]`, `[Manual/Sandbox]`
+- **Given**：桌面浏览器分别以亮色与暗黑主题打开 AI Trainer；静态检查 `skeletonRenderer.ts`、`poseRunner.ts`、`TrainerControlStrip.vue`、`TrainerPage.vue`。
+- **When**：
+  1. 在沙盒预录视频流、内置程序化标定流、本地上传视频与实时摄像头四种输入源下播放并开启/关闭「发力轨迹」「幽灵参考线」；
+  2. 执行 `seek`、重置本组、切换动作、切换输入源、点击「开始记录」与摄像头录像归档/异常抓拍；
+  3. 检查 Deep Source 与 `PoseRenderOptions` 扩展字段。
+- **Then**：
+  - `PoseRenderOptions` 支持可选 `showTrail`、`showGhostGuide`、`trailSegments`、`ghostGuide`；Draw 顺序严格为幽灵参考线/包络（底层）→ 语义骨骼与角度扇形（中层）→ 渐变粗细轨迹尾迹与当前锚点光晕（顶层），且 `mirrorX = true` 时所有图元水平镜像一致；
+  - Runner 提供 `setOverlayOptions({ showTrail, showGhostGuide })`，两开关默认开启；`seekTo` / 重置本组 / 切换动作 / 切换输入源 / `startCameraRecording` 均清空轨迹缓存，重新播放不出现跨断点飞线；
+  - 控制条提供「发力轨迹」「幽灵参考线」两个纯中文切换胶囊与 `InfoTip`（说明青蓝离心 / 绿向心 / 红代偿与幽灵参考线作用），亮/暗双主题下对比度满足 WCAG AA，无装饰性英文眉标；
+  - 实时摄像头合成录像与离屏异常抓拍图复用同一 `renderOpts`，自动包含轨迹尾迹与幽灵参考线；480p–720p 下持续渲染帧率仍满足 `NFR-01`（`≥ 24 FPS`）；零新增 npm 依赖与后端/OpenAPI 改动。
 
 ---
 

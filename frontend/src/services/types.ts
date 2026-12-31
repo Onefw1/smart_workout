@@ -167,6 +167,24 @@ export type PipelineStageStatus = (typeof PIPELINE_STAGE_STATUSES)[number]
 export const WEEKLY_DAY_ACTIONS = ['preserved_completed', 'updated', 'unchanged'] as const
 export type WeeklyDayAction = (typeof WEEKLY_DAY_ACTIONS)[number]
 
+export const COACH_INTENTS = [
+  'qa_diagnosis',
+  'plan_adapt_request',
+  'fatigue_recovery',
+  'trend_risk',
+  'general_guidance',
+] as const
+export type CoachIntent = (typeof COACH_INTENTS)[number]
+
+export const COACH_CITATION_KINDS = [
+  'readiness',
+  'muscle_fatigue',
+  'session_review',
+  'analytics_risk',
+  'profile_constraint',
+] as const
+export type CoachCitationKind = (typeof COACH_CITATION_KINDS)[number]
+
 export const BMI_CATEGORIES = ['偏瘦', '正常', '超重', '肥胖'] as const
 export type BmiCategory = (typeof BMI_CATEGORIES)[number]
 
@@ -727,4 +745,43 @@ export interface WeeklyPlanProposalDiscardResponse {
   proposal_id: number
   status: 'discarded'
   message: string
+}
+
+// ---------- AI Coach Copilot Chat (FR-16) ----------
+export interface CoachHistoryTurn {
+  role: 'user' | 'assistant'
+  content: string
+}
+
+export interface CoachChatRequest {
+  persona_key: PersonaKey
+  message: string
+  history?: CoachHistoryTurn[]
+  current_route?: string | null
+}
+
+export interface CoachEvidenceCitation {
+  kind: CoachCitationKind
+  label: string
+  value: string
+  target_route: string
+  target_session_id: number | null
+}
+
+export interface CoachAdaptSuggestion {
+  detected_constraints: StateConstraintKey[]
+  custom_note: string
+  proposal: PlanAdaptResponse | null
+}
+
+export interface CoachChatResponse {
+  persona_key: PersonaKey
+  reply: string
+  intent: CoachIntent
+  orchestration_source: OrchestrationSource
+  fallback_reason: FallbackReason | null
+  latency_ms: number
+  citations: CoachEvidenceCitation[]
+  suggested_adapt: CoachAdaptSuggestion | null
+  follow_up_prompts: string[]
 }

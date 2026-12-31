@@ -49,6 +49,8 @@ const isSubmitting = ref(false)
 const pendingArchiveDetail = ref<SessionReviewDetail | null>(null)
 const voiceMuted = ref(false)
 const voiceSupported = ref(true)
+const showTrail = ref(true)
+const showGhostGuide = ref(true)
 
 const telemetry = ref(createInitialTelemetry(exerciseCode.value))
 let runner: PoseWorkoutRunner | null = null
@@ -255,6 +257,16 @@ function handleToggleVoice(): void {
   runner?.setMuted(voiceMuted.value)
 }
 
+function handleToggleTrail(): void {
+  showTrail.value = !showTrail.value
+  runner?.setOverlayOptions({ showTrail: showTrail.value })
+}
+
+function handleToggleGhostGuide(): void {
+  showGhostGuide.value = !showGhostGuide.value
+  runner?.setOverlayOptions({ showGhostGuide: showGhostGuide.value })
+}
+
 async function handleFinishAndGenerateDiagnosis(): Promise<void> {
   if (!runner || isSubmitting.value) return
   submitError.value = null
@@ -356,6 +368,7 @@ onMounted(async () => {
   voiceSupported.value = runner.voiceSupported
   runner.setTargetReps(targetReps.value)
   runner.setHudPalette(getPoseHudPalette(themeStore.theme))
+  runner.setOverlayOptions({ showTrail: showTrail.value, showGhostGuide: showGhostGuide.value })
 
   const videoEl = stageRef.value?.getVideoElement() ?? null
   const overlayCanvasEl = stageRef.value?.getOverlayCanvasElement() ?? null
@@ -386,11 +399,15 @@ onBeforeUnmount(() => {
       :exercise-code="exerciseCode"
       :source-mode="sourceMode"
       :uploaded-file-name="uploadedFileName"
+      :show-trail="showTrail"
+      :show-ghost-guide="showGhostGuide"
       @select-exercise="switchExercise"
       @switch-sandbox-preset="switchToSandboxPreset"
       @switch-camera="switchToCamera"
       @upload-local-video="handleLocalVideoFile"
       @reset-set="handleResetSet"
+      @toggle-trail="handleToggleTrail"
+      @toggle-ghost-guide="handleToggleGhostGuide"
     >
       <template #target-reps>
         <NumericStepperInput

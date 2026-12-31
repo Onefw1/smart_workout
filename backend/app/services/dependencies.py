@@ -12,6 +12,7 @@ from app.repositories.session_repository import SessionRepository
 from app.repositories.system_repository import SystemRepository
 from app.repositories.weekly_proposal_repository import WeeklyProposalRepository
 from app.services.analytics_service import AnalyticsService
+from app.services.coach_service import CoachService
 from app.services.dashboard_service import DashboardService
 from app.services.health_service import HealthService
 from app.services.llm_client import OpenAICompatibleLLMClient
@@ -99,4 +100,20 @@ def get_weekly_plan_service(
         llm_client=llm_client,
         collector=collector,
         settings=settings,
+    )
+
+
+def get_coach_service(
+    db: Session = Depends(get_db),
+    llm_client: OpenAICompatibleLLMClient = Depends(get_llm_client),
+    plan_orchestrator: PlanOrchestratorService = Depends(get_plan_orchestrator_service),
+) -> CoachService:
+    return CoachService(
+        db=db,
+        dashboard_repo=DashboardRepository(db),
+        session_repo=SessionRepository(db),
+        analytics_repo=AnalyticsRepository(db),
+        profile_repo=ProfileRepository(db),
+        plan_orchestrator=plan_orchestrator,
+        llm_client=llm_client,
     )

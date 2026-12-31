@@ -202,6 +202,22 @@ class WeeklyDayAction(StrEnum):
     UNCHANGED = "unchanged"
 
 
+class CoachIntent(StrEnum):
+    QA_DIAGNOSIS = "qa_diagnosis"
+    PLAN_ADAPT_REQUEST = "plan_adapt_request"
+    FATIGUE_RECOVERY = "fatigue_recovery"
+    TREND_RISK = "trend_risk"
+    GENERAL_GUIDANCE = "general_guidance"
+
+
+class CoachCitationKind(StrEnum):
+    READINESS = "readiness"
+    MUSCLE_FATIGUE = "muscle_fatigue"
+    SESSION_REVIEW = "session_review"
+    ANALYTICS_RISK = "analytics_risk"
+    PROFILE_CONSTRAINT = "profile_constraint"
+
+
 class ErrorCode(StrEnum):
     VALIDATION_ERROR = "VALIDATION_ERROR"
     INVALID_PERSONA = "INVALID_PERSONA"
