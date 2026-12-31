@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import InfoTip from '@/components/InfoTip.vue'
+import TrainerAngleScope from '@/components/trainer/TrainerAngleScope.vue'
 import {
   FORM_ERROR_METADATA,
   MAX_SNAPSHOTS_PER_SESSION,
@@ -156,6 +157,9 @@ function handleToggleVoice(): void {
         {{ archiveButtonLabel }}
       </button>
     </div>
+
+    <!-- 实时关节角度示波器（Canvas + rAF，位于遥测侧栏内不遮挡骨骼画面） -->
+    <TrainerAngleScope :telemetry="telemetry" />
 
     <!-- Voice Coaching Switch Card (FR-07) -->
     <div
