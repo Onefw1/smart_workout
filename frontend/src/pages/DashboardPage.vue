@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import AdaptReasoningStream from '@/components/AdaptReasoningStream.vue'
 import MuscleHeatmapSvg from '@/components/MuscleHeatmapSvg.vue'
 import PlanDiffCard from '@/components/PlanDiffCard.vue'
 import ReadinessKpiStrip from '@/components/ReadinessKpiStrip.vue'
@@ -62,6 +63,23 @@ const isAdopting = ref(false)
 const isDiscarding = ref(false)
 const adaptError = ref<string | null>(null)
 const actionFeedback = ref<string | null>(null)
+
+const adaptStreamVisible = ref(false)
+const adaptStreamKey = ref(0)
+const adaptStreamStartedAt = ref(0)
+const adaptStreamResponse = ref<PlanAdaptResponse | null>(null)
+const adaptStreamError = ref<string | null>(null)
+
+function resetAdaptStream(): void {
+  adaptStreamVisible.value = false
+  adaptStreamResponse.value = null
+  adaptStreamError.value = null
+}
+
+// 调优请求失败由 AdaptReasoningStream 内部展示错误与重试；采纳/放弃失败仍走此横幅
+const showStandaloneAdaptError = computed(
+  () => Boolean(adaptError.value) && !(adaptStreamVisible.value && adaptStreamError.value !== null),
+)
 
 let dashboardRequestSeq = 0
 let heatmapSimSeq = 0
@@ -249,6 +267,12 @@ async function requestPlanAdaptation(): Promise<void> {
   isAdapting.value = true
   adaptError.value = null
   actionFeedback.value = null
+  // 连续点击时递增 adaptStreamKey 强制替换旧步骤流，并重置为本次请求的初始状态
+  adaptStreamVisible.value = true
+  adaptStreamKey.value = seq
+  adaptStreamStartedAt.value = Date.now()
+  adaptStreamResponse.value = null
+  adaptStreamError.value = null
 
   if (previousRevisionId !== null) {
     void silentlyDiscardDraft(previousRevisionId)
@@ -268,11 +292,14 @@ async function requestPlanAdaptation(): Promise<void> {
       return
     }
     activeProposal.value = response
+    adaptStreamResponse.value = response
   } catch (err) {
     if (seq !== adaptRequestSeq) {
       return
     }
-    adaptError.value = err instanceof Error ? err.message : '课表动态重排失败，请稍后重试。'
+    const message = err instanceof Error ? err.message : '课表动态重排失败，请稍后重试。'
+    adaptError.value = message
+    adaptStreamError.value = message
   } finally {
     if (seq === adaptRequestSeq) {
       isAdapting.value = false
@@ -289,6 +316,7 @@ async function onToggleConstraint(key: StateConstraintKey): Promise<void> {
   if (next.length === 0) {
     adaptRequestSeq += 1
     isAdapting.value = false
+    resetAdaptStream()
     if (activeProposal.value) {
       const toDiscard = activeProposal.value.revision_id
       activeProposal.value = null
@@ -310,6 +338,7 @@ async function onSubmitCustomNote(): Promise<void> {
 async function onResetSelection(): Promise<void> {
   adaptRequestSeq += 1
   isAdapting.value = false
+  resetAdaptStream()
   selectedConstraints.value = []
   customNote.value = ''
   adaptError.value = null
@@ -340,6 +369,7 @@ async function onAdoptProposal(): Promise<void> {
       }
     }
     activeProposal.value = null
+    resetAdaptStream()
     selectedConstraints.value = []
     customNote.value = ''
     actionFeedback.value = `已采纳课表调优方案（#${res.revision_id}），当日/周课表已同步更新并写入审计日志。`
@@ -363,6 +393,7 @@ async function onDiscardProposal(): Promise<void> {
   try {
     await discardPlanRevision(revisionId, sandboxStore.activePersonaKey)
     activeProposal.value = null
+    resetAdaptStream()
     selectedConstraints.value = []
     customNote.value = ''
     actionFeedback.value = '已放弃本次调优草案，原今日课表与审计日志保持不变。'
@@ -402,6 +433,7 @@ watch(
     simulationError.value = null
     isAdapting.value = false
     activeProposal.value = null
+    resetAdaptStream()
     selectedConstraints.value = []
     customNote.value = ''
     adaptError.value = null
@@ -620,30 +652,23 @@ onBeforeUnmount(() => {
           </div>
 
           <div
-            v-if="adaptError"
+            v-if="showStandaloneAdaptError"
             class="flex items-center gap-2 rounded-lg border border-athletic-crimson/35 bg-athletic-crimson/[0.08] px-3.5 py-2 text-xs text-rose-200"
           >
             <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-athletic-crimson" />
             <span>{{ adaptError }}</span>
           </div>
 
-          <!-- Adapting Loading State -->
-          <div
-            v-if="isAdapting"
-            class="flex items-center gap-3 rounded-xl border border-linear-accent/35 bg-linear-canvas/80 px-4 py-5 text-xs text-indigo-100"
-          >
-            <span
-              class="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-linear-accent-soft border-t-transparent"
-            />
-            <div>
-              <p class="font-medium text-linear-ink">
-                正在结合 72 小时肌群疲劳与安全护栏重排今日课表...
-              </p>
-              <p class="mt-0.5 text-linear-subtle">
-                上游模型硬超时 ≤ 3.0s，异常时自动切换确定性规则引擎。
-              </p>
-            </div>
-          </div>
+          <!-- Reasoning Stream: pending steps / real source + typed rationale / failure + retry -->
+          <AdaptReasoningStream
+            v-if="adaptStreamVisible"
+            :key="adaptStreamKey"
+            :started-at="adaptStreamStartedAt"
+            :is-adapting="isAdapting"
+            :response="adaptStreamResponse"
+            :error="adaptStreamError"
+            @retry="requestPlanAdaptation"
+          />
 
           <!-- Smoothly Expandable Diff Comparison Card -->
           <Transition name="diff-expand">
@@ -652,6 +677,7 @@ onBeforeUnmount(() => {
               :proposal="activeProposal"
               :is-adopting="isAdopting"
               :is-discarding="isDiscarding"
+              :hide-reasoning-banner="adaptStreamResponse === activeProposal"
               @adopt="onAdoptProposal"
               @discard="onDiscardProposal"
             />
@@ -659,7 +685,7 @@ onBeforeUnmount(() => {
 
           <!-- Idle Hint when no capsule selected -->
           <div
-            v-if="!activeProposal && !isAdapting"
+            v-if="!activeProposal && !isAdapting && !adaptStreamVisible"
             class="rounded-lg border border-dashed border-tint/[0.09] bg-linear-canvas/40 px-4 py-6 text-center text-xs text-linear-subtle"
           >
             选择上方状态胶囊，预览调整前后课表对比与推理依据。
@@ -688,5 +714,18 @@ onBeforeUnmount(() => {
 .diff-expand-leave-to {
   opacity: 0;
   transform: translateY(-6px) scale(0.99);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .diff-expand-enter-active,
+  .diff-expand-leave-active {
+    transition: none;
+  }
+
+  .diff-expand-enter-from,
+  .diff-expand-leave-to {
+    opacity: 1;
+    transform: none;
+  }
 }
 </style>

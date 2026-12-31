@@ -9,11 +9,18 @@ import {
 } from '@/components/dashboardFormatters'
 import type { PlanAdaptResponse } from '@/services/types'
 
-const props = defineProps<{
-  proposal: PlanAdaptResponse
-  isAdopting: boolean
-  isDiscarding: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    proposal: PlanAdaptResponse
+    isAdopting: boolean
+    isDiscarding: boolean
+    /** 当上方推理流组件已展示完整来源与推理依据时置为 true，避免重复平铺同一内容 */
+    hideReasoningBanner?: boolean
+  }>(),
+  {
+    hideReasoningBanner: false,
+  },
+)
 
 const emit = defineEmits<{
   adopt: []
@@ -35,7 +42,10 @@ const volumeDeltaText = computed(() => formatSignedDelta(props.proposal.volume_d
     aria-label="自适应课表变更对比卡片"
   >
     <!-- Top Banner: Reasoning Tags & Orchestration Source -->
-    <div class="border-b border-tint/[0.06] bg-linear-canvas/80 px-4 py-3.5">
+    <div
+      v-if="!props.hideReasoningBanner"
+      class="border-b border-tint/[0.06] bg-linear-canvas/80 px-4 py-3.5"
+    >
       <div class="flex flex-wrap items-center justify-between gap-2.5">
         <div class="flex flex-wrap items-center gap-2">
           <span
