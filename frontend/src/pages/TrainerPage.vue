@@ -381,6 +381,8 @@ onBeforeUnmount(() => {
     <!-- Top Control Strip: 6-Exercise Strategy Registry Selector + Controls -->
     <TrainerControlStrip
       ref="controlStripRef"
+      class="stagger-card"
+      :style="{ '--stagger-index': 0 }"
       :exercise-code="exerciseCode"
       :source-mode="sourceMode"
       :uploaded-file-name="uploadedFileName"

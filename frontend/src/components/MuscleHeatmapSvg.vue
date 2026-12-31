@@ -119,17 +119,31 @@ const Heatmap3dLoadingPlaceholder = () =>
   h(
     'div',
     {
-      class:
-        'flex h-[368px] w-full flex-col items-center justify-center gap-3 pt-3 text-xs text-linear-muted',
+      class: 'relative h-[368px] w-full select-none pt-3',
       role: 'status',
-      'aria-live': 'polite',
+      'aria-label': '三维人体视图加载中',
+      'aria-busy': 'true',
     },
     [
-      h('span', {
-        class:
-          'h-6 w-6 animate-spin rounded-full border-2 border-linear-accent-soft border-t-transparent',
-      }),
-      h('span', '正在加载 3D 人体视图…'),
+      h(
+        'div',
+        {
+          class: 'relative flex h-full w-full items-center justify-center rounded-lg',
+          'aria-hidden': 'true',
+        },
+        [h('div', { class: 'skeleton-block h-[320px] w-44 rounded-[56px]' })],
+      ),
+      h(
+        'div',
+        {
+          class: 'pointer-events-none absolute bottom-1 right-1 flex items-center gap-2',
+          'aria-hidden': 'true',
+        },
+        [
+          h('div', { class: 'skeleton-block hidden h-3 w-28 sm:block' }),
+          h('div', { class: 'skeleton-block h-6 w-24 rounded-md' }),
+        ],
+      ),
     ],
   )
 

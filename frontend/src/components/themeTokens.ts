@@ -28,6 +28,8 @@ export interface ThemeTokenSet {
   accent: string
   accentHover: string
   accentSoft: string
+  accentBright: string
+  onAccent: string
   tint: string
   emerald100: string
   emerald200: string
@@ -59,6 +61,8 @@ export const THEME_TOKENS: Record<ThemeMode, ThemeTokenSet> = {
     accent: '#5863CE',
     accentHover: '#4A55BE',
     accentSoft: '#4651BE',
+    accentBright: '#5E6AD2',
+    onAccent: '#FFFFFF',
     tint: '#0F172A',
     emerald100: '#064E3B',
     emerald200: '#065F46',
@@ -88,6 +92,8 @@ export const THEME_TOKENS: Record<ThemeMode, ThemeTokenSet> = {
     accent: '#5E6AD2',
     accentHover: '#6E7BF2',
     accentSoft: '#828FFF',
+    accentBright: '#606CD6',
+    onAccent: '#FFFFFF',
     tint: '#FFFFFF',
     emerald100: '#D1FAE5',
     emerald200: '#A7F3D0',

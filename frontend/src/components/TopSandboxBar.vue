@@ -136,12 +136,19 @@ function onStartTour(): void {
           <span>{{ persona.display_name }}</span>
         </button>
 
-        <span
-          v-if="sandboxStore.personas.length === 0"
-          class="px-2.5 py-1 text-xs text-linear-muted"
-        >
-          {{ sandboxStore.isLoading ? '加载角色中...' : '后端未连接' }}
-        </span>
+        <div v-if="sandboxStore.personas.length === 0" class="flex items-center px-1 py-0.5">
+          <div
+            v-if="sandboxStore.isLoading"
+            class="flex items-center gap-1"
+            role="status"
+            aria-label="演示角色加载中"
+            aria-busy="true"
+          >
+            <span class="skeleton-block h-6 w-20" aria-hidden="true" />
+            <span class="skeleton-block h-6 w-20" aria-hidden="true" />
+          </div>
+          <span v-else class="px-2 text-xs text-linear-muted">后端未连接</span>
+        </div>
       </div>
 
       <!-- Compact Readiness Telemetry Pill -->

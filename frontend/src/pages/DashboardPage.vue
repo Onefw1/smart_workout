@@ -471,18 +471,218 @@ onBeforeUnmount(() => {
       </button>
     </div>
 
-    <!-- Skeleton Loading State (initial load only) -->
-    <div v-else-if="isLoadingDashboard && !overview" class="space-y-4">
-      <div class="grid grid-cols-1 gap-3.5 xl:grid-cols-3">
-        <div
-          v-for="idx in 3"
-          :key="idx"
-          class="h-36 animate-pulse rounded-xl border border-tint/[0.06] bg-linear-surface"
-        />
+    <!-- Skeleton Loading State (initial load only, mirrors final card layout) -->
+    <div
+      v-else-if="isLoadingDashboard && !overview"
+      class="space-y-5"
+      role="status"
+      aria-label="状态总览数据加载中"
+      aria-busy="true"
+    >
+      <div class="space-y-5" aria-hidden="true">
+        <!-- 1. KPI Strip skeleton (matches ReadinessKpiStrip) -->
+        <div class="grid grid-cols-1 gap-3.5 xl:grid-cols-3">
+          <div
+            class="flex items-center gap-4 rounded-xl border border-tint/[0.07] bg-linear-surface p-4"
+          >
+            <div class="skeleton-block h-24 w-24 shrink-0 rounded-full" />
+            <div class="min-w-0 flex-1 space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <div class="skeleton-block h-4 w-28" />
+                <div class="skeleton-block h-5 w-14 rounded-md" />
+              </div>
+              <div class="skeleton-block h-3 w-full" />
+              <div class="skeleton-block h-3 w-4/5" />
+              <div class="flex gap-1.5 pt-1">
+                <div class="skeleton-block h-5 w-14 rounded" />
+                <div class="skeleton-block h-5 w-16 rounded" />
+                <div class="skeleton-block h-5 w-14 rounded" />
+              </div>
+            </div>
+          </div>
+
+          <div
+            class="flex flex-col justify-between rounded-xl border border-tint/[0.07] bg-linear-surface p-4"
+          >
+            <div class="flex items-center justify-between gap-3">
+              <div class="skeleton-block h-4 w-32" />
+              <div class="skeleton-block h-5 w-28 rounded-md" />
+            </div>
+            <div class="mt-3 flex items-baseline gap-2">
+              <div class="skeleton-block h-8 w-28" />
+              <div class="skeleton-block h-3 w-24" />
+            </div>
+            <div class="mt-3 space-y-2.5">
+              <div class="skeleton-block h-1.5 w-full rounded-full" />
+              <div class="flex items-center justify-between gap-2">
+                <div class="skeleton-block h-3 w-20" />
+                <div class="skeleton-block h-3 w-32" />
+              </div>
+            </div>
+          </div>
+
+          <div
+            class="flex flex-col justify-between rounded-xl border border-tint/[0.07] bg-linear-surface p-4"
+          >
+            <div class="flex items-center justify-between gap-3">
+              <div class="skeleton-block h-4 w-32" />
+              <div class="skeleton-block h-5 w-20 rounded-md" />
+            </div>
+            <div class="mt-2.5 space-y-2">
+              <div class="skeleton-block h-3 w-full" />
+              <div class="skeleton-block h-3 w-3/4" />
+            </div>
+            <div class="skeleton-block mt-3 h-9 w-full rounded-lg" />
+          </div>
+        </div>
+
+        <!-- 2. Heatmap section skeleton (matches MuscleHeatmapSvg) -->
+        <div class="rounded-xl border border-tint/[0.07] bg-linear-surface p-4 lg:p-5">
+          <div
+            class="flex flex-wrap items-center justify-between gap-3 border-b border-tint/[0.06] pb-3.5"
+          >
+            <div class="skeleton-block h-4 w-44" />
+            <div class="flex items-center gap-3">
+              <div class="skeleton-block hidden h-3 w-40 sm:block" />
+              <div class="skeleton-block h-7 w-24 rounded-md" />
+            </div>
+          </div>
+
+          <div class="mt-3.5 rounded-xl border border-tint/[0.06] bg-linear-panel/80 p-3.5">
+            <div class="flex flex-wrap items-center justify-between gap-2.5">
+              <div class="flex items-center gap-2">
+                <div class="skeleton-block h-2 w-2 rounded-full" />
+                <div class="skeleton-block h-3.5 w-36" />
+                <div class="skeleton-block h-5 w-28 rounded" />
+              </div>
+            </div>
+            <div
+              class="mt-3 grid grid-cols-1 items-center gap-3 border-t border-tint/[0.06] pt-3 lg:grid-cols-12"
+            >
+              <div class="space-y-2 lg:col-span-8">
+                <div class="skeleton-block h-4 w-64 max-w-full" />
+                <div class="skeleton-block h-2 w-full rounded-full" />
+              </div>
+              <div class="rounded-lg border border-tint/[0.06] p-2 lg:col-span-4">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="space-y-1.5">
+                    <div class="skeleton-block h-3 w-24" />
+                    <div class="skeleton-block h-2.5 w-36 max-w-full" />
+                  </div>
+                  <div class="skeleton-block h-5 w-9 shrink-0 rounded-full" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-4 grid grid-cols-1 gap-5 lg:grid-cols-12">
+            <div class="rounded-xl border border-tint/[0.06] bg-linear-panel/80 p-4 lg:col-span-7">
+              <div class="grid grid-cols-2 gap-3 pt-1">
+                <div v-for="side in 2" :key="side" class="flex flex-col items-center">
+                  <div class="skeleton-block mb-2 h-5 w-20 rounded-md" />
+                  <div class="skeleton-block h-[340px] w-full max-w-[180px] rounded-[56px]" />
+                </div>
+              </div>
+            </div>
+
+            <div class="linear-subcard flex flex-col justify-between rounded-xl p-4 lg:col-span-5">
+              <div class="space-y-3.5">
+                <div class="flex items-start justify-between gap-3">
+                  <div class="skeleton-block h-5 w-24" />
+                  <div class="skeleton-block h-5 w-16 rounded-md" />
+                </div>
+                <div class="linear-inset rounded-lg p-3.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="skeleton-block h-3 w-28" />
+                    <div class="skeleton-block h-7 w-16" />
+                  </div>
+                  <div class="skeleton-block mt-3 h-2 w-full rounded-full" />
+                </div>
+                <div class="space-y-2.5">
+                  <div class="skeleton-block h-3 w-24" />
+                  <div v-for="row in 4" :key="row" class="flex items-center justify-between gap-2">
+                    <div class="skeleton-block h-3.5 w-28" />
+                    <div class="skeleton-block h-3.5 w-20" />
+                  </div>
+                </div>
+                <div class="skeleton-block h-20 w-full rounded-lg" />
+              </div>
+              <div class="mt-4 flex gap-2 border-t border-tint/[0.06] pt-3">
+                <div class="skeleton-block h-6 w-20 rounded-md" />
+                <div class="skeleton-block h-6 w-20 rounded-md" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. Today Plan + State Capsules 12-column grid skeleton -->
+        <div class="grid grid-cols-1 gap-4 xl:grid-cols-12">
+          <div
+            class="flex flex-col justify-between rounded-xl border border-tint/[0.07] bg-linear-surface p-4 xl:col-span-5"
+          >
+            <div class="space-y-3.5">
+              <div
+                class="flex items-start justify-between gap-2 border-b border-tint/[0.06] pb-3"
+              >
+                <div class="space-y-1.5">
+                  <div class="skeleton-block h-3 w-24" />
+                  <div class="skeleton-block h-4 w-40" />
+                </div>
+                <div class="skeleton-block h-6 w-28 rounded-md" />
+              </div>
+              <div class="grid grid-cols-3 gap-2">
+                <div
+                  v-for="stat in 3"
+                  :key="stat"
+                  class="linear-subcard space-y-1.5 rounded-lg px-3 py-2"
+                >
+                  <div class="skeleton-block h-3 w-12" />
+                  <div class="skeleton-block h-5 w-14" />
+                </div>
+              </div>
+              <div class="space-y-2 rounded-lg border border-tint/[0.06] p-2">
+                <div
+                  v-for="row in 4"
+                  :key="row"
+                  class="flex items-center justify-between gap-3 rounded-md px-2 py-1.5"
+                >
+                  <div class="space-y-1.5">
+                    <div class="skeleton-block h-3.5 w-28" />
+                    <div class="skeleton-block h-3 w-20" />
+                  </div>
+                  <div class="space-y-1.5">
+                    <div class="skeleton-block ml-auto h-3 w-20" />
+                    <div class="skeleton-block ml-auto h-3 w-14" />
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div
+              class="mt-4 flex items-center justify-between gap-2 border-t border-tint/[0.06] pt-3"
+            >
+              <div class="skeleton-block h-3 w-36" />
+              <div class="skeleton-block h-8 w-28 rounded-lg" />
+            </div>
+          </div>
+
+          <div
+            class="space-y-4 rounded-xl border border-tint/[0.07] bg-linear-surface p-4 xl:col-span-7"
+          >
+            <div class="space-y-3">
+              <div class="skeleton-block h-4 w-32" />
+              <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                <div
+                  v-for="capsule in 6"
+                  :key="capsule"
+                  class="skeleton-block h-[72px] rounded-lg"
+                />
+              </div>
+              <div class="skeleton-block h-20 w-full rounded-lg" />
+            </div>
+            <div class="skeleton-block h-20 w-full rounded-lg border border-dashed border-tint/[0.09]" />
+          </div>
+        </div>
       </div>
-      <div
-        class="h-[440px] animate-pulse rounded-xl border border-tint/[0.06] bg-linear-surface"
-      />
     </div>
 
     <!-- Main Dashboard Content -->
@@ -497,6 +697,8 @@ onBeforeUnmount(() => {
       <!-- 2. 近 72 小时交互式人体肌群疲劳热力图（前后双视图 + 72h 推演与课表预演） -->
       <MuscleHeatmapSvg
         data-tour="dashboard-heatmap"
+        class="stagger-card"
+        :style="{ '--stagger-index': 3 }"
         :muscles="heatmap.muscles"
         :selected-muscle-key="selectedMuscleKey"
         :today-plan="overview.today_plan"
@@ -521,7 +723,10 @@ onBeforeUnmount(() => {
       <!-- 3. 今日训练课表 + 快捷状态胶囊与自适应 Diff 视图 -->
       <div class="grid grid-cols-1 gap-4 xl:grid-cols-12">
         <!-- Left: Today Plan Summary Card (Linear Issue-List Aesthetics) -->
-        <article class="linear-card flex flex-col justify-between rounded-xl p-4 xl:col-span-5">
+        <article
+          class="linear-card stagger-card flex flex-col justify-between rounded-xl p-4 xl:col-span-5"
+          :style="{ '--stagger-index': 4 }"
+        >
           <div class="space-y-3.5">
             <div
               class="flex flex-wrap items-start justify-between gap-2 border-b border-tint/[0.06] pb-3"
@@ -633,7 +838,10 @@ onBeforeUnmount(() => {
         </article>
 
         <!-- Right: State Capsules + Expandable Diff Card -->
-        <div class="linear-card space-y-4 rounded-xl p-4 xl:col-span-7">
+        <div
+          class="linear-card stagger-card space-y-4 rounded-xl p-4 xl:col-span-7"
+          :style="{ '--stagger-index': 5 }"
+        >
           <StateCapsuleSelector
             data-tour="state-capsule"
             :selected-constraints="selectedConstraints"

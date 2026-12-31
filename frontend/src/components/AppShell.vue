@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import { RouterView } from 'vue-router'
 import SideNavRail from '@/components/SideNavRail.vue'
 import TopSandboxBar from '@/components/TopSandboxBar.vue'
 import DemoTourOverlay from '@/components/tour/DemoTourOverlay.vue'
@@ -46,7 +47,11 @@ onMounted(() => {
       </div>
 
       <main class="relative z-10 min-w-0 flex-1 px-5 py-5 lg:px-7 lg:py-6">
-        <slot />
+        <RouterView v-slot="{ Component }">
+          <Transition name="route-fade" mode="out-in">
+            <component :is="Component" />
+          </Transition>
+        </RouterView>
       </main>
     </div>
 

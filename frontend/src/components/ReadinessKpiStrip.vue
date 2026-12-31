@@ -5,6 +5,7 @@ import {
   computeWeeklyVolumeSummary,
   getReadinessVisualMeta,
 } from '@/components/dashboardFormatters'
+import { useCountUp } from '@/composables/useCountUp'
 import type { DashboardOverviewResponse, WeeklyPlanResponse } from '@/services/types'
 
 const props = defineProps<{
@@ -26,6 +27,14 @@ const volumeSummary = computed(() =>
 
 const primaryAlert = computed(() => props.overview.active_risk_alerts[0] ?? null)
 
+const animatedReadinessScore = useCountUp(() => props.overview.readiness_score)
+const animatedWeeklyTotalVolume = useCountUp(() => volumeSummary.value.weeklyTotalVolume)
+const animatedCompletedVolume = useCountUp(() => volumeSummary.value.completedVolume)
+const animatedLoad72hTotal = useCountUp(() => volumeSummary.value.load72hTotal)
+const animatedTodayVolume = useCountUp(
+  () => props.overview.today_plan.total_volume_score,
+)
+
 const riskCardClass = computed(() => {
   if (!primaryAlert.value) {
     return 'border-tint/[0.07]'
@@ -41,7 +50,8 @@ const riskCardClass = computed(() => {
   <div class="grid grid-cols-1 gap-3.5 xl:grid-cols-3">
     <!-- Card 1: 身体准备度环形进度卡片 -->
     <article
-      class="linear-card flex items-center gap-4 rounded-xl p-4 transition-colors"
+      class="linear-card stagger-card flex items-center gap-4 rounded-xl p-4 transition-colors"
+      :style="{ '--stagger-index': 0 }"
       :class="readinessMeta.glowClass"
     >
       <div class="relative h-24 w-24 shrink-0">
@@ -72,7 +82,7 @@ const riskCardClass = computed(() => {
             class="font-mono text-2xl font-semibold tabular-nums leading-none tracking-tight"
             :class="readinessMeta.scoreTextClass"
           >
-            {{ Math.round(ringGeometry.clampedScore) }}
+            {{ Math.round(animatedReadinessScore) }}
           </span>
           <span class="mt-1 font-mono text-[10px] text-linear-subtle">/ 100</span>
         </div>
@@ -118,7 +128,10 @@ const riskCardClass = computed(() => {
     </article>
 
     <!-- Card 2: 本周有效训练容量卡片 -->
-    <article class="linear-card flex flex-col justify-between rounded-xl p-4">
+    <article
+      class="linear-card stagger-card flex flex-col justify-between rounded-xl p-4"
+      :style="{ '--stagger-index': 1 }"
+    >
       <div class="flex items-start justify-between gap-3">
         <h2 class="text-[14px] font-semibold tracking-[-0.015em] text-linear-ink">
           本周有效训练容量
@@ -132,11 +145,11 @@ const riskCardClass = computed(() => {
 
       <div class="mt-3 flex items-baseline gap-2">
         <span class="font-mono text-3xl font-semibold tabular-nums tracking-tight text-linear-ink">
-          {{ volumeSummary.weeklyTotalVolume.toFixed(1) }}
+          {{ animatedWeeklyTotalVolume.toFixed(1) }}
         </span>
         <span class="text-xs text-linear-subtle">周计划总容量分</span>
         <span class="ml-auto font-mono text-xs tabular-nums text-linear-accent-soft">
-          已累计 {{ volumeSummary.completedVolume.toFixed(1) }}
+          已累计 {{ animatedCompletedVolume.toFixed(1) }}
         </span>
       </div>
 
@@ -153,7 +166,7 @@ const riskCardClass = computed(() => {
           <span>
             近 72h 负荷
             <strong class="ml-1 font-mono tabular-nums text-linear-ink">
-              {{ volumeSummary.load72hTotal.toFixed(1) }}
+              {{ animatedLoad72hTotal.toFixed(1) }}
             </strong>
           </span>
           <span class="text-linear-subtle">
@@ -163,7 +176,7 @@ const riskCardClass = computed(() => {
             </strong>
             次 · 今日
             <strong class="font-mono tabular-nums text-linear-muted">
-              {{ overview.today_plan.total_volume_score.toFixed(1) }}
+              {{ animatedTodayVolume.toFixed(1) }}
             </strong>
           </span>
         </div>
@@ -172,7 +185,8 @@ const riskCardClass = computed(() => {
 
     <!-- Card 3: 当前过劳/恢复风险提示卡片 -->
     <article
-      class="linear-card flex flex-col justify-between rounded-xl p-4 transition-colors"
+      class="linear-card stagger-card flex flex-col justify-between rounded-xl p-4 transition-colors"
+      :style="{ '--stagger-index': 2 }"
       :class="riskCardClass"
     >
       <div class="flex items-start justify-between gap-3">

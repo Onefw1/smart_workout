@@ -51,7 +51,7 @@ function handleToggleVoice(): void {
 <template>
   <aside class="flex flex-col gap-3.5 xl:col-span-4">
     <!-- Large Rep Counter Ring Card -->
-    <div class="linear-card rounded-xl p-4">
+    <div class="linear-card stagger-card rounded-xl p-4" :style="{ '--stagger-index': 2 }">
       <div class="flex items-center justify-between">
         <h3 class="text-[13px] font-semibold tracking-[-0.01em] text-linear-ink">
           实时动作计数环
@@ -159,11 +159,14 @@ function handleToggleVoice(): void {
     </div>
 
     <!-- 实时关节角度示波器（Canvas + rAF，位于遥测侧栏内不遮挡骨骼画面） -->
-    <TrainerAngleScope :telemetry="telemetry" />
+    <div class="stagger-card" :style="{ '--stagger-index': 6 }">
+      <TrainerAngleScope :telemetry="telemetry" />
+    </div>
 
     <!-- Voice Coaching Switch Card (FR-07) -->
     <div
-      class="linear-card flex items-center justify-between gap-3 rounded-xl px-4 py-3"
+      class="linear-card stagger-card flex items-center justify-between gap-3 rounded-xl px-4 py-3"
+      :style="{ '--stagger-index': 7 }"
     >
       <div class="flex min-w-0 flex-wrap items-center gap-1.5">
         <p class="text-[13px] font-medium text-linear-ink">实时语音纠偏</p>
@@ -191,7 +194,10 @@ function handleToggleVoice(): void {
     </div>
 
     <!-- Scrolling Coaching Cues & Per-Rep Log -->
-    <div class="linear-card flex flex-1 flex-col rounded-xl p-4">
+    <div
+      class="linear-card stagger-card flex flex-1 flex-col rounded-xl p-4"
+      :style="{ '--stagger-index': 9 }"
+    >
       <div class="flex items-center justify-between">
         <h3 class="text-[13px] font-semibold tracking-[-0.01em] text-linear-ink">
           实时纠偏提示与逐次记录

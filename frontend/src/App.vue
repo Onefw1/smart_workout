@@ -7,7 +7,5 @@ themeStore.initTheme()
 </script>
 
 <template>
-  <AppShell>
-    <RouterView />
-  </AppShell>
+  <AppShell />
 </template>

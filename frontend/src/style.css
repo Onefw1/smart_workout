@@ -20,6 +20,8 @@
     --c-accent: 88 99 206;
     --c-accent-hover: 74 85 190;
     --c-accent-soft: 70 81 190;
+    --c-accent-bright: 94 106 210;
+    --c-on-accent: 255 255 255;
     --c-ink: 23 24 28;
     --c-muted: 87 93 104;
     --c-subtle: 94 101 114;
@@ -66,6 +68,8 @@
     --c-accent: 94 106 210;
     --c-accent-hover: 110 123 242;
     --c-accent-soft: 130 143 255;
+    --c-accent-bright: 96 108 214;
+    --c-on-accent: 255 255 255;
     --c-ink: 247 248 248;
     --c-muted: 155 161 171;
     --c-subtle: 136 142 152;
@@ -159,52 +163,156 @@
   }
 
   .linear-btn-primary {
-    background: linear-gradient(180deg, #6875e5 0%, #5e6ad2 100%);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    color: #ffffff;
+    background-color: rgb(var(--c-accent));
+    background-image: none;
+    border: 1px solid rgb(var(--c-on-accent) / 0.18);
+    color: rgb(var(--c-on-accent));
     box-shadow: var(--shadow-btn);
     transition:
-      background 0.15s ease,
-      border-color 0.15s ease,
-      transform 0.12s ease;
+      background-color 120ms ease,
+      border-color 120ms ease,
+      box-shadow 120ms ease;
   }
 
   .linear-btn-primary:hover:not(:disabled) {
-    background: linear-gradient(180deg, #7481ec 0%, #6875e0 100%);
-    border-color: rgba(255, 255, 255, 0.22);
+    background-color: rgb(var(--c-accent-bright));
+    background-image: none;
+    border-color: rgb(var(--c-on-accent) / 0.42);
   }
 
   .linear-btn-ghost {
-    background-color: #ffffff;
+    background-color: rgb(var(--c-surface));
     border: 1px solid rgb(var(--c-tint) / 0.14);
-    color: #333944;
+    color: rgb(var(--c-ink));
     transition:
-      background-color 0.15s ease,
-      border-color 0.15s ease,
-      color 0.15s ease;
+      background-color 120ms ease,
+      border-color 120ms ease,
+      color 120ms ease,
+      box-shadow 120ms ease;
   }
 
   .linear-btn-ghost:hover:not(:disabled) {
-    background-color: #f2f3f5;
-    border-color: rgb(var(--c-tint) / 0.22);
-    color: #16181d;
-  }
-
-  html.dark .linear-btn-ghost {
-    background-color: rgba(255, 255, 255, 0.03);
-    border-color: rgba(255, 255, 255, 0.08);
-    color: #d0d6e0;
-  }
-
-  html.dark .linear-btn-ghost:hover:not(:disabled) {
-    background-color: rgba(255, 255, 255, 0.065);
-    border-color: rgba(255, 255, 255, 0.14);
-    color: #ffffff;
+    background-color: rgb(var(--c-hover));
+    border-color: rgb(var(--c-accent));
+    color: rgb(var(--c-ink));
   }
 
   /* Ambient page glow behind the top bar (light: subtle, dark: indigo halo). */
   .ambient-glow {
     background: radial-gradient(ellipse 65% 50% at 50% -15%, var(--ambient-glow), transparent);
+  }
+}
+
+/* ------------------------------------------------------------------
+ * Unified micro-motion & semantic hover tokens (light + dark).
+ * Placed outside cascade layers so status/tint utility borders also
+ * receive a consistent 1px semantic highlight on hover.
+ * ------------------------------------------------------------------ */
+:root {
+  --micro-duration: 120ms;
+  --stagger-step-ms: 40ms;
+  --route-duration: 180ms;
+}
+
+.linear-card {
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.linear-card:hover {
+  background-color: rgb(var(--c-hover));
+  border-color: rgb(var(--c-accent));
+}
+
+button {
+  transition-duration: var(--micro-duration);
+}
+
+button[class*='border']:not(.linear-btn-primary):not(.linear-btn-ghost):hover:not(:disabled) {
+  border-color: rgb(var(--c-accent));
+}
+
+/* Route switch: fade in + 6px upward drift over 180ms, no stacking overlap. */
+.route-fade-enter-active {
+  transition:
+    opacity var(--route-duration) ease-out,
+    transform var(--route-duration) cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.route-fade-leave-active {
+  transition: opacity 120ms ease-in;
+}
+
+.route-fade-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.route-fade-leave-to {
+  opacity: 0;
+}
+
+/* First-screen staggered fade: 40ms interval controlled by --stagger-index. */
+.stagger-card {
+  animation: card-stagger-fade 240ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  animation-delay: calc(var(--stagger-index, 0) * var(--stagger-step-ms, 40ms));
+}
+
+@keyframes card-stagger-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Semantic skeleton surface: visible on both light and dark panels. */
+.skeleton-block {
+  display: block;
+  background-color: rgb(var(--c-tint) / 0.08);
+  border-radius: 0.375rem;
+  animation: skeleton-breathe 1.6s ease-in-out infinite;
+}
+
+@keyframes skeleton-breathe {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .route-fade-enter-active,
+  .route-fade-leave-active,
+  .route-fade-enter-from,
+  .route-fade-leave-to {
+    transition: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .stagger-card,
+  .skeleton-block,
+  .animate-pulse,
+  .animate-spin {
+    animation: none !important;
   }
 }
 

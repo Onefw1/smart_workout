@@ -176,7 +176,8 @@ onMounted(() => {
   <section class="mx-auto max-w-[1480px] space-y-5">
     <!-- Header + Historical Session Selector -->
     <header
-      class="linear-card flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3.5"
+      class="linear-card stagger-card flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3.5"
+      :style="{ '--stagger-index': 0 }"
     >
       <h2 class="text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
         练后诊断复盘
@@ -228,16 +229,104 @@ onMounted(() => {
       </button>
     </div>
 
-    <!-- Loading Skeleton -->
-    <div v-else-if="isLoading && !activeDetail" class="space-y-4">
-      <div class="grid grid-cols-1 gap-3.5 md:grid-cols-4">
-        <div
-          v-for="idx in 4"
-          :key="idx"
-          class="h-28 animate-pulse rounded-xl border border-tint/[0.06] bg-linear-surface"
-        />
+    <!-- Loading Skeleton (mirrors 5 KPI cards, weakness card, timeline and snapshot) -->
+    <div
+      v-else-if="isLoading && !activeDetail"
+      class="space-y-5"
+      role="status"
+      aria-label="训练复盘数据加载中"
+      aria-busy="true"
+    >
+      <div class="space-y-5" aria-hidden="true">
+        <div class="space-y-3.5">
+          <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            <div
+              v-for="idx in 5"
+              :key="idx"
+              class="rounded-xl border border-tint/[0.07] bg-linear-surface p-4"
+            >
+              <div class="skeleton-block h-3 w-20" />
+              <div class="skeleton-block mt-2.5 h-8 w-20" />
+              <div class="skeleton-block mt-2 h-3 w-24 max-w-full" />
+            </div>
+          </div>
+
+          <div class="rounded-xl border border-tint/[0.07] bg-linear-surface p-4">
+            <div class="flex items-center justify-between gap-2">
+              <div class="skeleton-block h-3.5 w-44" />
+              <div class="skeleton-block h-5 w-24 rounded" />
+            </div>
+            <div class="mt-3 space-y-2">
+              <div class="skeleton-block h-3 w-full" />
+              <div class="skeleton-block h-3 w-2/3" />
+            </div>
+            <div class="skeleton-block mt-2.5 h-9 w-full rounded-lg" />
+            <div class="mt-3 flex items-center gap-1.5 border-t border-tint/[0.06] pt-2.5">
+              <div class="skeleton-block h-3 w-14" />
+              <div class="skeleton-block h-5 w-16 rounded-md" />
+              <div class="skeleton-block h-5 w-16 rounded-md" />
+            </div>
+          </div>
+        </div>
+
+        <!-- RepTimelineChart skeleton -->
+        <div class="rounded-xl border border-tint/[0.07] bg-linear-surface p-4 lg:p-5">
+          <div
+            class="flex flex-wrap items-center justify-between gap-3 border-b border-tint/[0.06] pb-3.5"
+          >
+            <div class="skeleton-block h-4 w-60 max-w-full" />
+            <div class="flex items-center gap-2">
+              <div class="skeleton-block h-6 w-32 rounded-md" />
+              <div class="skeleton-block hidden h-6 w-44 rounded-md sm:block" />
+            </div>
+          </div>
+          <div class="skeleton-block mt-3 h-[310px] w-full rounded-lg" />
+          <div class="mt-3 flex flex-wrap items-center gap-1.5 border-t border-tint/[0.06] pt-3">
+            <div class="skeleton-block mr-1 h-3 w-14" />
+            <div v-for="pill in 8" :key="pill" class="skeleton-block h-6 w-10 rounded-md" />
+          </div>
+        </div>
+
+        <!-- Snapshot diagnosis skeleton -->
+        <div class="rounded-xl border border-tint/[0.07] bg-linear-surface p-4 lg:p-5">
+          <div
+            class="flex flex-wrap items-center justify-between gap-3 border-b border-tint/[0.06] pb-3.5"
+          >
+            <div class="skeleton-block h-4 w-64 max-w-full" />
+            <div class="skeleton-block h-3.5 w-48 max-w-full" />
+          </div>
+          <div class="mt-4 grid grid-cols-1 gap-5 lg:grid-cols-12">
+            <div class="space-y-3 lg:col-span-5">
+              <div class="flex items-center justify-between">
+                <div class="skeleton-block h-3 w-32" />
+                <div class="skeleton-block h-3 w-16" />
+              </div>
+              <div class="skeleton-block aspect-video w-full rounded-lg" />
+              <div class="grid grid-cols-2 gap-2">
+                <div class="linear-subcard space-y-1.5 rounded-lg p-2.5">
+                  <div class="skeleton-block h-3 w-16" />
+                  <div class="skeleton-block h-5 w-12" />
+                </div>
+                <div class="linear-subcard space-y-1.5 rounded-lg p-2.5">
+                  <div class="skeleton-block h-3 w-16" />
+                  <div class="skeleton-block h-5 w-12" />
+                </div>
+              </div>
+            </div>
+            <div class="space-y-4 lg:col-span-7">
+              <div class="space-y-2.5">
+                <div class="skeleton-block h-3.5 w-40" />
+                <div class="skeleton-block h-24 w-full rounded-lg" />
+                <div class="skeleton-block h-24 w-full rounded-lg" />
+              </div>
+              <div class="space-y-2.5">
+                <div class="skeleton-block h-3.5 w-40" />
+                <div class="skeleton-block h-20 w-full rounded-lg" />
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
-      <div class="h-80 animate-pulse rounded-xl border border-tint/[0.06] bg-linear-surface" />
     </div>
 
     <!-- Empty State -->
@@ -256,7 +345,7 @@ onMounted(() => {
       <div class="space-y-3.5">
         <!-- 5 Diagnostic KPI Cards -->
         <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          <div class="linear-card rounded-xl p-4">
+          <div class="linear-card stagger-card rounded-xl p-4" :style="{ '--stagger-index': 1 }">
             <p class="text-xs text-linear-subtle">单组综合评分</p>
             <p
               class="mt-1.5 font-mono text-3xl font-semibold tabular-nums tracking-tight"
@@ -269,7 +358,7 @@ onMounted(() => {
             </p>
           </div>
 
-          <div class="linear-card rounded-xl p-4">
+          <div class="linear-card stagger-card rounded-xl p-4" :style="{ '--stagger-index': 2 }">
             <p class="text-xs text-linear-subtle">动作与有效次数</p>
             <p class="mt-1.5 text-base font-semibold text-linear-ink">
               {{ activeDetail.exercise_name }}
@@ -280,7 +369,7 @@ onMounted(() => {
             </p>
           </div>
 
-          <div class="linear-card rounded-xl p-4">
+          <div class="linear-card stagger-card rounded-xl p-4" :style="{ '--stagger-index': 3 }">
             <p class="text-xs text-linear-subtle">力竭拐点判定</p>
             <p
               class="mt-1.5 text-sm font-semibold leading-snug"
@@ -293,7 +382,7 @@ onMounted(() => {
             </p>
           </div>
 
-          <div class="linear-card rounded-xl p-4">
+          <div class="linear-card stagger-card rounded-xl p-4" :style="{ '--stagger-index': 4 }">
             <div class="flex items-center justify-between gap-1.5">
               <p class="text-xs text-linear-subtle">主观 RPE</p>
               <span
@@ -320,7 +409,7 @@ onMounted(() => {
             </p>
           </div>
 
-          <div class="linear-card rounded-xl p-4">
+          <div class="linear-card stagger-card rounded-xl p-4" :style="{ '--stagger-index': 5 }">
             <p class="text-xs text-linear-subtle">负荷与异常抓拍</p>
             <p class="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-linear-accent-soft">
               +{{ activeDetail.session_load_score.toFixed(1) }}
@@ -332,7 +421,10 @@ onMounted(() => {
         </div>
 
         <!-- Weakness summary & Next-set advice -->
-        <article class="linear-card flex flex-col justify-between rounded-xl p-4">
+        <article
+          class="linear-card stagger-card flex flex-col justify-between rounded-xl p-4"
+          :style="{ '--stagger-index': 6 }"
+        >
           <div class="space-y-2">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h3 class="text-[13px] font-semibold tracking-[-0.01em] text-linear-ink">
@@ -378,7 +470,11 @@ onMounted(() => {
       </div>
 
       <!-- 训练录像回放（仅 has_recording=true 的实时摄像头会话） -->
-      <article v-if="activeDetail.has_recording" class="linear-card rounded-xl p-4 lg:p-5">
+      <article
+        v-if="activeDetail.has_recording"
+        class="linear-card stagger-card rounded-xl p-4 lg:p-5"
+        :style="{ '--stagger-index': 7 }"
+      >
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h3 class="text-[13px] font-semibold tracking-[-0.01em] text-linear-ink">
             训练录像回放
@@ -406,6 +502,8 @@ onMounted(() => {
       <!-- 2. 中部：ECharts 5 逐次动作得分与发力时长双指标时间轴 -->
       <RepTimelineChart
         data-tour="review-timeline"
+        class="stagger-card"
+        :style="{ '--stagger-index': 8 }"
         :detail="activeDetail"
         :selected-rep-index="selectedRepIndex"
         @select-rep="selectedRepIndex = $event"
@@ -415,7 +513,8 @@ onMounted(() => {
       <article
         v-if="selectedRep"
         data-tour="review-snapshot"
-        class="linear-card rounded-xl p-4 lg:p-5"
+        class="linear-card stagger-card rounded-xl p-4 lg:p-5"
+        :style="{ '--stagger-index': 9 }"
       >
         <div
           class="flex flex-wrap items-center justify-between gap-3 border-b border-tint/[0.06] pb-3.5"

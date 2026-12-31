@@ -65,7 +65,8 @@ defineExpose({
   <div class="space-y-3.5 xl:col-span-8">
     <!-- Video + Full-Size Transparent Canvas Overlay + Demo Transport Bar -->
     <div
-      class="overflow-hidden rounded-xl border bg-[#060708] shadow-linear-elevated transition-colors"
+      class="stagger-card overflow-hidden rounded-xl border bg-[#060708] shadow-linear-elevated transition-colors"
+      :style="{ '--stagger-index': 1 }"
       :class="hasActiveError ? 'border-athletic-crimson/65' : 'border-tint/[0.08]'"
     >
       <div
@@ -240,7 +241,7 @@ defineExpose({
 
     <!-- Live Biomechanics Metrics Row (Registry-Driven) -->
     <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-      <div class="linear-card rounded-xl px-4 py-3">
+      <div class="linear-card stagger-card rounded-xl px-4 py-3" :style="{ '--stagger-index': 3 }">
         <div class="flex items-center justify-between text-xs text-linear-muted">
           <span>{{ activeMetricsDisplay.primaryLabel }}</span>
           <span class="font-mono text-[11px] text-linear-subtle">
@@ -256,7 +257,7 @@ defineExpose({
         </p>
       </div>
 
-      <div class="linear-card rounded-xl px-4 py-3">
+      <div class="linear-card stagger-card rounded-xl px-4 py-3" :style="{ '--stagger-index': 4 }">
         <div class="flex items-center justify-between text-xs text-linear-muted">
           <span>{{ activeMetricsDisplay.secondaryLabel }}</span>
           <span class="font-mono text-[11px] text-linear-subtle">
@@ -272,7 +273,7 @@ defineExpose({
         </p>
       </div>
 
-      <div class="linear-card rounded-xl px-4 py-3">
+      <div class="linear-card stagger-card rounded-xl px-4 py-3" :style="{ '--stagger-index': 5 }">
         <div class="flex items-center justify-between text-xs text-linear-muted">
           <span>{{ activeMetricsDisplay.tertiaryLabel }}</span>
           <span class="font-mono text-[11px] text-linear-subtle">
@@ -286,7 +287,7 @@ defineExpose({
     </div>
 
     <!-- Offscreen Canvas Anomalous Snapshot Strip (<= 5 snapshots, <= 150 KB each) -->
-    <div class="linear-card rounded-xl p-4">
+    <div class="linear-card stagger-card rounded-xl p-4" :style="{ '--stagger-index': 8 }">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-1.5">
           <h3 class="text-[13px] font-semibold tracking-[-0.01em] text-linear-ink">

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import InfoTip from '@/components/InfoTip.vue'
+import { useCountUp } from '@/composables/useCountUp'
 import * as echarts from 'echarts'
 import {
   TREND_MODE_DEFINITIONS,
@@ -16,6 +17,12 @@ const props = defineProps<{
 
 const themeStore = useThemeStore()
 const activeMode = ref<TrendMetricMode>('combined')
+
+const animatedAcwr = useCountUp(() => props.trends.acwr_7d_28d)
+const animatedQualityDelta = useCountUp(() => props.trends.quality_score_2w_delta)
+const animatedLowReadinessDays = useCountUp(
+  () => props.trends.consecutive_low_readiness_days,
+)
 const chartContainer = ref<HTMLDivElement | null>(null)
 let chartInstance: echarts.ECharts | null = null
 let resizeObserver: ResizeObserver | null = null
@@ -115,7 +122,7 @@ onBeforeUnmount(() => {
           class="mt-1 font-mono text-2xl font-semibold tabular-nums"
           :class="trends.acwr_7d_28d > 1.35 ? 'text-rose-300' : 'text-linear-accent-soft'"
         >
-          {{ trends.acwr_7d_28d.toFixed(2) }}
+          {{ animatedAcwr.toFixed(2) }}
         </p>
       </div>
 
@@ -151,8 +158,8 @@ onBeforeUnmount(() => {
                 : 'text-amber-300'
           "
         >
-          {{ trends.quality_score_2w_delta >= 0 ? '+' : ''
-          }}{{ trends.quality_score_2w_delta.toFixed(1) }} 分
+          {{ animatedQualityDelta >= 0 ? '+' : ''
+          }}{{ animatedQualityDelta.toFixed(1) }} 分
         </p>
       </div>
 
@@ -174,7 +181,7 @@ onBeforeUnmount(() => {
           class="mt-1 font-mono text-2xl font-semibold tabular-nums"
           :class="trends.consecutive_low_readiness_days >= 3 ? 'text-rose-300' : 'text-linear-ink'"
         >
-          {{ trends.consecutive_low_readiness_days }} 天
+          {{ Math.round(animatedLowReadinessDays) }} 天
         </p>
       </div>
     </div>

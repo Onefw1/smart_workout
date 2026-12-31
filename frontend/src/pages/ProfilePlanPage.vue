@@ -72,7 +72,8 @@ onMounted(() => {
   <section class="mx-auto max-w-[1480px] space-y-5">
     <!-- Page Header -->
     <header
-      class="linear-card flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3.5"
+      class="linear-card stagger-card flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3.5"
+      :style="{ '--stagger-index': 0 }"
     >
       <h2 class="text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
         个人画像与周计划
@@ -142,16 +143,134 @@ onMounted(() => {
       </button>
     </div>
 
-    <!-- Loading Skeleton -->
-    <div v-else-if="profileStore.isLoading && !activeProfile" class="space-y-4">
-      <div class="h-72 animate-pulse rounded-xl border border-tint/[0.06] bg-linear-surface" />
-      <div class="h-64 animate-pulse rounded-xl border border-tint/[0.06] bg-linear-surface" />
+    <!-- Loading Skeleton (mirrors UserProfileCard and WeeklyPlanGenerator) -->
+    <div
+      v-else-if="profileStore.isLoading && !activeProfile"
+      class="space-y-5"
+      role="status"
+      aria-label="个人画像数据加载中"
+      aria-busy="true"
+    >
+      <div class="space-y-5" aria-hidden="true">
+        <!-- UserProfileCard skeleton -->
+        <div class="overflow-hidden rounded-xl border border-tint/[0.07] bg-linear-surface">
+          <div
+            class="flex flex-wrap items-center justify-between gap-3 border-b border-tint/[0.06] bg-linear-canvas/60 px-4 py-3.5 lg:px-5"
+          >
+            <div class="skeleton-block h-4 w-40" />
+            <div class="skeleton-block h-5 w-24 rounded-md" />
+          </div>
+
+          <div class="space-y-5 p-4 lg:p-5">
+            <div class="linear-subcard rounded-xl p-4">
+              <div class="skeleton-block h-3.5 w-20" />
+              <div class="mt-3.5 grid grid-cols-1 gap-4 lg:grid-cols-[auto_1fr]">
+                <div class="flex items-center gap-4">
+                  <div class="skeleton-block h-20 w-20 shrink-0 rounded-2xl" />
+                  <div class="space-y-2">
+                    <div class="skeleton-block h-3.5 w-24" />
+                    <div class="skeleton-block h-3 w-28" />
+                    <div class="skeleton-block h-6 w-24 rounded-md" />
+                  </div>
+                </div>
+                <div class="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                  <div v-for="preset in 6" :key="preset" class="skeleton-block h-[70px] rounded-lg" />
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
+              <div class="linear-subcard space-y-4 rounded-xl p-4">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="skeleton-block h-3.5 w-32" />
+                  <div class="skeleton-block h-3 w-24" />
+                </div>
+                <div v-for="field in 5" :key="field" class="space-y-1.5">
+                  <div class="skeleton-block h-3 w-16" />
+                  <div class="skeleton-block h-9 w-full rounded-lg" />
+                </div>
+              </div>
+
+              <div class="linear-subcard space-y-4 rounded-xl p-4">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="skeleton-block h-3.5 w-32" />
+                </div>
+                <div v-for="field in 3" :key="field" class="space-y-1.5">
+                  <div class="skeleton-block h-3 w-20" />
+                  <div class="skeleton-block h-9 w-full rounded-lg" />
+                </div>
+                <div class="space-y-2">
+                  <div class="skeleton-block h-3 w-24" />
+                  <div class="flex flex-wrap gap-2">
+                    <div v-for="tag in 6" :key="tag" class="skeleton-block h-7 w-16 rounded-md" />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div
+            class="flex flex-wrap items-center justify-between gap-3 border-t border-tint/[0.06] bg-linear-canvas/70 px-4 py-3 lg:px-5"
+          >
+            <div class="skeleton-block h-3 w-56 max-w-full" />
+            <div class="flex items-center gap-2">
+              <div class="skeleton-block h-8 w-20 rounded-lg" />
+              <div class="skeleton-block h-8 w-24 rounded-lg" />
+            </div>
+          </div>
+        </div>
+
+        <!-- WeeklyPlanGenerator skeleton -->
+        <div class="overflow-hidden rounded-xl border border-tint/[0.07] bg-linear-surface">
+          <div
+            class="flex flex-wrap items-center justify-between gap-3 border-b border-tint/[0.06] bg-linear-canvas/60 px-4 py-3.5 lg:px-5"
+          >
+            <div class="skeleton-block h-4 w-64 max-w-full" />
+          </div>
+          <div class="space-y-4 p-4 lg:p-5">
+            <div class="linear-subcard space-y-4 rounded-xl p-4">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="skeleton-block h-8 w-36 rounded-lg" />
+                <div class="skeleton-block h-3 w-40" />
+              </div>
+              <div class="space-y-2 rounded-lg border border-tint/[0.06] p-3">
+                <div class="skeleton-block h-3 w-32" />
+                <div class="skeleton-block h-3 w-64 max-w-full" />
+              </div>
+              <div class="space-y-1.5">
+                <div class="skeleton-block h-3 w-48 max-w-full" />
+                <div class="skeleton-block h-9 w-full rounded-lg" />
+              </div>
+              <div class="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                <div class="space-y-2">
+                  <div class="skeleton-block h-3 w-52 max-w-full" />
+                  <div class="skeleton-block h-9 w-full rounded-lg" />
+                  <div class="skeleton-block h-9 w-full rounded-lg" />
+                  <div class="skeleton-block h-9 w-full rounded-lg" />
+                </div>
+                <div class="space-y-1.5">
+                  <div class="skeleton-block h-3 w-44 max-w-full" />
+                  <div class="skeleton-block h-[156px] w-full rounded-lg" />
+                </div>
+              </div>
+              <div
+                class="flex flex-wrap items-center justify-between gap-3 border-t border-tint/[0.06] pt-3"
+              >
+                <div class="skeleton-block h-3 w-40" />
+                <div class="skeleton-block h-9 w-36 rounded-lg" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
 
     <template v-else-if="activeProfile">
       <!-- Upstream: profile & avatar archive -->
       <UserProfileCard
         :key="`profile-${sandboxStore.activePersonaKey}-${sandboxStore.resetTick}`"
+        class="stagger-card"
+        :style="{ '--stagger-index': 1 }"
         :persona-key="sandboxStore.activePersonaKey"
         :profile="activeProfile"
         @saved="onProfileSaved"
@@ -162,6 +281,8 @@ onMounted(() => {
       <WeeklyPlanGenerator
         :key="`generator-${sandboxStore.activePersonaKey}-${sandboxStore.resetTick}`"
         data-tour="weekly-plan-generator"
+        class="stagger-card"
+        :style="{ '--stagger-index': 2 }"
         :persona-key="sandboxStore.activePersonaKey"
         :profile="activeProfile"
         :profile-dirty="profileDirty"

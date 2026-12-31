@@ -91,7 +91,8 @@ onMounted(() => {
   <section class="mx-auto max-w-[1480px] space-y-5">
     <!-- Page Header -->
     <header
-      class="linear-card flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3.5"
+      class="linear-card stagger-card flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3.5"
+      :style="{ '--stagger-index': 0 }"
     >
       <h2 class="text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
         周期趋势与审计追溯
@@ -113,11 +114,108 @@ onMounted(() => {
       </button>
     </div>
 
-    <!-- Loading Skeleton -->
-    <div v-else-if="isLoading && !trends" class="space-y-4">
-      <div class="h-24 animate-pulse rounded-xl border border-tint/[0.06] bg-linear-surface" />
-      <div class="h-[420px] animate-pulse rounded-xl border border-tint/[0.06] bg-linear-surface" />
-      <div class="h-64 animate-pulse rounded-xl border border-tint/[0.06] bg-linear-surface" />
+    <!-- Loading Skeleton (mirrors trend chart, weekly grid and audit list) -->
+    <div
+      v-else-if="isLoading && !trends"
+      class="space-y-5"
+      role="status"
+      aria-label="周期趋势数据加载中"
+      aria-busy="true"
+    >
+      <div class="space-y-5" aria-hidden="true">
+        <!-- DualTrackTrendChart skeleton -->
+        <div class="rounded-xl border border-tint/[0.07] bg-linear-surface p-4 lg:p-5">
+          <div
+            class="flex flex-wrap items-center justify-between gap-4 border-b border-tint/[0.06] pb-3.5"
+          >
+            <div class="skeleton-block h-4 w-52 max-w-full" />
+            <div class="skeleton-block h-7 w-44 rounded-lg" />
+          </div>
+
+          <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div v-for="stat in 3" :key="stat" class="linear-subcard space-y-2.5 rounded-lg px-3.5 py-3">
+              <div class="flex items-center justify-between gap-2">
+                <div class="skeleton-block h-3 w-28 max-w-full" />
+                <div class="skeleton-block h-4 w-14 shrink-0 rounded" />
+              </div>
+              <div class="skeleton-block h-8 w-20" />
+            </div>
+          </div>
+
+          <div class="skeleton-block mt-4 h-[340px] w-full rounded-lg" />
+        </div>
+
+        <!-- WeeklyPlanGrid skeleton -->
+        <div class="rounded-xl border border-tint/[0.07] bg-linear-surface p-4 lg:p-5">
+          <div
+            class="flex flex-wrap items-center justify-between gap-3 border-b border-tint/[0.06] pb-3.5"
+          >
+            <div class="flex items-center gap-2">
+              <div class="skeleton-block h-4 w-28" />
+              <div class="skeleton-block h-3 w-44" />
+            </div>
+            <div class="skeleton-block h-6 w-28 rounded-md" />
+          </div>
+
+          <div class="mt-4 grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-7">
+            <div
+              v-for="day in 7"
+              :key="day"
+              class="flex flex-col justify-between rounded-lg border border-tint/[0.06] bg-linear-panel p-3"
+            >
+              <div class="space-y-2.5">
+                <div class="flex items-start justify-between gap-1.5">
+                  <div class="space-y-1.5">
+                    <div class="skeleton-block h-3 w-10" />
+                    <div class="skeleton-block h-2.5 w-14" />
+                  </div>
+                  <div class="skeleton-block h-4 w-12 rounded" />
+                </div>
+                <div class="skeleton-block h-3.5 w-20" />
+                <div class="flex gap-1">
+                  <div class="skeleton-block h-4 w-10 rounded" />
+                  <div class="skeleton-block h-4 w-10 rounded" />
+                </div>
+                <div class="space-y-1.5 border-t border-tint/[0.06] pt-2">
+                  <div class="skeleton-block h-10 w-full rounded-md" />
+                  <div class="skeleton-block h-10 w-full rounded-md" />
+                </div>
+              </div>
+              <div class="mt-3 space-y-2 border-t border-tint/[0.06] pt-2.5">
+                <div class="flex items-center justify-between gap-1">
+                  <div class="skeleton-block h-2.5 w-10" />
+                  <div class="skeleton-block h-2.5 w-12" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- AuditLogAccordion skeleton -->
+        <div class="rounded-xl border border-tint/[0.07] bg-linear-surface p-4 lg:p-5">
+          <div
+            class="flex flex-wrap items-center justify-between gap-3 border-b border-tint/[0.06] pb-3.5"
+          >
+            <div class="skeleton-block h-4 w-56 max-w-full" />
+            <div class="skeleton-block h-6 w-28 rounded-md" />
+          </div>
+          <div
+            class="mt-4 divide-y divide-tint/[0.06] overflow-hidden rounded-lg border border-tint/[0.07] bg-linear-panel"
+          >
+            <div
+              v-for="row in 3"
+              :key="row"
+              class="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+            >
+              <div class="space-y-2">
+                <div class="skeleton-block h-3.5 w-64 max-w-full" />
+                <div class="skeleton-block h-3 w-40 max-w-full" />
+              </div>
+              <div class="skeleton-block h-8 w-28" />
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
 
     <template v-else-if="trends && weeklyPlan && auditLogs">
@@ -125,7 +223,8 @@ onMounted(() => {
       <div
         v-if="trends.risk_alerts.length > 0"
         data-tour="risk-alerts"
-        class="space-y-2.5"
+        class="stagger-card space-y-2.5"
+        :style="{ '--stagger-index': 1 }"
       >
         <div
           v-for="alert in trends.risk_alerts"
@@ -159,7 +258,8 @@ onMounted(() => {
       <div
         v-else
         data-tour="risk-alerts"
-        class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-athletic-emerald/30 bg-athletic-emerald/[0.06] px-4 py-3 text-xs text-emerald-100"
+        class="stagger-card flex flex-wrap items-center justify-between gap-3 rounded-xl border border-athletic-emerald/30 bg-athletic-emerald/[0.06] px-4 py-3 text-xs text-emerald-100"
+        :style="{ '--stagger-index': 1 }"
       >
         <div class="flex items-center gap-2">
           <span class="h-1.5 w-1.5 rounded-full bg-athletic-emerald" />
@@ -174,13 +274,28 @@ onMounted(() => {
       </div>
 
       <!-- 2. 上半区：ECharts 5 双轨趋势看板（近 4 周实线 + 未来 2 周虚线） -->
-      <DualTrackTrendChart data-tour="dual-track-trend" :trends="trends" />
+      <DualTrackTrendChart
+        data-tour="dual-track-trend"
+        class="stagger-card"
+        :style="{ '--stagger-index': 2 }"
+        :trends="trends"
+      />
 
       <!-- 3. 下半区 A：7 天周训练课表视图 -->
-      <WeeklyPlanGrid :weekly-plan="weeklyPlan" @launch-trainer="onLaunchTrainer" />
+      <WeeklyPlanGrid
+        class="stagger-card"
+        :style="{ '--stagger-index': 3 }"
+        :weekly-plan="weeklyPlan"
+        @launch-trainer="onLaunchTrainer"
+      />
 
       <!-- 4. 下半区 B：可展开智能调优审计日志时间线 -->
-      <AuditLogAccordion :items="auditLogs.items" :total="auditLogs.total" />
+      <AuditLogAccordion
+        class="stagger-card"
+        :style="{ '--stagger-index': 4 }"
+        :items="auditLogs.items"
+        :total="auditLogs.total"
+      />
     </template>
   </section>
 </template>
