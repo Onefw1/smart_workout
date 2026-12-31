@@ -1,7 +1,7 @@
 # 02 — 验收标准 (`smart-fitness-coach`)
 
-- **文档版本**：v1.4（实时摄像头预览/开始/暂停/合成录像与持久化复盘回放版）
-- **对应需求基线**：`docs/01-requirements.md`（`FR-01` ~ `FR-14`、`NFR-01` ~ `NFR-07`）
+- **文档版本**：v1.6（实时摄像头预览/开始/暂停/合成录像与持久化复盘回放 + 一键直接下载 A4 专业级评估报告 PDF 版）
+- **对应需求基线**：`docs/01-requirements.md`（`FR-01` ~ `FR-15`、`NFR-01` ~ `NFR-07`）
 - **验证方式标签约定**：
   - `[Unit]`：纯算法/状态机/引擎离线单元测试（前端 Vitest Node 环境、后端 Pytest 零 DB 零网络环境）
   - `[Integration]`：前后端 API 契约、数据库持久化、Mock LLM 故障注入与服务编排集成测试
@@ -27,11 +27,12 @@
 | `FR-12` | 周训练课表与可展开智能调优审计日志 | `AC-12-1`, `AC-12-2` | `[Integration]`, `[Manual/Sandbox]` |
 | `FR-13` | 个人画像档案、头像裁剪压缩与长期约束联动 | `AC-13-1`, `AC-13-2` | `[Unit]`, `[Integration]`, `[Manual/Sandbox]` |
 | `FR-14` | 小红书攻略四阶段采集提纯与 7 天计划生成采纳 | `AC-14-1`, `AC-14-2`, `AC-14-3`, `AC-14-4`, `AC-14-5` | `[Unit]`, `[Integration]`, `[Manual/Sandbox]` |
+| `FR-15` | 一键导出 A4 专业级运动生物力学评估报告 PDF（直接下载、零打印弹窗、离屏亮色高分图） | `AC-15-1`, `AC-15-2`, `AC-15-3` | `[Unit]`, `[Manual/Sandbox]` |
 | `NFR-01` ~ `NFR-07` | 性能、降级 SLA、架构解耦、迁移、部署与双主题 | `AC-03-2`, `AC-14-3`, `AC-NFR-01` ~ `AC-NFR-06` | `[Unit]`, `[Integration]`, `[Manual/Sandbox]` |
 
 ---
 
-## 2. 功能需求验收标准（`FR-01` ~ `FR-14`）
+## 2. 功能需求验收标准（`FR-01` ~ `FR-15`）
 
 ### `FR-01` 演示沙盒角色切换与数据重置
 
@@ -546,6 +547,50 @@
   - 场景 4 中第三方站点请求绝对不携带 `Cookie` 请求头（默认白名单下直接拒绝请求；自定义白名单场景下亦不附带 Cookie），`XHS_COOKIE` 仅发送给 `xiaohongshu.com` / `xhslink.com` 官方域；
   - 场景 5 中实际发起抓取的候选 URL 总数 `≤ 5`（优先用户粘贴 URL），超限响应体被中止并记为 `response_too_large`，不产生内存放大或未捕获异常；
   - 场景 6 中单次 GET 成功返回 `xhs_ssr_live` 攻略，`ssr_parse` 阶段为 `ok`，且不改变任何 OpenAPI 契约字段；集成层验证以上被拦截场景仍返回 HTTP `200` 与 `source_type` 真实来源标注。
+
+---
+
+### `FR-15` A4 专业评估报告 PDF 直接下载
+
+#### `AC-15-1` 单次复盘报告视图模型纯 TS 构造与边界容错 `[Unit]`
+- **Given**：Vitest 纯 Node 环境下加载 `frontend/src/components/report/reportBuilder.ts`（零 DOM/BOM/Vue 依赖），构造合成 `SessionReviewDetail` 测试样本：
+  1. 存在力竭拐点（`inflection_rep_index = 2`，`consecutive_score_drop`）、带离屏抓拍图与角度偏差条目的异常 rep、`rpe_score = 9` 且 `rpe_calibration_factor = 1.18`；
+  2. 全程稳定无异常、未记录 RPE（`rpe_score = null`）；
+  3. 存在 7 个异常 rep 且仅前 6 个带抓拍图；以及存在异常 rep 但全部无抓拍图。
+- **When**：分别调用 `buildSessionReportModel(detail, { personaKey, generatedAt })`。
+- **Then**：
+  - 场景 1：`summaryRows` 完整覆盖动作名称、综合评分、有效次数、总耗时、RPE 校准倍率（含 `RPE 9`、`×1.18` 与语义档位）与力竭拐点结论（`danger` 语气且附带拐点原因）；`anomalyItems` 含对应 `rep_index` 的骨骼抓拍图 Data URL、错误标签及“实测角度 / 标准范围 / 偏差值”格式化对照（如 `118.0°` / `≤ 105°` / `+13.0°`）；`chartOption` 为亮色主题 `buildRepTimelineChartOption(detail, null, 'light')` 产物（异常点珊瑚红、正常点浅色主题绿）；
+  - 场景 2：`cleanSession == true`、`anomalyItems` 为空、`anomalyNote` 包含“全程姿态达标”；RPE 行显示 `未记录 (×1.00)`；力竭拐点结论语气为 `ok`；`errorItems` 为空且 `hasErrors == false`；
+  - 场景 3：`anomalyItems.length <= 5` 且 `anomalyOverflowCount == 1`，`anomalyNote` 如实提示未保留抓拍图数量与配额截断；仅有异常 rep 但全部无抓拍图时 `anomalyItems == []` 且给出降级提示；全程无异常抛出；
+  - 所有模型均携带 `REPORT_SAFETY_DISCLAIMER`，其文本明确“仅作动作质量与训练负荷参考，不构成医疗诊断”。
+
+#### `AC-15-2` 周期评估与处方报告视图模型构造、预警聚合与容错 `[Unit]`
+- **Given**：Vitest 纯 Node 环境下加载 `reportBuilder.ts`，分别构造：
+  1. 正常训练者（`profile` 完整、综合准备度 `85`、`ACWR = 1.09`、`quality_score_2w_delta = +3.0`、10 肌群无红区、`risk_alerts = []`、6 条审计日志）；
+  2. 连续过劳预警者（综合准备度 `42`、`ACWR = 1.87`、`quality_score_2w_delta = -11.9`、3 个红区肌群、`risk_alerts` 同时含 `overtraining` 与 `plateau`，且 `overview.active_risk_alerts` 与 `trends.risk_alerts` 存在重复 `overtraining`）；
+  3. 画像缺失（`profile = null`）且审计日志为空数组。
+- **When**：分别调用 `buildAnalyticsReportModel(input)`。
+- **Then**：
+  - 场景 1：`profileRows` 包含身高 `175 cm`、体重 `70 kg`、BMI `22.9（正常）`、训练目标中文标签与长期保护约束中文标签；`alerts` 为空且 `healthyBannerText` 给出周期状态健康提示；`acwrStatusLabel == "安全区间"`、`qualityDeltaText == "+3.0 分"`；`muscleRows.length == 10` 且按标准 10 肌群顺序排列并标注绿 / 琥珀 / 红分级与预计恢复小时数；`weeklyRows.length == 7` 且动作已格式化“组 × 次”；`auditRows.length == 5`（超出按采纳时间倒序截断）；
+  - 场景 2：`alerts` 按 `overtraining` 优先且去重后恰好 2 条（`过劳高危预警` 语气为 `danger`、`平台期提示` 语气为 `warn`），均保留 `recommendation` 处方建议；`readinessTone == "danger"`、`acwrStatusLabel` 标注高于 `1.35` 阈值、`qualityDeltaTone == "danger"`、`lowReadinessTone == "danger"`；红区肌群行 `tone == "danger"` 且 `redMuscleCount` 准确；
+  - 场景 3：`profileMissing == true` 且各画像字段优雅显示“未填写 / 未设置”，不抛出异常；`auditRows == []` 且 `auditEmptyText` 非空；`chartOption` 为亮色主题 `buildDualTrackTrendChartOption(trends, 'combined', 'light')` 产物并包含 6 个周点。
+
+#### `AC-15-3` PDF 字节组装纯 TS 校验、A4 画布分页绘制与点击直接下载 `[Unit]`, `[Manual/Sandbox]`
+- **Given**：
+  - Vitest 纯 Node 环境下加载 `frontend/src/components/report/pdfWriter.ts`（零 DOM/Vue 依赖）；
+  - 桌面浏览器分别以亮色默认主题与暗黑主题打开 Session Review（加载含拐点与抓拍的复盘）与 Analytics & Plan 页面；
+  - 静态检查 `reportCanvasRenderer.ts`、`printChartRenderer.ts`、`reportBuilder.ts` 以及前后端依赖清单。
+- **When**：
+  1. 纯 Node 单测调用 `buildA4ImagePdf([page1, page2])`（每页含合成 JPEG 字节与 `pixelWidth/pixelHeight`）、`dataUrlToBytes` 与 `buildReportFileName`；
+  2. 在 Session Review 点击「导出复盘报告」；
+  3. 在 Analytics & Plan 点击「导出周期报告」；
+  4. 检查 `package.json`、`docs/contracts/api-schema.yaml` 与页面源码。
+- **Then**：
+  - 纯 Node 单测：输出字节以 `%PDF-1.4` 开头、以 `%%EOF` 结尾；包含 Catalog / Pages（`/Count 2`）/ Page（`/MediaBox [0 0 595.28 841.89]`）/ Image（`/Filter /DCTDecode`）对象；`startxref` 指向合法 xref 偏移且各对象偏移量与 `N 0 obj` 实际位置一致；原始 JPEG 字节完整保留在流中；空页数组抛出明确错误；`dataUrlToBytes` 正确解码 base64；`buildReportFileName` 产出 `{报告标题}_{YYYYMMDDHHmm}.pdf` 且移除非法字符；
+  - 浏览器点击导出后**不弹出系统打印对话框、不调用 `window.print()`**，直接触发 `.pdf` 文件下载（`application/pdf` Blob + `<a download>`），文件名以 `.pdf` 结尾；按钮在生成期间显示加载态并防止重复点击，异常时给出可关闭的中文错误提示，完成后状态自动复位；
+  - 两处按钮在复盘详情 / 趋势与周课表未就绪时禁用；导出的 PDF 为 A4 纵向多页（内容超页自动分页、表格逐行不截断且跨页重复表头），包含全部规定区块与页脚免责声明；
+  - 离屏 ECharts 以 `'light'` 主题与 `animation: false` 渲染并 `getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: '#ffffff' })` 导出后立即 `dispose()` 并移除离屏节点；暗黑主题下 PDF 画布仍为白底深字，不切换或闪烁页面主题；抓拍图不可读取时以占位框降级不阻塞导出；
+  - 未新增 `jspdf` / `html2canvas` / `html2pdf` 等 npm 依赖，`api-schema.yaml` 与后端零改动；按钮文案、PDF 标题与表头均为纯中文。
 
 ---
 

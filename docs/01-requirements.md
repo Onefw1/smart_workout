@@ -1,6 +1,6 @@
 # 01 — 项目需求分析 (`smart-fitness-coach`)
 
-- **文档版本**：v1.3（个人画像头像档案 + 小红书攻略提纯与 7 天周计划生成闭环版）
+- **文档版本**：v1.5（个人画像头像档案 + 小红书攻略提纯与 7 天周计划生成闭环 + 一键直接下载 A4 专业级评估报告 PDF 版）
 - **项目名称**：`smart-fitness-coach`（智能健身 Web 系统）
 - **开发模式**：文档驱动开发（Spec-Driven Development, SDD）
 - **技术基线**：
@@ -55,7 +55,7 @@
 
 ---
 
-## 3. 功能需求清单（`FR-01` ~ `FR-14`）
+## 3. 功能需求清单（`FR-01` ~ `FR-15`）
 
 ### 3.1 全局沙盒控制
 
@@ -226,6 +226,33 @@
   - 生成后前端展示**四阶段流水线执行状态与耗时**、**参考攻略来源卡片（含来源徽章、标题/外链、提纯要点、动作对齐映射标签）**以及**7 天计划草案 Diff 视图**（清晰区分 `已完成（自动保留）` 与 `待更新` 天）；
   - 用户点击**“采纳此周计划”**后，后端在单事务内保留本周所有状态为 `completed` 的历史训练日不变，仅原子覆盖更新 `scheduled_today / adjusted / upcoming / rest` 日期的课表，并向 `plan_revisions` 写入一条带 `[整周计划生成]` 推理标签的不可篡改审计记录（在 `Analytics & Plan` 可追溯），随后自动刷新 `Dashboard`、`Analytics & Plan` 与本周课表；
   - 用户点击**“放弃”**后标记草案为 `discarded`，原周课表与审计日志保持零变更。
+
+---
+
+### 3.7 跨页面：一键导出 A4 专业级运动生物力学评估报告 PDF
+
+#### `FR-15` A4 专业评估报告 PDF 直接下载（单次复盘报告 + 周期评估与处方报告）
+- 点击导出按钮后**直接生成并下载 `.pdf` 文件**，不弹出系统打印对话框、不依赖手动“另存为 PDF”；实现上采用纯前端自绘 A4 分页画布（离屏 `<canvas>` 亮色排版）+ 自研极简 PDF 写入器（将每页 JPEG 以 `DCTDecode` 图像对象嵌入 A4 页面并生成标准 `xref`/`trailer`）打包为 `application/pdf` Blob 触发浏览器下载，**零新增 npm 重型 PDF 依赖、零后端与 OpenAPI 契约改动**。
+- **入口与两种报告模式**：
+  - 在 Session Review 页面顶栏新增「导出复盘报告」按钮（当已加载复盘详情 `activeDetail` 时可用，生成中显示加载态并防止重复点击），生成**单次动作生物力学复盘报告 PDF**：
+    - 报告页眉：报告标题（单次动作生物力学复盘报告）、角色名称、报告生成时间、会话编号与输入源（实时摄像头 / 预录测试视频流）；
+    - 核心指标摘要表：动作名称、综合评分、有效次数、总耗时、RPE 校准倍率、力竭拐点结论；
+    - 离屏亮色高清曲线图：复用 `buildRepTimelineChartOption(detail, null, 'light')` 渲染的逐次质量分与发力时长双指标时间轴；
+    - 短板诊断摘要与下组建议 + 错误频次明细（零错误时显示“零代偿错误”）；
+    - 异常关键帧与角度偏差对照区：列出本组全部带抓拍图的异常 rep（最多 5 项，按块分页避免行内截断），逐项展示骨骼叠加抓拍图、触发错误说明及“实测角度 / 标准范围 / 偏差值”对照表；若本组零异常则优雅显示“全程姿态达标”；存在无抓拍图异常 rep 或超出抓拍配额时如实提示；
+    - 页脚：每页页码 + 基础运动安全免责声明（明确本报告仅作动作质量与训练负荷参考，不构成医疗诊断）。
+  - 在 Analytics & Plan 页面顶栏新增「导出周期报告」按钮（当 `trends` 与 `weeklyPlan` 就绪时可用，生成中显示加载态并防止重复点击），生成**周期训练评估与处方报告 PDF**：
+    - 导出前按需并发拉取当前角色最新的 `getDashboardOverview(personaKey)`、`getFatigueHeatmap(personaKey)` 与当前画像（`profileStore` 已缓存则复用，未缓存时拉取），聚合为完整周期视图；
+    - 报告页眉：角色名称、生成时间，以及个人画像基础信息（身高 / 体重 / BMI / 训练目标 / 长期保护约束）；
+    - 当前状态总览：综合准备度评分与等级、ACWR、近 2 周质量分变化、连续低准备度天数与风险预警横幅摘要（过劳 / 平台期及处方建议；无预警时呈现周期状态健康提示）；
+    - 近 72 小时 10 肌群疲劳分布表（肌群名、残余疲劳值、绿 / 琥珀 / 红分级、预计恢复至绿区小时数、主要刺激来源）；
+    - 离屏亮色高清趋势图：复用 `buildDualTrackTrendChartOption(trends, 'combined', 'light')` 渲染的近 4 周实测实线与未来 2 周虚线预测曲线；
+    - 本周 7 天训练处方表（日期、状态、训练焦点、动作与组次安排、预计时长）+ 最近 5 条智能调优审计摘要；
+    - 页脚：每页页码 + 运动安全免责声明。
+- **亮色高分图与 A4 画布排版**：图表统一通过隐藏离屏容器以 ECharts 内置 `'light'` 主题初始化、关闭动画（`animation: false`），调用 `getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: '#ffffff' })` 导出白底高清 PNG Data URL 后立即 `dispose()` 并移除离屏节点；报告正文以白底深字在 1240×1754（A4 比例约 150 DPI）画布上分节分页绘制，标题加粗并自动换行、表格逐行防截断并在跨页时重复表头、图表与抓拍图按比例嵌入；即使当前应用处于暗黑主题，导出的 PDF 仍为清晰白底深字，且不切换或闪烁页面主题。抓拍图加载失败或非 Data URL 资源不可读取时优雅降级为占位框，不阻塞其余内容导出。
+- **PDF 文件**：每页 JPEG（`pixelRatio` 对应 150 DPI 画布）以 `DCTDecode` 图像 XObject 全页铺入 A4（`MediaBox [0 0 595.28 841.89]`），生成带 Catalog / Pages / Page / Contents / Image / xref / trailer 的标准 PDF 1.4 字节流；下载文件名为 `{报告标题}_{YYYYMMDDHHmm}.pdf`（如 `单次动作生物力学复盘报告_202612311930.pdf`），通过临时 `URL.createObjectURL` + `<a download>` 触发浏览器直接下载，随后回收对象 URL。
+- **模块与可测性**：报告视图模型组装与格式化逻辑置于纯 TypeScript 模块 `frontend/src/components/report/reportBuilder.ts`（零 DOM/BOM/Vue 依赖）；纯 TypeScript 模块 `frontend/src/components/report/pdfWriter.ts` 负责 A4 图像页 PDF 字节组装与 Data URL 解码（零 DOM 依赖，可在 Vitest 纯 Node 环境独立单测）；浏览器适配层 `frontend/src/components/report/printChartRenderer.ts` 负责离屏 ECharts 渲染，`frontend/src/components/report/reportCanvasRenderer.ts` 负责 A4 画布分页绘制、图片加载、JPEG 导出与下载触发。
+- 文案遵循纯中文极简规范（无装饰性英文眉标与双语标题），触发按钮在亮 / 暗双主题下均满足 WCAG AA 对比度。
 
 ---
 

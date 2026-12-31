@@ -1,11 +1,17 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import AuditLogAccordion from '@/components/AuditLogAccordion.vue'
 import DualTrackTrendChart from '@/components/DualTrackTrendChart.vue'
+import {
+  downloadPdfBytes,
+  generateAnalyticsReportPdf,
+} from '@/components/report/reportCanvasRenderer'
+import { buildAnalyticsReportModel, buildReportFileName } from '@/components/report/reportBuilder'
 import WeeklyPlanGrid from '@/components/WeeklyPlanGrid.vue'
 import { getRiskAlertBannerClass } from '@/components/analyticsFormatters'
 import { getAnalyticsTrends, getPlanAuditLogs } from '@/services/analyticsApi'
+import { getDashboardOverview, getFatigueHeatmap } from '@/services/dashboardApi'
 import { getWeeklyPlan } from '@/services/plansApi'
 import type {
   AnalyticsTrendsResponse,
@@ -13,18 +19,27 @@ import type {
   WeeklyPlanResponse,
   WorkoutPlanDay,
 } from '@/services/types'
+import { useProfileStore } from '@/stores/profileStore'
 import { useSandboxStore } from '@/stores/sandboxStore'
 import { useTrainerStore } from '@/stores/trainerStore'
 
 const router = useRouter()
 const sandboxStore = useSandboxStore()
 const trainerStore = useTrainerStore()
+const profileStore = useProfileStore()
 
 const trends = ref<AnalyticsTrendsResponse | null>(null)
 const weeklyPlan = ref<WeeklyPlanResponse | null>(null)
 const auditLogs = ref<AuditLogListResponse | null>(null)
 const isLoading = ref(false)
 const errorMessage = ref<string | null>(null)
+
+const isExportingReport = ref(false)
+const reportError = ref<string | null>(null)
+
+const canExportReport = computed(
+  () => Boolean(trends.value && weeklyPlan.value) && !isExportingReport.value,
+)
 
 let requestSeq = 0
 
@@ -75,6 +90,44 @@ function onLaunchTrainer(day: WorkoutPlanDay): void {
   })
 }
 
+async function exportCycleReport(): Promise<void> {
+  const currentTrends = trends.value
+  const currentWeeklyPlan = weeklyPlan.value
+  if (!currentTrends || !currentWeeklyPlan || isExportingReport.value) {
+    return
+  }
+  isExportingReport.value = true
+  reportError.value = null
+  const personaKey = sandboxStore.activePersonaKey
+  try {
+    const cachedProfile = profileStore.getProfile(personaKey)
+    const [overview, heatmap, profile] = await Promise.all([
+      getDashboardOverview(personaKey),
+      getFatigueHeatmap(personaKey),
+      cachedProfile ? Promise.resolve(cachedProfile) : profileStore.fetchProfile(personaKey),
+    ])
+    if (sandboxStore.activePersonaKey !== personaKey) {
+      return
+    }
+    const report = buildAnalyticsReportModel({
+      personaKey,
+      generatedAt: new Date(),
+      profile,
+      overview,
+      heatmap,
+      trends: currentTrends,
+      weeklyPlan: currentWeeklyPlan,
+      auditLogs: auditLogs.value?.items ?? [],
+    })
+    const pdfBytes = await generateAnalyticsReportPdf(report)
+    downloadPdfBytes(pdfBytes, buildReportFileName(report))
+  } catch (err) {
+    reportError.value = err instanceof Error ? err.message : '生成 PDF 报告失败，请稍后重试'
+  } finally {
+    isExportingReport.value = false
+  }
+}
+
 watch(
   [() => sandboxStore.activePersonaKey, () => sandboxStore.revisionTick],
   () => {
@@ -97,7 +150,38 @@ onMounted(() => {
       <h2 class="text-[15px] font-semibold tracking-[-0.015em] text-linear-ink">
         周期趋势与审计追溯
       </h2>
+
+      <button
+        type="button"
+        class="linear-btn-ghost inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50"
+        :disabled="!canExportReport"
+        :aria-busy="isExportingReport"
+        @click="exportCycleReport"
+      >
+        <span
+          v-if="isExportingReport"
+          class="h-3 w-3 animate-spin rounded-full border border-current border-t-transparent"
+          aria-hidden="true"
+        />
+        {{ isExportingReport ? '正在生成 PDF…' : '导出周期报告' }}
+      </button>
     </header>
+
+    <!-- Report Generation Error Banner -->
+    <div
+      v-if="reportError"
+      role="alert"
+      class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-athletic-crimson/35 bg-athletic-crimson/[0.08] px-4 py-2.5 text-xs text-rose-100"
+    >
+      <span>{{ reportError }}</span>
+      <button
+        type="button"
+        class="rounded-md border border-athletic-crimson/45 bg-athletic-crimson/20 px-2.5 py-0.5 font-medium text-rose-100"
+        @click="reportError = null"
+      >
+        关闭
+      </button>
+    </div>
 
     <!-- Error State -->
     <div

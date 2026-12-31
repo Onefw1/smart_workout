@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import {
+  downloadPdfBytes,
+  generateSessionReportPdf,
+} from '@/components/report/reportCanvasRenderer'
+import { buildReportFileName, buildSessionReportModel } from '@/components/report/reportBuilder'
 import RepTimelineChart from '@/components/RepTimelineChart.vue'
 import {
   formatAngleUnit,
@@ -35,6 +40,9 @@ const activeDetail = ref<SessionReviewDetail | null>(null)
 const selectedRepIndex = ref<number | null>(null)
 const isLoading = ref(false)
 const errorMessage = ref<string | null>(null)
+
+const isExportingReport = ref(false)
+const reportError = ref<string | null>(null)
 
 let loadSeq = 0
 
@@ -157,6 +165,27 @@ function goToTrainer(): void {
   void router.push({ name: 'trainer' })
 }
 
+async function exportReviewReport(): Promise<void> {
+  const detail = activeDetail.value
+  if (!detail || isExportingReport.value) {
+    return
+  }
+  isExportingReport.value = true
+  reportError.value = null
+  try {
+    const report = buildSessionReportModel(detail, {
+      personaKey: sandboxStore.activePersonaKey,
+      generatedAt: new Date(),
+    })
+    const pdfBytes = await generateSessionReportPdf(report)
+    downloadPdfBytes(pdfBytes, buildReportFileName(report))
+  } catch (err) {
+    reportError.value = err instanceof Error ? err.message : '生成 PDF 报告失败，请稍后重试'
+  } finally {
+    isExportingReport.value = false
+  }
+}
+
 watch(
   [() => sandboxStore.activePersonaKey, () => sandboxStore.revisionTick],
   () => {
@@ -206,6 +235,21 @@ onMounted(() => {
 
         <button
           type="button"
+          class="linear-btn-ghost inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50"
+          :disabled="!activeDetail || isExportingReport"
+          :aria-busy="isExportingReport"
+          @click="exportReviewReport"
+        >
+          <span
+            v-if="isExportingReport"
+            class="h-3 w-3 animate-spin rounded-full border border-current border-t-transparent"
+            aria-hidden="true"
+          />
+          {{ isExportingReport ? '正在生成 PDF…' : '导出复盘报告' }}
+        </button>
+
+        <button
+          type="button"
           class="linear-btn-primary rounded-lg px-3.5 py-1.5 text-xs font-medium"
           @click="goToTrainer"
         >
@@ -213,6 +257,22 @@ onMounted(() => {
         </button>
       </div>
     </header>
+
+    <!-- Report Generation Error Banner -->
+    <div
+      v-if="reportError"
+      role="alert"
+      class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-athletic-crimson/35 bg-athletic-crimson/[0.08] px-4 py-2.5 text-xs text-rose-100"
+    >
+      <span>{{ reportError }}</span>
+      <button
+        type="button"
+        class="rounded-md border border-athletic-crimson/45 bg-athletic-crimson/20 px-2.5 py-0.5 font-medium text-rose-100"
+        @click="reportError = null"
+      >
+        关闭
+      </button>
+    </div>
 
     <!-- Error Banner -->
     <div
