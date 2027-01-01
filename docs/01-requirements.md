@@ -1,6 +1,6 @@
 # 01 — 项目需求分析 (`smart-fitness-coach`)
 
-- **文档版本**：v1.8（个人画像头像档案 + 小红书攻略提纯与 7 天周计划生成闭环 + 一键直接下载 A4 专业级评估报告 PDF 版 + 上下文感知 AI 运动教练对话抽屉 + 运动科学实验室级 HUD：关节发力轨迹尾迹与 AR 幽灵标准参考线 + 复盘页「录像 × 时间轴」帧级联动、0.5x 慢放切片循环回放与同动作跨会话进步对比）
+- **文档版本**：v1.11（个人画像头像档案 + 小红书攻略提纯与 7 天周计划生成闭环 + 一键直接下载 A4 专业级评估报告 PDF 版 + 上下文感知 AI 运动教练对话抽屉 + 运动科学实验室级 HUD：关节发力轨迹尾迹与 AR 幽灵标准参考线 + 复盘页「录像 × 时间轴」帧级联动、0.5x 慢放切片循环回放与同动作跨会话进步对比 + 按今日课表连贯开练沉浸式训练流与疲劳自适应组间休息，实时纠偏页内嵌今日课表直达入口）
 - **项目名称**：`smart-fitness-coach`（智能健身 Web 系统）
 - **开发模式**：文档驱动开发（Spec-Driven Development, SDD）
 - **技术基线**：
@@ -55,7 +55,7 @@
 
 ---
 
-## 3. 功能需求清单（`FR-01` ~ `FR-18`）
+## 3. 功能需求清单（`FR-01` ~ `FR-19`）
 
 ### 3.1 全局沙盒控制
 
@@ -304,6 +304,24 @@
 - **同动作跨会话进步对比**：
   - 顶栏历史会话选择器旁新增「对比历史」下拉框，仅列出与当前 `activeDetail.exercise_code` 相同且 `session_id !== activeDetail.session_id` 的历史会话，默认「不对比」；切换角色、重置沙盒或切换当前会话时自动清空对比态。
   - 选中对比会话后经 `getSessionReviewDetail` 加载对比数据：在 `RepTimelineChart.vue` 顶部呈现量化对比徽章条（综合分变化、力竭拐点变化、异常次数变化，文案如 `拐点推迟 +2 次`、`本次全程稳定`），在 ECharts 质量分曲线中以半透明虚线叠加「对比会话质量分」曲线并标注对比会话力竭拐点位置（虚线标注线），横轴按两次会话最大 rep 数自动对齐；两套主题下均保持清晰可读对比度。
+
+### 3.11 按今日课表连贯开练沉浸式训练流与疲劳自适应组间休息
+
+#### `FR-19` 按今日课表连贯开练、非视觉辅助动作引导、疲劳自适应组间休息与整课战报
+- 用户可从 Dashboard 今日课表卡片、周期趋势页今日课表卡片，或直接在 `/trainer` 实时纠偏页自由模式顶部内嵌的「今日课表」入口卡点击主按钮 **「按今日课表连贯开练」**（当日为休息日或无动作时禁用），一键启动整节训练课并进入 `/trainer?mode=workout`；实时纠偏页在自由模式与连贯课表模式之间可直接切换，无需先返回状态总览。系统按今日课表动作顺序与组数串行展开为有序步骤队列，自动完成视觉动作与非视觉辅助动作的衔接。原有点击单个动作直接开练与直接进入 `/trainer` 的单动作自由模式保持完全兼容。
+- **课表编排与流程状态机（纯 TypeScript）**：
+  - 在 `frontend/src/vision/workoutFlowMachine.ts` 中实现零 DOM/BOM/Vue/Pinia/`Date.now()`/`setInterval` 依赖的纯函数与不可变状态机：`buildWorkoutFlowSteps(plan)` 按课表 `exercises` 顺序与每个动作 `sets`（至少 1 组）展开为有序步骤数组（含 `stepId`、`exerciseIndex`、`totalExercises`、`exerciseCode`、`exerciseName`、`setNumber`、`totalSets`、`targetReps`、`durationSec`、`visionSupported`，其中 `visionSupported` 与 `isVisionExerciseCode` 判定结果一致）；课表为休息日或无动作时返回空数组并禁止启动；
+  - 状态枚举为 `active_set | resting | summary`，提供 `advanceAfterSetComplete(...)`、`finishRestAndAdvance(...)`、`skipCurrentStep(...)`、`finishWorkoutEarly(...)` 与 `buildWorkoutFlowSummary(records, totalElapsedMs)` 等纯流转/聚合函数。
+- **确定性疲劳自适应组间休息算法 `computeAdaptiveRestPlan(reviewDetail, baseRestSec = 60)`**：
+  - 以基准休息 `60s` 为起点，根据刚完成一组后端返回的真实诊断指标做确定性调整：检出力竭拐点（`inflection_rep_index !== null`）`+30s`（原因标签 `检出力竭拐点（第 #k 次），延长恢复`）；主观疲劳 `rpe_score >= 9` `+20s`（原因标签 `高 RPE 负荷（RPE X）`）；单组质量分 `overall_score < 75` `+15s`（原因标签 `动作质量波动，建议充分调整呼吸`）；全程高分稳定（`overall_score >= 90` 且无力竭拐点且 `rpe_score === null || rpe_score <= 6`）`-15s`（原因标签 `全程动作稳定，可紧凑衔接下一组`）；最终休息时长钳位至 `[30, 120]` 秒；
+  - 若触发力竭拐点或 `rpe_score >= 9` 且下一组为同动作，给出确定性减量目标 `suggestedNextReps = max(4, Math.round(nextTargetReps * 0.85))` 与简明提示文案，否则保持原目标次数；辅助动作（无诊断详情）按基准 `60s` 进入组间休息。
+- **AI Trainer 沉浸式工作台交互**：
+  - 顶部 `WorkoutFlowBanner.vue` 仅在连贯课表模式激活时展示：显示当前课表名称、横向进度条、`动作 X/Y · 第 M/N 组`、当前动作标签、下一组预告，以及「提前结算战报」与「退出课表模式」（带二次确认）按钮；
+  - 视觉组归档成功（复用现有 `POST /api/v1/sessions` 与已有摄像头合成录像上传逻辑，但**归档后暂不跳离 `/trainer`**）或辅助组完成后进入 `RestCountdownOverlay.vue` 自适应组间休息面板：展示上一组综合分、是否出现力竭拐点、动态计算后的休息倒计时大字（支持 `+15 秒` 与 `跳过休息立即开练`）、自适应时长推理标签（附 `InfoTip` 说明规则口径）、下一组动作预告；若引擎给出下组减量建议则展示一键「采纳下组减量（例如 12 次 → 10 次）」按钮；进入休息及倒计时最后 3 秒通过现有 `VoiceCoachSpeaker` 播报简短中文语音提示并遵循工作台静音状态；
+  - 当当前步骤 `visionSupported === false`（`plank`、`band_row`、`bird_dog`、`wall_pushup`、`calf_raise`、`dynamic_stretch` 等辅助动作）时，暂停并释放视觉推理循环，在舞台区域展示辅助动作引导卡（按动作预计时长或默认 `45` 秒倒计时、动作要点、「完成本组进入休息」与「跳过本组」按钮），完成后自动平滑进入下一步；若下一步恢复为视觉动作则自动重启视觉引擎并切换目标动作与次数；
+  - 全部组完成或提前结算时展示 `WorkoutSummaryModal.vue` 整节战报：完成进度、总有效次数、视觉组平均质量分、力竭预警摘要，列出全部已归档视觉组（每条支持「查看单组复盘」跳转 `/review?sessionId=...`）与「返回状态总览」（跳转 `/` 查看已实时累加更新的 72h 肌群疲劳热力图）。
+- **状态管理与沙盒隔离**：`trainerStore.ts` 新增连贯训练流状态与动作（`startWorkoutFlow`、`clearWorkoutFlow`、`recordFlowVisionSet`、`markFlowNonVisionSet`、`skipCurrentFlowStep`、`applyNextSetTargetReps`、`completeRest`、`finishFlowEarly`），保留原 `setExercisePreset` 单动作模式兼容；切换沙盒角色（`sandboxStore.activePersonaKey`）或触发演示数据重置（`sandboxStore.resetTick`）时必须安全终止并清理当前连贯训练流及倒计时定时器，严禁跨角色串数据。
+- **范围约束**：本功能为纯前端闭环，零后端与 OpenAPI 契约改动、零新增第三方依赖；文案遵循纯中文极简规范，关键规则收敛至 `InfoTip`，兼容亮色/暗黑双主题并满足 WCAG AA 对比度。
 
 ---
 

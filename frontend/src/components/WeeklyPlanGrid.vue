@@ -7,6 +7,7 @@ import {
 } from '@/components/dashboardFormatters'
 import type { VisionExerciseCode, WeeklyPlanResponse, WorkoutPlanDay } from '@/services/types'
 import { getExerciseStrategy } from '@/vision'
+import { canStartWorkoutFlow } from '@/vision/workoutFlowMachine'
 
 defineProps<{
   weeklyPlan: WeeklyPlanResponse
@@ -14,10 +15,20 @@ defineProps<{
 
 const emit = defineEmits<{
   (e: 'launch-trainer', day: WorkoutPlanDay): void
+  (e: 'launch-workout-flow', day: WorkoutPlanDay): void
 }>()
 
+const todayDateKey = (() => {
+  const now = new Date()
+  const year = now.getFullYear()
+  const month = String(now.getMonth() + 1).padStart(2, '0')
+  const day = String(now.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+})()
+
 function isTodayCard(day: WorkoutPlanDay): boolean {
-  return day.status === 'scheduled_today' || day.status === 'adjusted'
+  if (day.status === 'scheduled_today' || day.status === 'adjusted') return true
+  return day.status === 'rest' && day.plan_date === todayDateKey
 }
 
 function getLaunchExerciseLabel(code: VisionExerciseCode | null): string {
@@ -129,14 +140,25 @@ function getLaunchExerciseLabel(code: VisionExerciseCode | null): string {
             <span>负荷 {{ day.total_volume_score.toFixed(0) }}</span>
           </div>
 
-          <button
-            v-if="isTodayCard(day) && day.can_launch_trainer"
-            type="button"
-            class="linear-btn-primary w-full rounded-md px-2.5 py-1.5 text-[11px] font-medium"
-            @click="emit('launch-trainer', day)"
-          >
-            一键开练 ({{ getLaunchExerciseLabel(day.default_vision_exercise) }})
-          </button>
+          <div v-if="isTodayCard(day)" class="space-y-1.5">
+            <button
+              v-if="day.can_launch_trainer"
+              type="button"
+              class="linear-btn-ghost w-full rounded-md px-2.5 py-1.5 text-[11px] font-medium"
+              @click="emit('launch-trainer', day)"
+            >
+              一键开练 ({{ getLaunchExerciseLabel(day.default_vision_exercise) }})
+            </button>
+            <button
+              type="button"
+              class="linear-btn-primary w-full rounded-md px-2.5 py-1.5 text-[11px] font-medium disabled:cursor-not-allowed disabled:opacity-45"
+              :disabled="!canStartWorkoutFlow(day)"
+              :title="!canStartWorkoutFlow(day) ? '当日为休息日或暂无可执行动作' : undefined"
+              @click="emit('launch-workout-flow', day)"
+            >
+              按今日课表连贯开练
+            </button>
+          </div>
         </div>
       </div>
     </div>

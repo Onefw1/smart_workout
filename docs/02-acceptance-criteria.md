@@ -1,7 +1,7 @@
 # 02 — 验收标准 (`smart-fitness-coach`)
 
-- **文档版本**：v1.9（实时摄像头预览/开始/暂停/合成录像与持久化复盘回放 + 一键直接下载 A4 专业级评估报告 PDF 版 + 上下文感知 AI 运动教练对话抽屉 + 运动科学实验室级 HUD：关节发力轨迹尾迹与 AR 幽灵标准参考线 + 复盘页「录像 × 时间轴」帧级联动、`0.5x` 慢放切片循环与同动作跨会话进步对比）
-- **对应需求基线**：`docs/01-requirements.md`（`FR-01` ~ `FR-18`、`NFR-01` ~ `NFR-07`）
+- **文档版本**：v1.11（实时摄像头预览/开始/暂停/合成录像与持久化复盘回放 + 一键直接下载 A4 专业级评估报告 PDF 版 + 上下文感知 AI 运动教练对话抽屉 + 运动科学实验室级 HUD：关节发力轨迹尾迹与 AR 幽灵标准参考线 + 复盘页「录像 × 时间轴」帧级联动、`0.5x` 慢放切片循环与同动作跨会话进步对比 + 按今日课表连贯开练沉浸式训练流与疲劳自适应组间休息，实时纠偏页内嵌今日课表直达入口）
+- **对应需求基线**：`docs/01-requirements.md`（`FR-01` ~ `FR-19`、`NFR-01` ~ `NFR-07`）
 - **验证方式标签约定**：
   - `[Unit]`：纯算法/状态机/引擎离线单元测试（前端 Vitest Node 环境、后端 Pytest 零 DB 零网络环境）
   - `[Integration]`：前后端 API 契约、数据库持久化、Mock LLM 故障注入与服务编排集成测试
@@ -31,11 +31,12 @@
 | `FR-16` | 上下文感知 AI 运动教练对话抽屉、自然语言课表安全重排与页内 Diff 采纳 | `AC-16-1`, `AC-16-2`, `AC-16-3`, `AC-16-4` | `[Unit]`, `[Integration]`, `[Manual/Sandbox]` |
 | `FR-17` | 实验室级 HUD：关节发力轨迹尾迹与 AR 幽灵标准参考线 | `AC-17-1`, `AC-17-2`, `AC-17-3` | `[Unit]`, `[Manual/Sandbox]` |
 | `FR-18` | 复盘页录像 × 时间轴双向帧级联动、慢放切片循环与同动作跨会话进步对比 | `AC-18-1`, `AC-18-2`, `AC-18-3` | `[Unit]`, `[Integration]`, `[Manual/Sandbox]` |
+| `FR-19` | 按今日课表连贯开练、非视觉辅助动作引导、疲劳自适应组间休息与整课战报 | `AC-19-1`, `AC-19-2`, `AC-19-3` | `[Unit]`, `[Manual/Sandbox]` |
 | `NFR-01` ~ `NFR-07` | 性能、降级 SLA、架构解耦、迁移、部署与双主题 | `AC-03-2`, `AC-14-3`, `AC-NFR-01` ~ `AC-NFR-06` | `[Unit]`, `[Integration]`, `[Manual/Sandbox]` |
 
 ---
 
-## 2. 功能需求验收标准（`FR-01` ~ `FR-18`）
+## 2. 功能需求验收标准（`FR-01` ~ `FR-19`）
 
 ### `FR-01` 演示沙盒角色切换与数据重置
 
@@ -736,6 +737,47 @@
   - 选中后 `RepTimelineChart` 顶部展示量化对比徽章条（综合分变化、力竭拐点变化、异常次数变化，如 `拐点推迟 +2 次`、`本次全程稳定`），ECharts 图中以半透明虚线叠加「对比会话质量分」曲线并标注对比会话力竭拐点虚线，横轴按两次会话最大 rep 数对齐；亮色与暗黑主题下曲线、徽章与标注均清晰可读；
   - `computeSessionComparisonSummary` 返回的 `scoreDelta`、`inflectionDelta`、`anomalyDelta`、`avgDurationDeltaMs` 数值与对应中文标签准确一致（无拐点场景 `inflectionChangeLabel === '本次全程稳定'`）；
   - 切换角色、重置沙盒或切换当前会话后对比态自动清空，无上一会话对比曲线或徽章残留。
+
+---
+
+### `FR-19` 按今日课表连贯开练、非视觉辅助动作引导、疲劳自适应组间休息与整课战报
+
+#### `AC-19-1` 课表步骤展开、自适应休息算法与流程状态机纯函数 `[Unit]`
+- **Given**：Vitest 纯 Node 环境（无 DOM、无 Vue/Pinia、无定时器、无 `Date.now()`）下加载 `frontend/src/vision/workoutFlowMachine.ts`，构造包含视觉动作（如 `squat`、`glute_bridge`）与非视觉辅助动作（如 `plank`、`dynamic_stretch`）混排的今日课表样本、休息日空课表样本，以及覆盖各类诊断指标的 `SessionReviewDetail` 样本。
+- **When**：
+  1. 调用 `buildWorkoutFlowSteps(plan)` 展开混排课表与休息日/空动作课表；
+  2. 分别以 `null`、力竭拐点（`inflection_rep_index !== null`）、高 RPE（`rpe_score = 9`）、低质量分（`overall_score < 75`）、全程高分稳定（`overall_score >= 90` 且无力竭拐点且 `rpe_score <= 6` 或 `null`）及组合场景调用 `computeAdaptiveRestPlan`，覆盖 `baseRestSec` 钳位边界 `[30, 120]` 与下组减量建议参数；
+  3. 依次驱动 `advanceAfterSetComplete`、`finishRestAndAdvance`、`skipCurrentStep`、`finishWorkoutEarly` 与 `buildWorkoutFlowSummary(records, totalElapsedMs)`，覆盖全部组正常完成、中途跳过、提前结算与视觉/辅助混排。
+- **Then**：
+  - `buildWorkoutFlowSteps` 输出步骤数等于各动作 `sets`（至少 1 组）之和，顺序、`stepId`、`exerciseIndex / totalExercises`、`setNumber / totalSets`、`targetReps`、`durationSec` 准确，`visionSupported` 与 `isVisionExerciseCode` 完全一致；休息日与无动作课表返回 `[]`；
+  - 自适应休息基准 `60s`：仅力竭拐点 `+30`（`90s`）、仅高 RPE `+20`（`80s`）、仅低质量分 `+15`（`75s`）、仅高分稳定 `-15`（`45s`），组合调整叠加且最终结果严格钳位在 `[30, 120]`；`reviewDetail = null` 时返回基准 `60s` 无额外标签；原因标签文案与规格一致（含力竭拐点序号 k 与 RPE 数值）；触发力竭拐点或高 RPE 且同动作下一组时 `suggestedNextReps === max(4, Math.round(nextTargetReps * 0.85))` 并附提示文案，未触发或非同动作时 `suggestedNextReps === null` 且保持原目标；
+  - `advanceAfterSetComplete` 在完成非末组后进入 `resting` 并生成下一组自适应休息计划，完成末组直接进入 `summary`；`finishRestAndAdvance` 推进到下一组 `active_set`；`skipCurrentStep` 记录跳过组并直接推进（末组进入 `summary`）；`finishWorkoutEarly` 保持已记录组并进入 `summary`；`buildWorkoutFlowSummary` 准确汇总完成组数、跳过组数、视觉组累计有效次数、视觉组平均质量分（无视觉组时为 `null`）、力竭拐点组数与按序 `session_id` 列表及耗时格式化；
+  - 源码零 DOM/BOM/Vue/Pinia/`Date.now()`/`setInterval` 引用，`decouplingGuard.spec.ts` 通过。
+
+#### `AC-19-2` 连贯训练流 Store、入口按钮与沙盒隔离 `[Manual/Sandbox]` & `[Unit]`
+- **Given**：`frontend/src/stores/trainerStore.ts`、`DashboardPage.vue`、`AnalyticsPlanPage.vue`、`WeeklyPlanGrid.vue`、`TrainerPage.vue` 与 `sandboxStore` 已加载，分处 `normal_trainee` 与 `overtrained_alert` 两套角色。
+- **When**：
+  1. 在 Dashboard 今日课表卡片、周期趋势页今日课表卡片以及实时纠偏页自由模式顶部的「今日课表」入口卡查看并点击「按今日课表连贯开练」，对休息日/无动作课表验证禁用态；
+  2. 调用 `trainerStore.startWorkoutFlow(personaKey, plan)` 启动后依次执行 `recordFlowVisionSet`、`markFlowNonVisionSet`、`applyNextSetTargetReps`、`completeRest`、`skipCurrentFlowStep`、`finishFlowEarly` 与 `clearWorkoutFlow`；
+  3. 在训练流激活期间切换 `sandboxStore.activePersonaKey` 并点击重置演示数据（递增 `resetTick`）。
+- **Then**：
+  - 今日课表卡片新增主按钮「按今日课表连贯开练」，休息日或无动作时禁用；点击后调用 `startWorkoutFlow(sandboxStore.activePersonaKey, todayPlan)` 并跳转 `/trainer?mode=workout`；原有单动作「一键开练 / 前往实时纠偏」路径保持可用；
+  - 实时纠偏页自由模式顶部读取当前角色今日课表并展示「今日课表」入口卡（含课表标题、动作摘要与主按钮「按今日课表连贯开练」），休息日/无动作/加载中禁用；点击后无需离开 `/trainer` 即调用 `startWorkoutFlow` 并切换为连贯课表模式，顶部入口卡隐藏并显示 `WorkoutFlowBanner`，同时自动同步首个步骤的视觉动作/目标次数或辅助动作引导卡；切换角色或重置演示数据后入口卡同步刷新为当前角色今日课表；
+  - `startWorkoutFlow` 对空步骤课表返回失败且不进入训练流；`setExercisePreset` 单动作预设行为保持不变；`recordFlowVisionSet` 仅接受当前角色且当前动作为视觉组并校验动作一致，`markFlowNonVisionSet` 仅接受当前辅助组；`applyNextSetTargetReps` 仅更新下一组有效目标次数；`finishFlowEarly` 冻结整课战报供汇总展示；
+  - 切换角色或重置演示数据时，当前连贯训练流、剩余休息状态与倒计时定时器立即清理终止，不产生跨角色归档、串数据或残留计时；重新登录/直接进入 `/trainer` 仍为单动作自由模式。
+
+#### `AC-19-3` 沉浸式训练流工作台、非视觉引导卡与整课战报交互 `[Manual/Sandbox]`
+- **Given**：桌面浏览器亮色与暗黑双主题下，分别以 `normal_trainee` 与 `overtrained_alert` 进入 `/trainer?mode=workout`，今日课表同时包含视觉动作与非视觉辅助动作。
+- **When**：
+  1. 观察顶部 `WorkoutFlowBanner.vue` 与主舞台，依次完成视觉组归档、组间休息（含 `+15 秒`、`跳过休息立即开练`、一键采纳下组减量）、辅助动作引导卡（倒计时、完成本组、跳过本组）与提前结算/退出课表模式二次确认；
+  2. 全部组完成或提前结算后查看 `WorkoutSummaryModal.vue`，点击已归档视觉组的「查看单组复盘」与「返回状态总览」；
+  3. 在连贯训练流激活期间切换沙盒角色与重置演示数据。
+- **Then**：
+  - 顶部横幅仅训练流激活时展示课表名称、横向进度条、`动作 X/Y · 第 M/N 组`、当前动作标签、下一组预告与「提前结算战报」「退出课表模式」按钮，退出前弹出二次确认；
+  - 视觉组归档复用 `POST /api/v1/sessions` 与已有录像上传但不跳离 `/trainer`，随后进入组间休息面板：展示上一组综合分、力竭拐点状态、动态倒计时大字、原因标签与 `InfoTip` 规则口径、下一组预告；`+15 秒` 可延长倒计时、`跳过休息立即开练` 立即进入下一组；存在减量建议时可一键采纳并更新下一组有效目标次数；进入休息与最后 3 秒通过 `VoiceCoachSpeaker` 播报中文提示且遵循静音状态；
+  - `visionSupported === false` 时释放视觉推理循环并展示辅助动作引导卡（按时长或默认 45 秒倒计时、动作要点、完成本组进入休息/跳过本组），完成后下一组若为视觉动作则自动重启视觉引擎并切换动作与目标次数；
+  - 整课战报展示完成进度、总有效次数、视觉组平均质量分、力竭预警摘要与全部已归档视觉组列表，「查看单组复盘」跳转 `/review?sessionId=...`，「返回状态总览」跳转 `/` 且 72h 肌群热力图已反映归档会话实时累加的疲劳增量；
+  - 切换角色或重置演示数据后训练流与倒计时立即终止清理，页面回到单动作自由模式；全部新增文案为纯中文、无装饰性英文眉标，亮/暗双主题对比度满足 WCAG AA；零后端/OpenAPI 改动、零新增第三方依赖。
 
 ---
 

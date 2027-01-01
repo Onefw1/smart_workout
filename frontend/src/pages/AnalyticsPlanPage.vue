@@ -90,6 +90,14 @@ function onLaunchTrainer(day: WorkoutPlanDay): void {
   })
 }
 
+function onLaunchWorkoutFlow(day: WorkoutPlanDay): void {
+  if (!trainerStore.startWorkoutFlow(sandboxStore.activePersonaKey, day)) return
+  void router.push({
+    name: 'trainer',
+    query: { mode: 'workout' },
+  })
+}
+
 async function exportCycleReport(): Promise<void> {
   const currentTrends = trends.value
   const currentWeeklyPlan = weeklyPlan.value
@@ -371,6 +379,7 @@ onMounted(() => {
         :style="{ '--stagger-index': 3 }"
         :weekly-plan="weeklyPlan"
         @launch-trainer="onLaunchTrainer"
+        @launch-workout-flow="onLaunchWorkoutFlow"
       />
 
       <!-- 4. 下半区 B：可展开智能调优审计日志时间线 -->

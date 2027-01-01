@@ -31,6 +31,7 @@ import type {
 import { useProfileStore } from '@/stores/profileStore'
 import { useSandboxStore } from '@/stores/sandboxStore'
 import { useTrainerStore } from '@/stores/trainerStore'
+import { canStartWorkoutFlow } from '@/vision/workoutFlowMachine'
 
 const router = useRouter()
 const profileStore = useProfileStore()
@@ -418,6 +419,19 @@ function onLaunchTrainer(): void {
   void router.push({
     name: 'trainer',
     query: { exercise: plan.default_vision_exercise },
+  })
+}
+
+const canStartTodayFlow = computed(() => canStartWorkoutFlow(overview.value?.today_plan))
+
+function onLaunchWorkoutFlow(): void {
+  const plan = overview.value?.today_plan
+  if (!plan || !canStartWorkoutFlow(plan)) return
+  const started = trainerStore.startWorkoutFlow(sandboxStore.activePersonaKey, plan)
+  if (!started) return
+  void router.push({
+    name: 'trainer',
+    query: { mode: 'workout' },
   })
 }
 
@@ -826,14 +840,25 @@ onBeforeUnmount(() => {
                   : '当前课表以低负荷恢复动作组成'
               }}
             </span>
-            <button
-              v-if="overview.today_plan.can_launch_trainer"
-              type="button"
-              class="linear-btn-primary rounded-lg px-3.5 py-1.5 text-xs font-medium"
-              @click="onLaunchTrainer"
-            >
-              前往实时纠偏
-            </button>
+            <div class="flex flex-wrap items-center gap-2">
+              <button
+                v-if="overview.today_plan.can_launch_trainer"
+                type="button"
+                class="linear-btn-ghost rounded-lg px-3 py-1.5 text-xs font-medium"
+                @click="onLaunchTrainer"
+              >
+                前往实时纠偏
+              </button>
+              <button
+                type="button"
+                class="linear-btn-primary rounded-lg px-3.5 py-1.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-45"
+                :disabled="!canStartTodayFlow"
+                :title="!canStartTodayFlow ? '今日为休息日或暂无可执行动作' : undefined"
+                @click="onLaunchWorkoutFlow"
+              >
+                按今日课表连贯开练
+              </button>
+            </div>
           </div>
         </article>
 
