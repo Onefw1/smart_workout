@@ -594,7 +594,7 @@ onMounted(() => {
           </select>
         </div>
 
-        <div v-if="activeDetail" class="flex items-center gap-2">
+        <div v-if="activeDetail" data-tour="review-comparison" class="flex items-center gap-2">
           <label for="comparison-selector" class="text-xs text-linear-subtle">对比历史</label>
           <select
             id="comparison-selector"
@@ -630,6 +630,7 @@ onMounted(() => {
 
         <button
           type="button"
+          data-tour="review-export-report"
           class="linear-btn-ghost inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50"
           :disabled="!activeDetail || isExportingReport"
           :aria-busy="isExportingReport"
@@ -927,6 +928,7 @@ onMounted(() => {
       <!-- 训练录像回放（仅 has_recording=true 的实时摄像头会话） -->
       <article
         v-if="activeDetail.has_recording"
+        data-tour="review-video-sync"
         class="linear-card stagger-card rounded-xl p-4 lg:p-5"
         :style="{ '--stagger-index': 7 }"
       >

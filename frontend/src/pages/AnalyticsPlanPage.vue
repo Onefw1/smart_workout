@@ -161,6 +161,7 @@ onMounted(() => {
 
       <button
         type="button"
+        data-tour="analytics-export-report"
         class="linear-btn-ghost inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50"
         :disabled="!canExportReport"
         :aria-busy="isExportingReport"

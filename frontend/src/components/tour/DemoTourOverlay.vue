@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
+  COACH_COPILOT_BUTTON_SELECTOR,
   HEATMAP_3D_TOGGLE_SELECTOR,
   PLAN_DIFF_TOUR_SELECTOR,
   STATE_CAPSULE_TOUR_SELECTOR,
@@ -23,6 +24,7 @@ import {
   rectsEqual,
   resolveTargetPresence,
   resolveTourKeyAction,
+  shouldOpenCoachDrawer,
   shouldTryHeatmap3d,
   skipMissingTarget,
   startTour,
@@ -35,6 +37,7 @@ import {
   type TourSize,
 } from './demoTourMachine'
 import { DEMO_TOUR_STEPS } from './demoTourScript'
+import { useCoachStore } from '@/stores/coachStore'
 
 const props = withDefaults(
   defineProps<{
@@ -52,6 +55,7 @@ const emit = defineEmits<{
 
 const route = useRoute()
 const router = useRouter()
+const coachStore = useCoachStore()
 
 const tourState = ref<DemoTourState>(createTourState(props.steps.length))
 const currentStep = computed(() => getCurrentStep(props.steps, tourState.value))
@@ -61,6 +65,12 @@ const nextLabel = computed(() =>
   getNextButtonLabel(tourState.value, targetPhase.value),
 )
 const isManualStep = computed(() => isManualCapsuleStep(currentStep.value))
+const coachStepNeedsDrawer = computed(() => shouldOpenCoachDrawer(currentStep.value))
+// If the user collapses the tour-opened drawer mid-step, the bubble offers a
+// one-click way back instead of leaving a dead spotlight or full-screen mask.
+const showReopenCoachButton = computed(
+  () => coachStepNeedsDrawer.value && !coachStore.drawerOpen,
+)
 
 const viewportSize = ref<TourSize>({ width: 0, height: 0 })
 const spotlight = ref<TourRect | null>(null)
@@ -138,6 +148,15 @@ let stepSeq = 0
 let stepEnteredAtMs = 0
 let hasAutoScrolled = false
 let hasTriedHeatmap3d = false
+// Tracks whether the currently visible coach drawer was opened by the tour itself,
+// so the tour never leaves an orphaned drawer behind after exiting.
+let openedCoachDrawerByTour = false
+
+function releaseTourOpenedDrawer(): void {
+  if (!openedCoachDrawerByTour) return
+  openedCoachDrawerByTour = false
+  if (coachStore.drawerOpen) coachStore.closeDrawer()
+}
 
 function queryElements(selector: string): Element[] {
   try {
@@ -178,16 +197,27 @@ function refreshFromDom(): void {
   const now = performance.now()
   nowMs.value = now
 
-  const elements = queryElements(step.targetSelector)
-  const rects: TourRect[] = []
-  const visibleElements: Element[] = []
-  for (const el of elements) {
-    const box = el.getBoundingClientRect()
-    if (box.width > 1 && box.height > 1) {
-      rects.push({ x: box.left, y: box.top, width: box.width, height: box.height })
-      visibleElements.push(el)
+  const visibleTargets: Array<{ el: Element; rect: TourRect }> = []
+  const collectVisible = (selector: string): void => {
+    for (const el of queryElements(selector)) {
+      const box = el.getBoundingClientRect()
+      if (box.width > 1 && box.height > 1) {
+        visibleTargets.push({
+          el,
+          rect: { x: box.left, y: box.top, width: box.width, height: box.height },
+        })
+      }
     }
   }
+  collectVisible(step.targetSelector)
+  // Coach drawer step: if the drawer was collapsed by the user mid-step, fall
+  // back to spotlighting the top-bar entry button so the step stays usable.
+  if (visibleTargets.length === 0 && shouldOpenCoachDrawer(step)) {
+    collectVisible(COACH_COPILOT_BUTTON_SELECTOR)
+  }
+
+  const rects: TourRect[] = visibleTargets.map((target) => target.rect)
+  const visibleElements: Element[] = visibleTargets.map((target) => target.el)
 
   const found = visibleElements.length > 0
   const phase = resolveTargetPresence(found, now - stepEnteredAtMs)
@@ -330,6 +360,11 @@ async function enterStep(): Promise<void> {
     return
   }
 
+  // Leaving the coach drawer step (dot jump / prev) releases a tour-opened drawer.
+  if (!shouldOpenCoachDrawer(step)) {
+    releaseTourOpenedDrawer()
+  }
+
   stepEnteredAtMs = performance.now()
   targetPhase.value = 'locating'
   hasAutoScrolled = false
@@ -347,14 +382,40 @@ async function enterStep(): Promise<void> {
     }
   }
 
+  // Coach drawer step: open the drawer so the spotlight lands on it and the
+  // bubble docks to its left; remember that the tour owns this open state.
+  if (shouldOpenCoachDrawer(step) && !coachStore.drawerOpen) {
+    coachStore.openDrawer()
+    openedCoachDrawerByTour = true
+  }
+
   await nextTick()
   if (seq !== stepSeq || !tourState.value.isActive) return
   refreshFromDom()
+  if (shouldOpenCoachDrawer(step)) {
+    // Let the drawer's own open-watcher finish its autofocus tick first so the
+    // bubble keeps keyboard focus (arrow keys stay with the tour).
+    await nextTick()
+    if (seq !== stepSeq || !tourState.value.isActive) return
+    refreshFromDom()
+  }
   bubbleEl.value?.focus({ preventScroll: true })
+}
+
+function reopenCoachDrawer(): void {
+  if (!shouldOpenCoachDrawer(currentStep.value)) return
+  if (!coachStore.drawerOpen) {
+    coachStore.openDrawer()
+    openedCoachDrawerByTour = true
+  }
+  void nextTick(() => {
+    refreshFromDom()
+  })
 }
 
 function closeTour(): void {
   stepSeq += 1
+  releaseTourOpenedDrawer()
   tourState.value = exitTour(tourState.value)
   stopLoop()
   emit('update:active', false)
@@ -446,6 +507,7 @@ watch(
       void enterStep()
     } else {
       stepSeq += 1
+      releaseTourOpenedDrawer()
       tourState.value = exitTour(tourState.value)
       stopLoop()
       detachListeners()
@@ -456,6 +518,7 @@ watch(
 
 onBeforeUnmount(() => {
   stepSeq += 1
+  releaseTourOpenedDrawer()
   stopLoop()
   detachListeners()
 })
@@ -583,8 +646,24 @@ onBeforeUnmount(() => {
           {{ manualStatusText }}
         </div>
 
+        <div
+          v-else-if="showReopenCoachButton"
+          class="mt-2.5 rounded-lg border border-tint/[0.08] bg-linear-inset px-3 py-2 text-xs leading-relaxed text-linear-muted"
+          aria-live="polite"
+        >
+          教练抽屉当前已收起，可点击下方「重新打开教练」继续查看，或直接点击顶栏按钮呼出。
+        </div>
+
         <div class="mt-3.5 flex flex-wrap items-center justify-between gap-2">
-          <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              v-if="showReopenCoachButton"
+              type="button"
+              class="linear-btn-ghost rounded-md px-3 py-1.5 text-xs font-medium"
+              @click="reopenCoachDrawer"
+            >
+              重新打开教练
+            </button>
             <button
               v-if="showAutoExecuteButton"
               type="button"

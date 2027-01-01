@@ -7,6 +7,8 @@ import {
   contrastRatio,
 } from '@/components/themeTokens'
 import {
+  COACH_COPILOT_BUTTON_SELECTOR,
+  COACH_COPILOT_DRAWER_SELECTOR,
   TOUR_AUTO_ACTION_TIMEOUT_MS,
   TOUR_TARGET_GRACE_MS,
   canGoPrevious,
@@ -29,6 +31,7 @@ import {
   rectsEqual,
   resolveTargetPresence,
   resolveTourKeyAction,
+  shouldOpenCoachDrawer,
   shouldTryHeatmap3d,
   skipMissingTarget,
   startTour,
@@ -39,6 +42,19 @@ import {
 import { DEMO_TOUR_STEPS } from '@/components/tour/demoTourScript'
 
 const EXISTING_ROUTE_PATHS = ['/', '/trainer', '/review', '/analytics', '/plan']
+const TOTAL_TOUR_STEPS = 10
+const EXPECTED_TOUR_ROUTES = [
+  '/',
+  '/',
+  '/',
+  '/trainer',
+  '/trainer',
+  '/review',
+  '/review',
+  '/analytics',
+  '/plan',
+  '/',
+]
 
 function readFrontendFile(relativePath: string): string {
   return readFileSync(resolve(__dirname, '..', relativePath), 'utf-8')
@@ -58,21 +74,18 @@ function collectVueFiles(dir: string): string[] {
   return files
 }
 
-function activeState(currentIndex = 0, totalSteps = 6): DemoTourState {
+function activeState(currentIndex = 0, totalSteps = TOTAL_TOUR_STEPS): DemoTourState {
   return startTour(createTourState(totalSteps), currentIndex)
 }
 
 describe('demoTourScript preset script contract', () => {
-  it('defines 6 ordered steps across existing routes with required shape', () => {
-    expect(DEMO_TOUR_STEPS).toHaveLength(6)
-    expect(DEMO_TOUR_STEPS.map((step) => step.route)).toEqual([
-      '/',
-      '/',
-      '/trainer',
-      '/review',
-      '/analytics',
-      '/plan',
-    ])
+  it('defines 10 ordered steps across existing routes with required shape', () => {
+    expect(DEMO_TOUR_STEPS).toHaveLength(TOTAL_TOUR_STEPS)
+    expect(DEMO_TOUR_STEPS.map((step) => step.route)).toEqual(EXPECTED_TOUR_ROUTES)
+    // Every existing page route is covered with zero omissions.
+    for (const routePath of EXISTING_ROUTE_PATHS) {
+      expect(EXPECTED_TOUR_ROUTES).toContain(routePath)
+    }
 
     for (const step of DEMO_TOUR_STEPS) {
       expect(EXISTING_ROUTE_PATHS).toContain(step.route)
@@ -98,7 +111,8 @@ describe('demoTourScript preset script contract', () => {
   it('marks only step 2 as manual capsule flow and step 1 as 3D heatmap step', () => {
     expect(isManualCapsuleStep(DEMO_TOUR_STEPS[0] ?? null)).toBe(false)
     expect(isManualCapsuleStep(DEMO_TOUR_STEPS[1] ?? null)).toBe(true)
-    expect(isManualCapsuleStep(DEMO_TOUR_STEPS[5] ?? null)).toBe(false)
+    expect(isManualCapsuleStep(DEMO_TOUR_STEPS[2] ?? null)).toBe(false)
+    expect(isManualCapsuleStep(DEMO_TOUR_STEPS[9] ?? null)).toBe(false)
     expect(
       isManualCapsuleStep({
         route: '/',
@@ -113,6 +127,54 @@ describe('demoTourScript preset script contract', () => {
     expect(shouldTryHeatmap3d(DEMO_TOUR_STEPS[0] ?? null)).toBe(true)
     expect(shouldTryHeatmap3d(DEMO_TOUR_STEPS[1] ?? null)).toBe(false)
     expect(shouldTryHeatmap3d(null)).toBe(false)
+  })
+
+  it('reserves the final step for the coach copilot drawer and opens it for that step only', () => {
+    const drawerStepIndex = DEMO_TOUR_STEPS.findIndex((step) =>
+      shouldOpenCoachDrawer(step),
+    )
+    expect(drawerStepIndex).toBe(TOTAL_TOUR_STEPS - 1)
+    expect(DEMO_TOUR_STEPS[drawerStepIndex]?.route).toBe('/')
+    expect(DEMO_TOUR_STEPS[drawerStepIndex]?.targetSelector).toBe(
+      COACH_COPILOT_DRAWER_SELECTOR,
+    )
+    for (let index = 0; index < DEMO_TOUR_STEPS.length; index += 1) {
+      if (index === drawerStepIndex) continue
+      expect(
+        shouldOpenCoachDrawer(DEMO_TOUR_STEPS[index] ?? null),
+        `step ${index + 1} must not open the coach drawer`,
+      ).toBe(false)
+    }
+    expect(shouldOpenCoachDrawer(null)).toBe(false)
+    expect(COACH_COPILOT_BUTTON_SELECTOR).toBe('[data-tour="coach-copilot-button"]')
+    expect(COACH_COPILOT_DRAWER_SELECTOR).toBe('[data-tour="coach-copilot-drawer"]')
+  })
+
+  it('threads all five new core features into the 10-step closed loop', () => {
+    const selectorOf = (index: number): string =>
+      DEMO_TOUR_STEPS[index]?.targetSelector ?? ''
+
+    // Step 3: today-plan continuous workout flow + adaptive rest (FR-19)
+    expect(selectorOf(2)).toContain('data-tour="today-plan-card"')
+    expect(selectorOf(2)).toContain('data-tour="workout-flow-entry"')
+    // Step 5: force trail + ghost reference HUD toggles and angle scope (FR-17)
+    expect(selectorOf(4)).toContain('data-tour="trainer-hud-toggles"')
+    expect(selectorOf(4)).toContain('data-tour="trainer-angle-scope"')
+    // Step 6: rep-level video sync unioned with timeline and snapshot (FR-18)
+    expect(selectorOf(5)).toContain('data-tour="review-video-sync"')
+    expect(selectorOf(5)).toContain('data-tour="review-timeline"')
+    expect(selectorOf(5)).toContain('data-tour="review-snapshot"')
+    // Step 7: cross-session comparison and review report export (FR-15/FR-18)
+    expect(selectorOf(6)).toContain('data-tour="review-comparison"')
+    expect(selectorOf(6)).toContain('data-tour="review-export-report"')
+    // Step 8: analytics export report (FR-15)
+    expect(selectorOf(7)).toContain('data-tour="risk-alerts"')
+    expect(selectorOf(7)).toContain('data-tour="dual-track-trend"')
+    expect(selectorOf(7)).toContain('data-tour="analytics-export-report"')
+    // Step 9: weekly plan generator retained
+    expect(selectorOf(8)).toContain('data-tour="weekly-plan-generator"')
+    // Step 10: global coach copilot drawer (FR-16)
+    expect(selectorOf(9)).toContain('data-tour="coach-copilot-drawer"')
   })
 
   it('keeps every data-tour token in script selectors present in Vue source files', () => {
@@ -163,7 +225,11 @@ describe('demoTourScript preset script contract', () => {
 
 describe('demoTourMachine state transitions', () => {
   it('creates inactive state with normalized step totals', () => {
-    expect(createTourState(6)).toEqual({ isActive: false, currentIndex: 0, totalSteps: 6 })
+    expect(createTourState(TOTAL_TOUR_STEPS)).toEqual({
+      isActive: false,
+      currentIndex: 0,
+      totalSteps: TOTAL_TOUR_STEPS,
+    })
     expect(createTourState(0).totalSteps).toBe(0)
     expect(createTourState(-4).totalSteps).toBe(0)
     expect(createTourState(3.8).totalSteps).toBe(3)
@@ -172,11 +238,15 @@ describe('demoTourMachine state transitions', () => {
   })
 
   it('starts from index 0 by default, clamps startIndex, handles empty scripts', () => {
-    const initial = createTourState(6)
-    expect(startTour(initial)).toEqual({ isActive: true, currentIndex: 0, totalSteps: 6 })
+    const initial = createTourState(TOTAL_TOUR_STEPS)
+    expect(startTour(initial)).toEqual({
+      isActive: true,
+      currentIndex: 0,
+      totalSteps: TOTAL_TOUR_STEPS,
+    })
     expect(startTour(initial, 2).currentIndex).toBe(2)
     expect(startTour(initial, -5).currentIndex).toBe(0)
-    expect(startTour(initial, 99).currentIndex).toBe(5)
+    expect(startTour(initial, 99).currentIndex).toBe(TOTAL_TOUR_STEPS - 1)
     expect(startTour(initial, Number.NaN).currentIndex).toBe(0)
     expect(startTour(createTourState(0))).toEqual({
       isActive: false,
@@ -187,19 +257,20 @@ describe('demoTourMachine state transitions', () => {
   })
 
   it('advances step by step and exits cleanly after the last step', () => {
-    let state = startTour(createTourState(6))
+    let state = startTour(createTourState(TOTAL_TOUR_STEPS))
     expect(isFirstStep(state)).toBe(true)
     expect(canGoPrevious(state)).toBe(false)
-    expect(formatTourProgressLabel(state)).toBe('第 1 / 6 步')
+    expect(formatTourProgressLabel(state)).toBe('第 1 / 10 步')
 
-    for (let expected = 1; expected <= 5; expected += 1) {
+    for (let expected = 1; expected <= TOTAL_TOUR_STEPS - 1; expected += 1) {
       state = goNextStep(state)
       expect(state.isActive).toBe(true)
       expect(state.currentIndex).toBe(expected)
       expect(canGoPrevious(state)).toBe(true)
+      expect(formatTourProgressLabel(state)).toBe(`第 ${expected + 1} / 10 步`)
     }
     expect(isLastStep(state)).toBe(true)
-    expect(formatTourProgressLabel(state)).toBe('第 6 / 6 步')
+    expect(formatTourProgressLabel(state)).toBe('第 10 / 10 步')
 
     const finished = goNextStep(state)
     expect(finished.isActive).toBe(false)
@@ -228,7 +299,7 @@ describe('demoTourMachine state transitions', () => {
     expect(jumped.currentIndex).toBe(4)
     expect(jumped.isActive).toBe(true)
     expect(state.currentIndex).toBe(0)
-    expect(goToTourStep(state, 99).currentIndex).toBe(5)
+    expect(goToTourStep(state, 99).currentIndex).toBe(TOTAL_TOUR_STEPS - 1)
     expect(goToTourStep(state, -2).currentIndex).toBe(0)
     expect(goToTourStep(state, Number.NaN).currentIndex).toBe(0)
   })
@@ -238,28 +309,32 @@ describe('demoTourMachine state transitions', () => {
     expect(skipMissingTarget(state, false)).toBe(state)
     expect(skipMissingTarget(state, true).currentIndex).toBe(2)
 
-    const lastMissing = activeState(5)
+    const lastMissing = activeState(TOTAL_TOUR_STEPS - 1)
     const afterLastSkip = skipMissingTarget(lastMissing, true)
     expect(afterLastSkip.isActive).toBe(false)
 
-    let walk = startTour(createTourState(6))
+    let walk = startTour(createTourState(TOTAL_TOUR_STEPS))
     let guard = 0
     while (walk.isActive && guard < 20) {
       walk = skipMissingTarget(walk, true)
       guard += 1
     }
-    expect(guard).toBe(6)
+    expect(guard).toBe(TOTAL_TOUR_STEPS)
     expect(walk.isActive).toBe(false)
   })
 
-  it('walks the full 6-step closed loop including mixed manual and missing steps', () => {
+  it('walks the full 10-step closed loop including mixed manual and missing steps', () => {
     let state = startTour(createTourState(DEMO_TOUR_STEPS.length))
     const visitedRoutes: string[] = []
+    const visitedTitles: string[] = []
 
     while (state.isActive) {
       const step = getCurrentStep(DEMO_TOUR_STEPS, state)
       expect(step).not.toBeNull()
-      if (step) visitedRoutes.push(step.route)
+      if (step) {
+        visitedRoutes.push(step.route)
+        visitedTitles.push(step.title)
+      }
 
       if (state.currentIndex === 2) {
         // Simulate locating grace expired with target absent -> explicit missing skip
@@ -271,11 +346,13 @@ describe('demoTourMachine state transitions', () => {
       }
     }
 
-    expect(visitedRoutes).toEqual(['/', '/', '/trainer', '/review', '/analytics', '/plan'])
+    expect(visitedRoutes).toEqual(EXPECTED_TOUR_ROUTES)
+    expect(visitedTitles).toHaveLength(TOTAL_TOUR_STEPS)
+    expect(new Set(visitedTitles).size).toBe(TOTAL_TOUR_STEPS)
   })
 
   it('resolves current step and exit action safely', () => {
-    const state = activeState(2)
+    const state = activeState(3)
     expect(getCurrentStep(DEMO_TOUR_STEPS, state)?.route).toBe('/trainer')
     const exited = exitTour(state)
     expect(exited.isActive).toBe(false)
@@ -320,8 +397,8 @@ describe('keyboard mapping, presence grace window and auto-action helpers', () =
     expect(getNextButtonLabel(activeState(0), 'located')).toBe('下一步')
     expect(getNextButtonLabel(activeState(0), 'locating')).toBe('下一步')
     expect(getNextButtonLabel(activeState(0), 'missing')).toBe('跳过此步')
-    expect(getNextButtonLabel(activeState(5), 'located')).toBe('完成导览')
-    expect(getNextButtonLabel(activeState(5), 'missing')).toBe('跳过并结束')
+    expect(getNextButtonLabel(activeState(TOTAL_TOUR_STEPS - 1), 'located')).toBe('完成导览')
+    expect(getNextButtonLabel(activeState(TOTAL_TOUR_STEPS - 1), 'missing')).toBe('跳过并结束')
   })
 })
 
@@ -471,6 +548,59 @@ describe('spotlight and bubble viewport geometry', () => {
     expect(rectsEqual(a, null)).toBe(false)
     expect(rectListEquals([a], [{ x: 10.1, y: 10, width: 100, height: 50 }])).toBe(true)
     expect(rectListEquals([a], [])).toBe(false)
+  })
+})
+
+describe('coach copilot drawer lifecycle wiring', () => {
+  it('opens the drawer only for steps whose target is the drawer itself', () => {
+    expect(shouldOpenCoachDrawer(null)).toBe(false)
+    expect(
+      shouldOpenCoachDrawer({
+        route: '/',
+        targetSelector: '[data-tour="coach-copilot-drawer"]',
+        title: '测试',
+        body: '测试',
+      }),
+    ).toBe(true)
+    expect(
+      shouldOpenCoachDrawer({
+        route: '/',
+        targetSelector: '[data-tour="state-capsule"], [data-tour="plan-diff"]',
+        title: '测试',
+        body: '测试',
+      }),
+    ).toBe(false)
+    expect(DEMO_TOUR_STEPS.filter((step) => shouldOpenCoachDrawer(step))).toHaveLength(1)
+    expect(DEMO_TOUR_STEPS[9]?.targetSelector).toBe(COACH_COPILOT_DRAWER_SELECTOR)
+  })
+
+  it('keeps overlay layers above the drawer and controls its open/close lifecycle', () => {
+    const overlay = readFrontendFile('src/components/tour/DemoTourOverlay.vue')
+    const drawer = readFrontendFile('src/components/CoachCopilotDrawer.vue')
+    const topBar = readFrontendFile('src/components/TopSandboxBar.vue')
+
+    expect(drawer).toContain('data-tour="coach-copilot-drawer"')
+    expect(drawer).toContain('z-50')
+    expect(topBar).toContain('data-tour="coach-copilot-button"')
+
+    expect(overlay).toContain("import { useCoachStore } from '@/stores/coachStore'")
+    expect(overlay).toContain('const coachStore = useCoachStore()')
+    expect(overlay).toContain('openedCoachDrawerByTour')
+    expect(overlay).toContain('shouldOpenCoachDrawer(step)')
+    expect(overlay).toContain('coachStore.openDrawer()')
+    expect(overlay).toContain('coachStore.closeDrawer()')
+    expect(overlay).toContain('COACH_COPILOT_BUTTON_SELECTOR')
+    expect(overlay).toContain('showReopenCoachButton')
+    expect(overlay).toContain('reopenCoachDrawer')
+    expect(overlay).toContain('重新打开教练')
+    // Release helper is invoked on step leave, close, external deactivate and unmount.
+    const releases = overlay.match(/releaseTourOpenedDrawer\(\)/g) ?? []
+    expect(releases.length).toBeGreaterThanOrEqual(4)
+
+    // Overlay layers must stay above the z-50 coach drawer.
+    expect(overlay).toContain('z-[100]')
+    expect(overlay).toContain('z-[101]')
+    expect(overlay).toContain('z-[110]')
   })
 })
 

@@ -158,7 +158,7 @@ defineExpose({ triggerLocalVideoPicker })
     </div>
 
     <!-- Lab-grade HUD Overlay Toggles -->
-    <div class="flex flex-wrap items-center justify-between gap-2">
+    <div data-tour="trainer-hud-toggles" class="flex flex-wrap items-center justify-between gap-2">
       <div class="flex flex-wrap items-center gap-2">
         <span class="text-[13px] font-semibold text-linear-ink">画面叠加层</span>
         <div

@@ -470,7 +470,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="linear-card rounded-xl p-4">
+  <section data-tour="trainer-angle-scope" class="linear-card rounded-xl p-4">
     <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
       <div class="flex min-w-0 items-center gap-1.5">
         <h3 class="whitespace-nowrap text-[13px] font-semibold tracking-[-0.01em] text-linear-ink">

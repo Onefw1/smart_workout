@@ -738,6 +738,7 @@ onBeforeUnmount(() => {
       <div class="grid grid-cols-1 gap-4 xl:grid-cols-12">
         <!-- Left: Today Plan Summary Card (Linear Issue-List Aesthetics) -->
         <article
+          data-tour="today-plan-card"
           class="linear-card stagger-card flex flex-col justify-between rounded-xl p-4 xl:col-span-5"
           :style="{ '--stagger-index': 4 }"
         >
@@ -851,6 +852,7 @@ onBeforeUnmount(() => {
               </button>
               <button
                 type="button"
+                data-tour="workout-flow-entry"
                 class="linear-btn-primary rounded-lg px-3.5 py-1.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-45"
                 :disabled="!canStartTodayFlow"
                 :title="!canStartTodayFlow ? '今日为休息日或暂无可执行动作' : undefined"

@@ -185,6 +185,7 @@ function isDiscarding(messageId: string): boolean {
         />
         <aside
           id="coach-copilot-drawer"
+          data-tour="coach-copilot-drawer"
           class="relative flex h-full w-full max-w-[460px] flex-col border-l border-tint/[0.1] bg-linear-panel shadow-2xl"
           role="dialog"
           aria-modal="true"

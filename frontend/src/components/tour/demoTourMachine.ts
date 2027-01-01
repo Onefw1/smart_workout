@@ -49,6 +49,8 @@ export const STATE_CAPSULE_TOUR_SELECTOR = '[data-tour="state-capsule"]'
 export const PLAN_DIFF_TOUR_SELECTOR = '[data-tour="plan-diff"]'
 export const DASHBOARD_HEATMAP_TOUR_SELECTOR = '[data-tour="dashboard-heatmap"]'
 export const HEATMAP_3D_TOGGLE_SELECTOR = '[data-tour="heatmap-3d-toggle"]'
+export const COACH_COPILOT_BUTTON_SELECTOR = '[data-tour="coach-copilot-button"]'
+export const COACH_COPILOT_DRAWER_SELECTOR = '[data-tour="coach-copilot-drawer"]'
 
 function normalizeTotalSteps(totalSteps: number): number {
   if (!Number.isFinite(totalSteps)) return 0
@@ -173,6 +175,16 @@ export function isManualCapsuleStep(step: DemoTourStep | null): boolean {
 
 export function shouldTryHeatmap3d(step: DemoTourStep | null): boolean {
   return Boolean(step && step.targetSelector.includes(DASHBOARD_HEATMAP_TOUR_SELECTOR))
+}
+
+/**
+ * Pure predicate: whether the tour must open the global coach copilot drawer
+ * for the given step so its spotlight can land on the drawer itself.
+ */
+export function shouldOpenCoachDrawer(step: DemoTourStep | null): boolean {
+  return Boolean(
+    step && step.targetSelector.includes(COACH_COPILOT_DRAWER_SELECTOR),
+  )
 }
 
 export function isAutoActionPending(
