@@ -10,6 +10,8 @@ const props = defineProps<{
   uploadedFileName: string | null
   showTrail: boolean
   showGhostGuide: boolean
+  /** When true, flow-controlled actions/source are locked while the visual HUD stays usable. */
+  flowLocked?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -26,14 +28,17 @@ const fileInputRef = ref<HTMLInputElement | null>(null)
 const activeStrategy = computed(() => getExerciseStrategy(props.exerciseCode))
 
 function switchToSandboxPreset(): void {
+  if (props.flowLocked) return
   emit('switch-sandbox-preset')
 }
 
 function switchToCamera(): void {
+  if (props.flowLocked) return
   emit('switch-camera')
 }
 
 function triggerLocalVideoPicker(): void {
+  if (props.flowLocked) return
   fileInputRef.value?.click()
 }
 
@@ -50,6 +55,7 @@ function handleResetSet(): void {
 }
 
 function switchExercise(nextExercise: VisionExerciseCode): void {
+  if (props.flowLocked) return
   emit('select-exercise', nextExercise)
 }
 
@@ -70,6 +76,13 @@ defineExpose({ triggerLocalVideoPicker })
       <div class="flex flex-wrap items-center gap-2">
         <h2 class="text-[13px] font-semibold text-linear-ink">训练动作与机位</h2>
         <span
+          v-if="flowLocked"
+          class="rounded-md border border-athletic-amber/40 bg-athletic-amber/[0.1] px-2 py-0.5 text-[11px] font-medium text-amber-200"
+          title="连贯课表模式下由今日课表自动切换动作、目标次数与视频输入源"
+        >
+          课表联动中
+        </span>
+        <span
           class="rounded-md border border-linear-accent/35 bg-linear-accent/[0.1] px-2 py-0.5 text-[11px] font-medium text-indigo-200"
         >
           推荐机位：{{ activeStrategy.recommendedViewLabel }}
@@ -89,24 +102,28 @@ defineExpose({ triggerLocalVideoPicker })
         >
           <button
             type="button"
-            class="rounded-md px-2.5 py-1 text-xs font-medium transition"
+            :disabled="flowLocked"
+            class="rounded-md px-2.5 py-1 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-45"
             :class="
               sourceMode === 'sandbox_preset'
                 ? 'bg-linear-accent/20 text-indigo-100 ring-1 ring-linear-accent/45'
                 : 'text-linear-muted hover:text-linear-ink'
             "
+            :title="flowLocked ? '课表联动中，视频输入源由课表流程自动管理' : undefined"
             @click="switchToSandboxPreset"
           >
             沙盒预录视频流
           </button>
           <button
             type="button"
-            class="rounded-md px-2.5 py-1 text-xs font-medium transition"
+            :disabled="flowLocked"
+            class="rounded-md px-2.5 py-1 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-45"
             :class="
               sourceMode === 'camera'
                 ? 'bg-linear-accent/20 text-indigo-100 ring-1 ring-linear-accent/45'
                 : 'text-linear-muted hover:text-linear-ink'
             "
+            :title="flowLocked ? '课表联动中，视频输入源由课表流程自动管理' : undefined"
             @click="switchToCamera"
           >
             实时摄像头流
@@ -122,7 +139,9 @@ defineExpose({ triggerLocalVideoPicker })
         />
         <button
           type="button"
-          class="linear-btn-ghost rounded-md px-2.5 py-1.5 text-xs font-medium"
+          class="linear-btn-ghost rounded-md px-2.5 py-1.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-45"
+          :disabled="flowLocked"
+          :title="flowLocked ? '课表联动中，视频输入源由课表流程自动管理' : undefined"
           @click="triggerLocalVideoPicker"
         >
           {{ uploadedFileName ? `本地视频: ${uploadedFileName.slice(0, 14)}` : '上传本地视频' }}
@@ -191,13 +210,15 @@ defineExpose({ triggerLocalVideoPicker })
         v-for="item in EXERCISE_STRATEGY_LIST"
         :key="item.code"
         type="button"
+        :disabled="flowLocked"
         :aria-pressed="exerciseCode === item.code"
-        class="flex flex-col justify-between rounded-lg border px-3 py-2 text-left transition"
+        class="flex flex-col justify-between rounded-lg border px-3 py-2 text-left transition disabled:cursor-not-allowed"
         :class="
           exerciseCode === item.code
             ? 'border-linear-accent/60 bg-linear-accent/[0.14] text-linear-ink shadow-inset-highlight'
             : 'border-tint/[0.06] bg-linear-panel text-linear-muted hover:border-tint/[0.12] hover:bg-linear-hover hover:text-linear-ink'
         "
+        :title="flowLocked ? '连贯课表模式下由今日课表自动切换动作' : undefined"
         @click="switchExercise(item.code)"
       >
         <div class="flex items-center justify-between gap-1.5">

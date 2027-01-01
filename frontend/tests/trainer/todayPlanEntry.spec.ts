@@ -19,6 +19,20 @@ describe('Trainer page embedded today-plan flow entry (FR-19 / AC-19-2)', () => 
     expect(trainerSource).toContain("query: { mode: 'workout' }")
     expect(trainerSource).toContain('await syncFlowRunnerToCurrentStep()')
     expect(trainerSource).toContain('void loadTodayPlan()')
+    // Unified trainer workbench: control strip + telemetry stay visible during flow mode.
+    expect(trainerSource).toContain(':flow-locked="isWorkoutFlowMode"')
+    expect(trainerSource).toContain('class="xl:col-span-8"')
+    expect(trainerSource).not.toContain('v-show="showTelemetryRail"')
+    expect(trainerSource).not.toMatch(/<TrainerControlStrip[\s\S]{0,120}v-if="!isWorkoutFlowMode"/)
+  })
+
+  it('locks conflicting manual switches in the trainer control strip while flow mode is active', () => {
+    const controlStripSource = readSrc('components/trainer/TrainerControlStrip.vue')
+
+    expect(controlStripSource).toContain('flowLocked?: boolean')
+    expect(controlStripSource).toContain('课表联动中')
+    expect(controlStripSource).toContain(':disabled="flowLocked"')
+    expect(controlStripSource).toContain('if (props.flowLocked) return')
   })
 
   it('exposes the primary start button, disables it for rest/empty plans and supports retry', () => {

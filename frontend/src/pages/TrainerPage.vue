@@ -148,7 +148,6 @@ const isFlowVisualActive = computed(() =>
   ),
 )
 const stageVisible = computed(() => !isWorkoutFlowMode.value || isFlowVisualActive.value)
-const showTelemetryRail = computed(() => !isWorkoutFlowMode.value || isFlowVisualActive.value)
 const flowRestPlan = computed(() =>
   flow.value && flow.value.phase === 'resting' ? flow.value.lastRest : null,
 )
@@ -759,9 +758,9 @@ onBeforeUnmount(() => {
       @retry="loadTodayPlan"
     />
 
-    <!-- Top Control Strip: free single-action mode only (hidden during immersive flow) -->
+    <!-- Top Control Strip: always visible in the unified trainer workbench;
+         flow mode locks conflicting manual switches while keeping the visual HUD usable -->
     <TrainerControlStrip
-      v-if="!isWorkoutFlowMode"
       ref="controlStripRef"
       class="stagger-card"
       :style="{ '--stagger-index': 0 }"
@@ -770,6 +769,7 @@ onBeforeUnmount(() => {
       :uploaded-file-name="uploadedFileName"
       :show-trail="showTrail"
       :show-ghost-guide="showGhostGuide"
+      :flow-locked="isWorkoutFlowMode"
       @select-exercise="switchExercise"
       @switch-sandbox-preset="switchToSandboxPreset"
       @switch-camera="switchToCamera"
@@ -779,7 +779,16 @@ onBeforeUnmount(() => {
       @toggle-ghost-guide="handleToggleGhostGuide"
     >
       <template #target-reps>
+        <span
+          v-if="isWorkoutFlowMode"
+          class="inline-flex items-center gap-1.5 rounded-md border border-tint/[0.08] bg-linear-panel px-2.5 py-1 text-xs text-linear-muted"
+          title="连贯课表模式下目标次数由当前步骤自动同步"
+        >
+          目标次数
+          <strong class="font-mono tabular-nums text-linear-ink">{{ targetReps }}</strong>
+        </span>
         <NumericStepperInput
+          v-else
           :model-value="targetReps"
           :min="1"
           :max="30"
@@ -876,7 +885,7 @@ onBeforeUnmount(() => {
       <RestCountdownOverlay
         v-if="isFlowResting && flowRestPlan"
         :key="flowRestKey"
-        class="xl:col-span-12"
+        class="xl:col-span-8"
         :rest-plan="flowRestPlan"
         :previous-record="flowPreviousRecord"
         :next-step="flowNextStep"
@@ -891,7 +900,7 @@ onBeforeUnmount(() => {
       <WorkoutFlowAuxCard
         v-if="isFlowNonVisionActive && flowCurrentStep"
         :key="flowCurrentStep.stepId"
-        class="xl:col-span-12"
+        class="xl:col-span-8"
         :step="flowCurrentStep"
         :target-reps="flowCurrentTargetReps ?? flowCurrentStep.targetReps"
         @complete="handleAuxComplete"
@@ -899,7 +908,6 @@ onBeforeUnmount(() => {
       />
 
       <TrainerTelemetryRail
-        v-show="showTelemetryRail"
         :telemetry="telemetry"
         :target-reps="targetReps"
         :formatted-elapsed="formattedElapsed"
