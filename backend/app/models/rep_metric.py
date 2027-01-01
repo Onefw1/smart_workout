@@ -44,6 +44,19 @@ class RepMetric(Base):
             "(snapshot_size_bytes > 0 AND snapshot_size_bytes <= 153600)",
             name="ck_rep_metrics_snapshot_size_bytes",
         ),
+        CheckConstraint(
+            "start_offset_ms IS NULL OR start_offset_ms >= 0",
+            name="ck_rep_metrics_start_offset_ms",
+        ),
+        CheckConstraint(
+            "end_offset_ms IS NULL OR end_offset_ms >= 0",
+            name="ck_rep_metrics_end_offset_ms",
+        ),
+        CheckConstraint(
+            "start_offset_ms IS NULL OR end_offset_ms IS NULL "
+            "OR end_offset_ms >= start_offset_ms",
+            name="ck_rep_metrics_offset_range",
+        ),
         Index("idx_rep_metrics_session_rep", "session_id", "rep_index"),
     )
 
@@ -79,5 +92,7 @@ class RepMetric(Base):
     snapshot_data_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     snapshot_mime_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
     snapshot_size_bytes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    start_offset_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    end_offset_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     session: Mapped["TrainingSession"] = relationship(back_populates="rep_metrics")

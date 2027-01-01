@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.schemas.enums import (
     FormErrorCode,
@@ -38,6 +38,18 @@ class RepMetricInput(BaseModel):
     error_codes: list[FormErrorCode]
     angle_deviations: list[AngleDeviation]
     snapshot_data_url: str | None = None
+    start_offset_ms: int | None = Field(default=None, ge=0)
+    end_offset_ms: int | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def validate_timing_offsets(self) -> "RepMetricInput":
+        if (
+            self.start_offset_ms is not None
+            and self.end_offset_ms is not None
+            and self.end_offset_ms < self.start_offset_ms
+        ):
+            raise ValueError("end_offset_ms 必须大于或等于 start_offset_ms")
+        return self
 
 
 class SessionCreateRequest(BaseModel):
@@ -84,6 +96,8 @@ class RepMetricDetail(BaseModel):
     snapshot_data_url: str | None
     snapshot_path: str | None
     snapshot_size_bytes: int | None = Field(default=None, ge=1, le=153600)
+    start_offset_ms: int | None = Field(default=None, ge=0)
+    end_offset_ms: int | None = Field(default=None, ge=0)
 
 
 class SessionSummaryItem(BaseModel):

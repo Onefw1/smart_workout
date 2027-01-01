@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: smart-fitness-coach API
-  version: 1.5.0
+  version: 1.6.0
   summary: 智能健身 Web 系统前后端唯一 API 契约（SSOT）
   description: |
     本契约是 `smart-fitness-coach` 前后端交互的唯一事实来源，严格对应
@@ -1780,6 +1780,20 @@ components:
           description: |
             离屏 Canvas 异常骨骼叠加抓拍图（Base64 Data URL，支持 image/jpeg 或 image/webp）。
             单组所有 rep 中非空抓拍总数 <= 5，单张解码后 <= 153600 字节（150 KB）。
+        start_offset_ms:
+          type: [integer, 'null']
+          minimum: 0
+          default: null
+          description: |
+            可选：本次动作相对本组有效起始（实时摄像头为点击「开始记录」时刻）的起点毫秒偏移，
+            基于剔除暂停区间的有效帧时间戳换算；旧客户端省略或传 null 时后端按 null 持久化。
+        end_offset_ms:
+          type: [integer, 'null']
+          minimum: 0
+          default: null
+          description: |
+            可选：本次动作相对本组有效起始的终点毫秒偏移；与 start_offset_ms 均非空时
+            必须满足 end_offset_ms >= start_offset_ms，否则返回 HTTP 422 VALIDATION_ERROR。
 
     SessionCreateRequest:
       type: object
@@ -1917,6 +1931,16 @@ components:
           type: [integer, 'null']
           minimum: 1
           maximum: 153600
+        start_offset_ms:
+          type: [integer, 'null']
+          minimum: 0
+          default: null
+          description: 本次动作相对本组有效起始的起点毫秒偏移；历史种子会话与旧记录为 null
+        end_offset_ms:
+          type: [integer, 'null']
+          minimum: 0
+          default: null
+          description: 本次动作相对本组有效起始的终点毫秒偏移；历史种子会话与旧记录为 null
 
     SessionSummaryItem:
       type: object

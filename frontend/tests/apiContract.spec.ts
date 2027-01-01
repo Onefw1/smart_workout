@@ -324,7 +324,7 @@ describe('API contract alignment (api-schema.yaml)', () => {
     const spec = yaml.load(readFileSync(schemaPath, 'utf-8')) as OpenApiSpec
     const schemas = spec.components.schemas
 
-    expect(spec.info?.version).toBe('1.5.0')
+    expect(spec.info?.version).toBe('1.6.0')
     expect(spec.tags?.some((tag) => tag.name === 'Coach')).toBe(true)
 
     const chatOp = spec.paths['/api/v1/coach/chat']?.post
@@ -377,6 +377,27 @@ describe('API contract alignment (api-schema.yaml)', () => {
     expect(responseSchema?.properties?.follow_up_prompts?.maxItems).toBe(3)
     expect(schemas.CoachIntent?.enum).toEqual([...COACH_INTENTS])
     expect(schemas.CoachCitationKind?.enum).toEqual([...COACH_CITATION_KINDS])
+  })
+
+  it('defines v1.6.0 optional rep timing offsets on RepMetricInput and RepMetricDetail', () => {
+    const schemaPath = resolve(__dirname, '../../docs/contracts/api-schema.yaml')
+    const spec = yaml.load(readFileSync(schemaPath, 'utf-8')) as OpenApiSpec
+    const schemas = spec.components.schemas
+
+    expect(spec.info?.version).toBe('1.6.0')
+    for (const schemaName of ['RepMetricInput', 'RepMetricDetail'] as const) {
+      const schema = schemas[schemaName]
+      expect(schema?.properties, `${schemaName} missing properties`).toBeDefined()
+      expect(schema?.required ?? []).not.toContain('start_offset_ms')
+      expect(schema?.required ?? []).not.toContain('end_offset_ms')
+      for (const field of ['start_offset_ms', 'end_offset_ms']) {
+        const property = schema?.properties?.[field]
+        expect(property, `${schemaName} missing ${field}`).toBeDefined()
+        expect(property?.type).toEqual(['integer', 'null'])
+        expect(property?.minimum).toBe(0)
+        expect(property?.default).toBeNull()
+      }
+    }
   })
 
   it('parses successful responses and ErrorResponse envelopes in httpClient', async () => {

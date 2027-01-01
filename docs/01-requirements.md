@@ -1,6 +1,6 @@
 # 01 — 项目需求分析 (`smart-fitness-coach`)
 
-- **文档版本**：v1.7（个人画像头像档案 + 小红书攻略提纯与 7 天周计划生成闭环 + 一键直接下载 A4 专业级评估报告 PDF 版 + 上下文感知 AI 运动教练对话抽屉 + 运动科学实验室级 HUD：关节发力轨迹尾迹与 AR 幽灵标准参考线）
+- **文档版本**：v1.8（个人画像头像档案 + 小红书攻略提纯与 7 天周计划生成闭环 + 一键直接下载 A4 专业级评估报告 PDF 版 + 上下文感知 AI 运动教练对话抽屉 + 运动科学实验室级 HUD：关节发力轨迹尾迹与 AR 幽灵标准参考线 + 复盘页「录像 × 时间轴」帧级联动、0.5x 慢放切片循环回放与同动作跨会话进步对比）
 - **项目名称**：`smart-fitness-coach`（智能健身 Web 系统）
 - **开发模式**：文档驱动开发（Spec-Driven Development, SDD）
 - **技术基线**：
@@ -55,7 +55,7 @@
 
 ---
 
-## 3. 功能需求清单（`FR-01` ~ `FR-17`）
+## 3. 功能需求清单（`FR-01` ~ `FR-18`）
 
 ### 3.1 全局沙盒控制
 
@@ -288,6 +288,22 @@
 - **渲染层级与交互开关**：
   - Overlay 渲染严格按「底层：AR 幽灵参考线/安全包络 → 中层：语义骨骼与角度扇形 → 顶层：渐变粗细的发力轨迹尾迹与当前锚点光晕」顺序绘制，并统一正确处理 `mirrorX` 水平镜像；在 480p–720p 下仍满足 `NFR-01`（持续帧率 `≥ 24 FPS`）。
   - 工作台控制条新增两个默认开启的纯中文切换胶囊「发力轨迹」与「幽灵参考线」，并附 `InfoTip` 说明轨迹颜色含义（青蓝离心 / 绿向心 / 红代偿）与幽灵参考线作用；文案遵循纯中文极简规范，兼容亮色/暗黑双主题。
+
+### 3.10 练后诊断复盘增强：录像帧级联动与跨会话进步对比
+
+#### `FR-18` 复盘页「录像 × 时间轴」双向帧级联动、`0.5x` 慢动作切片循环回放与同动作跨会话双曲线进步对比
+- **逐次动作有效时间偏移采集与持久化**：
+  - 前端纯 TypeScript 聚合器 `RepMetricsAggregator` 在每个 rep 进入有效运动阶段（`beginRep`）时记录起点时间戳，在 `REP_COMPLETE`（`completeRep`）时记录终点时间戳，并仅使用调用方注入的有效帧时间戳（实时摄像头/预录视频均取自动剔除暂停区间的播放时钟）换算为相对本组有效起始（实时摄像头为点击「开始记录」时刻）的非负毫秒偏移 `startOffsetMs`、`endOffsetMs`，且强制保证 `endOffsetMs >= startOffsetMs`；归档提交时随 `RepMetricInput` 一并上传 `start_offset_ms`、`end_offset_ms`。
+  - 后端 `rep_metrics` 表新增可空列 `start_offset_ms`、`end_offset_ms` 及非负与大小关系检查约束，提供 PostgreSQL 兼容的 Alembic 迁移 `0006_add_rep_timing_offsets`（含完整 `downgrade()`）；`RepMetricInput` / `RepMetricDetail` 将两者定义为可选非负整数，`RepMetricInput` 在两者均非空时校验 `end_offset_ms >= start_offset_ms`（非法区间返回 HTTP `422`）；历史种子会话与旧客户端不传偏移量时字段返回 `null` 且完全兼容。
+- **纯 TS 复盘联动与对比计算模块 `reviewVideoSync.ts`**：
+  - 新增零 DOM / 零 Vue 依赖的纯 TypeScript 模块，提供：`resolveRepTimeWindows(reps, totalDurationMs)`（优先使用真实偏移；任一端为 `null` 时按各次 `duration_ms` 累加占比映射到 `totalDurationMs` 生成确定性估算窗口并标注 `isEstimated: true`）、`findRepIndexAtTimeMs(windows, currentTimeMs)`（按当前播放时间反查所在 `rep_index`）、`computeSliceBoundsSec(window, leadInMs = 500, tailOutMs = 300, maxDurationSec)`（计算带前导与尾随余量并钳位到视频时长的切片边界）与 `computeSessionComparisonSummary(current, baseline)`（汇总综合分差值、力竭拐点变化、异常次数变化与平均单次耗时变化）。
+- **录像回放工具条与双向联动（`SessionReviewPage.vue` + `RepTimelineChart.vue`）**：
+  - 当 `activeDetail.has_recording` 为真时，在录像回放卡片头部提供紧凑纯中文工具条：`0.5x 慢放` / `0.75x` / `1.0x 原速` 分段倍速按钮（切换后实时同步 `videoEl.playbackRate`）、「单次切片循环」开关按钮（开启后播放到选中 rep 的切片结束边界自动跳回该次切片起点循环回放），以及当前定位状态提示（如 `当前定位：第 8 次动作（00:18.2 – 00:21.4）`，旧数据估算时间窗需明确标注「估算时间窗」）。
+  - **图 → 视**：点击时间轴任意数据点（含异常红点与力竭拐点）或快速定位按钮时，视频自动将 `currentTime` 精准定位至该次动作起点前 `0.5s`（使用编程跳转锁避免反向 `timeupdate` 死循环），并同步更新选中 rep 与底部抓拍诊断面板。
+  - **视 → 图**：视频正常播放或用户手动拖动进度条时，按当前播放位置实时反查并高亮时间轴上对应 rep（`playingRepIndex`）；未开启单次切片循环时，底部抓拍详情面板随当前播放 rep 平滑联动切换。
+- **同动作跨会话进步对比**：
+  - 顶栏历史会话选择器旁新增「对比历史」下拉框，仅列出与当前 `activeDetail.exercise_code` 相同且 `session_id !== activeDetail.session_id` 的历史会话，默认「不对比」；切换角色、重置沙盒或切换当前会话时自动清空对比态。
+  - 选中对比会话后经 `getSessionReviewDetail` 加载对比数据：在 `RepTimelineChart.vue` 顶部呈现量化对比徽章条（综合分变化、力竭拐点变化、异常次数变化，文案如 `拐点推迟 +2 次`、`本次全程稳定`），在 ECharts 质量分曲线中以半透明虚线叠加「对比会话质量分」曲线并标注对比会话力竭拐点位置（虚线标注线），横轴按两次会话最大 rep 数自动对齐；两套主题下均保持清晰可读对比度。
 
 ---
 

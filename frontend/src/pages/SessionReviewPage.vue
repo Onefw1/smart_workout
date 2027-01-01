@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   downloadPdfBytes,
@@ -7,6 +7,13 @@ import {
 } from '@/components/report/reportCanvasRenderer'
 import { buildReportFileName, buildSessionReportModel } from '@/components/report/reportBuilder'
 import RepTimelineChart from '@/components/RepTimelineChart.vue'
+import {
+  computeSliceBoundsSec,
+  findRepIndexAtTimeMs,
+  formatOffsetClock,
+  resolveRepTimeWindows,
+  type RepTimeWindow,
+} from '@/components/reviewVideoSync'
 import {
   formatAngleUnit,
   formatDurationMs,
@@ -44,7 +51,45 @@ const errorMessage = ref<string | null>(null)
 const isExportingReport = ref(false)
 const reportError = ref<string | null>(null)
 
+// ---------- 录像回放：倍速、单次切片循环与帧级联动 ----------
+const reviewVideoEl = ref<HTMLVideoElement | null>(null)
+const videoDurationMs = ref(0)
+const playbackRate = ref(1)
+const sliceLoopEnabled = ref(false)
+const playingRepIndex = ref<number | null>(null)
+
+const PLAYBACK_SPEED_OPTIONS = [
+  { rate: 0.5, label: '0.5x 慢放' },
+  { rate: 0.75, label: '0.75x' },
+  { rate: 1.0, label: '1.0x 原速' },
+] as const
+
+const SLICE_LEAD_IN_MS = 500
+const SLICE_TAIL_OUT_MS = 300
+
+let programmaticSeekInFlight = false
+let programmaticSeekTimer: ReturnType<typeof setTimeout> | null = null
+let pendingFocusRepIndex: number | null = null
+
+// ---------- 同动作跨会话进步对比 ----------
+const comparisonSessionId = ref<number | null>(null)
+const comparisonDetail = ref<SessionReviewDetail | null>(null)
+const comparisonLoading = ref(false)
+const comparisonError = ref<string | null>(null)
+let comparisonSeq = 0
+
 let loadSeq = 0
+
+const comparisonCandidates = computed<SessionSummaryItem[]>(() => {
+  const current = activeDetail.value
+  if (!current) {
+    return []
+  }
+  return sessions.value.filter(
+    (item) =>
+      item.session_id !== current.session_id && item.exercise_code === current.exercise_code,
+  )
+})
 
 const selectedRep = computed<RepMetricDetail | null>(() => {
   if (!activeDetail.value || selectedRepIndex.value === null) {
@@ -84,6 +129,320 @@ const recordingVideoUrl = computed<string | null>(() => {
   return getSessionRecordingUrl(detail.session_id, detail.persona_key)
 })
 
+const effectiveDurationMs = computed<number>(() => {
+  if (videoDurationMs.value > 0) {
+    return videoDurationMs.value
+  }
+  const detail = activeDetail.value
+  if (!detail) {
+    return 0
+  }
+  return detail.recording_duration_ms ?? detail.total_duration_ms
+})
+
+const repTimeWindows = computed<RepTimeWindow[]>(() => {
+  const detail = activeDetail.value
+  if (!detail) {
+    return []
+  }
+  return resolveRepTimeWindows(detail.reps, effectiveDurationMs.value)
+})
+
+const selectedRepWindow = computed<RepTimeWindow | null>(() => {
+  const rep = selectedRep.value
+  if (!rep) {
+    return null
+  }
+  return repTimeWindows.value.find((item) => item.repIndex === rep.rep_index) ?? null
+})
+
+const currentLocationLabel = computed<string>(() => {
+  const rep = selectedRep.value
+  const window = selectedRepWindow.value
+  if (!rep || !window) {
+    return ''
+  }
+  const range = `${formatOffsetClock(window.startMs)} – ${formatOffsetClock(window.endMs)}`
+  const estimateTag = window.isEstimated ? ' · 估算时间窗' : ''
+  return `当前定位：第 ${rep.rep_index} 次动作（${range}）${estimateTag}`
+})
+
+function clearProgrammaticSeekTimer(): void {
+  if (programmaticSeekTimer !== null) {
+    clearTimeout(programmaticSeekTimer)
+    programmaticSeekTimer = null
+  }
+}
+
+function resolveMaxDurationSec(): number | undefined {
+  const video = reviewVideoEl.value
+  if (video && Number.isFinite(video.duration) && video.duration > 0) {
+    return video.duration
+  }
+  const recordingDurationMs = activeDetail.value?.recording_duration_ms
+  return recordingDurationMs && recordingDurationMs > 0 ? recordingDurationMs / 1000 : undefined
+}
+
+function computeSelectedSliceBounds(): { startSec: number; endSec: number } | null {
+  const window = selectedRepWindow.value
+  if (!window) {
+    return null
+  }
+  return computeSliceBoundsSec(
+    window,
+    SLICE_LEAD_IN_MS,
+    SLICE_TAIL_OUT_MS,
+    resolveMaxDurationSec(),
+  )
+}
+
+function seekVideoToRep(repIndex: number): void {
+  const detail = activeDetail.value
+  if (!detail || !detail.has_recording) {
+    return
+  }
+  const window = repTimeWindows.value.find((item) => item.repIndex === repIndex)
+  if (!window) {
+    return
+  }
+  playingRepIndex.value = repIndex
+  pendingFocusRepIndex = repIndex
+  const video = reviewVideoEl.value
+  if (!video) {
+    return
+  }
+  const bounds = computeSliceBoundsSec(
+    window,
+    SLICE_LEAD_IN_MS,
+    SLICE_TAIL_OUT_MS,
+    resolveMaxDurationSec(),
+  )
+  programmaticSeekInFlight = true
+  clearProgrammaticSeekTimer()
+  programmaticSeekTimer = setTimeout(() => {
+    programmaticSeekInFlight = false
+    programmaticSeekTimer = null
+  }, 320)
+  try {
+    video.currentTime = bounds.startSec
+  } catch {
+    programmaticSeekInFlight = false
+  }
+}
+
+function handleSelectRep(repIndex: number): void {
+  selectedRepIndex.value = repIndex
+  if (activeDetail.value?.has_recording) {
+    seekVideoToRep(repIndex)
+  }
+}
+
+function setPlaybackRate(rate: number): void {
+  playbackRate.value = rate
+  if (reviewVideoEl.value) {
+    reviewVideoEl.value.playbackRate = rate
+  }
+}
+
+function toggleSliceLoop(): void {
+  sliceLoopEnabled.value = !sliceLoopEnabled.value
+  if (sliceLoopEnabled.value && selectedRepIndex.value !== null) {
+    seekVideoToRep(selectedRepIndex.value)
+  }
+}
+
+function jumpToSliceStartForLoop(): void {
+  const video = reviewVideoEl.value
+  const bounds = computeSelectedSliceBounds()
+  if (!video || !bounds) {
+    return
+  }
+  playingRepIndex.value = selectedRepIndex.value
+  pendingFocusRepIndex = selectedRepIndex.value
+  programmaticSeekInFlight = true
+  clearProgrammaticSeekTimer()
+  programmaticSeekTimer = setTimeout(() => {
+    programmaticSeekInFlight = false
+    programmaticSeekTimer = null
+  }, 320)
+  try {
+    video.currentTime = bounds.startSec
+  } catch {
+    programmaticSeekInFlight = false
+  }
+}
+
+function syncPlayingRepFromVideo(forceFollow: boolean): void {
+  const video = reviewVideoEl.value
+  if (!video || !activeDetail.value) {
+    return
+  }
+  const currentTimeMs = video.currentTime * 1000
+  const repIndexAtTime = findRepIndexAtTimeMs(repTimeWindows.value, currentTimeMs)
+
+  if (pendingFocusRepIndex !== null) {
+    const focusWindow =
+      repTimeWindows.value.find((item) => item.repIndex === pendingFocusRepIndex) ?? null
+    if (focusWindow && currentTimeMs < focusWindow.startMs && !forceFollow) {
+      playingRepIndex.value = pendingFocusRepIndex
+      return
+    }
+    pendingFocusRepIndex = null
+  }
+
+  playingRepIndex.value = repIndexAtTime
+  if (
+    !sliceLoopEnabled.value &&
+    repIndexAtTime !== null &&
+    repIndexAtTime !== selectedRepIndex.value
+  ) {
+    selectedRepIndex.value = repIndexAtTime
+  }
+}
+
+function handleVideoLoadedMetadata(): void {
+  const video = reviewVideoEl.value
+  if (!video) {
+    return
+  }
+  if (Number.isFinite(video.duration) && video.duration > 0) {
+    videoDurationMs.value = Math.round(video.duration * 1000)
+  }
+  video.playbackRate = playbackRate.value
+  pendingFocusRepIndex = null
+  playingRepIndex.value = selectedRepIndex.value
+}
+
+function handleVideoTimeUpdate(): void {
+  if (programmaticSeekInFlight) {
+    return
+  }
+  const video = reviewVideoEl.value
+  if (!video) {
+    return
+  }
+  if (sliceLoopEnabled.value) {
+    const bounds = computeSelectedSliceBounds()
+    if (bounds && video.currentTime >= bounds.endSec - 0.02) {
+      jumpToSliceStartForLoop()
+      if (video.paused) {
+        void video.play().catch(() => {
+          // Ignore autoplay rejection after looping seek.
+        })
+      }
+      return
+    }
+  }
+  syncPlayingRepFromVideo(false)
+}
+
+function handleVideoSeeked(): void {
+  if (programmaticSeekInFlight) {
+    programmaticSeekInFlight = false
+    clearProgrammaticSeekTimer()
+    const video = reviewVideoEl.value
+    if (video) {
+      const currentTimeMs = video.currentTime * 1000
+      const focusWindow =
+        pendingFocusRepIndex !== null
+          ? (repTimeWindows.value.find((item) => item.repIndex === pendingFocusRepIndex) ?? null)
+          : null
+      if (focusWindow && currentTimeMs < focusWindow.startMs) {
+        playingRepIndex.value = pendingFocusRepIndex
+        return
+      }
+      pendingFocusRepIndex = null
+      syncPlayingRepFromVideo(false)
+    }
+    return
+  }
+  // User dragged the native progress bar manually.
+  pendingFocusRepIndex = null
+  syncPlayingRepFromVideo(true)
+}
+
+function handleVideoEnded(): void {
+  if (sliceLoopEnabled.value) {
+    const video = reviewVideoEl.value
+    const bounds = computeSelectedSliceBounds()
+    if (video && bounds && selectedRepIndex.value !== null) {
+      jumpToSliceStartForLoop()
+      void video.play().catch(() => {
+        // Ignore autoplay rejection after ended-loop seek.
+      })
+      return
+    }
+  }
+  playingRepIndex.value = null
+}
+
+function resetReviewVideoState(): void {
+  clearProgrammaticSeekTimer()
+  programmaticSeekInFlight = false
+  pendingFocusRepIndex = null
+  videoDurationMs.value = 0
+  playbackRate.value = 1
+  sliceLoopEnabled.value = false
+  playingRepIndex.value = null
+}
+
+function clearComparison(): void {
+  comparisonSeq += 1
+  comparisonSessionId.value = null
+  comparisonDetail.value = null
+  comparisonLoading.value = false
+  comparisonError.value = null
+}
+
+async function loadComparisonSession(sessionId: number): Promise<void> {
+  const current = activeDetail.value
+  if (!current || sessionId === current.session_id) {
+    clearComparison()
+    return
+  }
+  const seq = ++comparisonSeq
+  comparisonSessionId.value = sessionId
+  comparisonLoading.value = true
+  comparisonError.value = null
+  try {
+    const detail = await getSessionReviewDetail(sessionId, sandboxStore.activePersonaKey)
+    if (seq !== comparisonSeq) {
+      return
+    }
+    if (detail.exercise_code !== current.exercise_code || detail.session_id === current.session_id) {
+      comparisonDetail.value = null
+      comparisonSessionId.value = null
+      return
+    }
+    comparisonDetail.value = detail
+  } catch (err) {
+    if (seq !== comparisonSeq) {
+      return
+    }
+    comparisonDetail.value = null
+    comparisonSessionId.value = null
+    comparisonError.value = err instanceof Error ? err.message : '加载对比会话失败'
+  } finally {
+    if (seq === comparisonSeq) {
+      comparisonLoading.value = false
+    }
+  }
+}
+
+async function handleComparisonChange(event: Event): Promise<void> {
+  const raw = (event.target as HTMLSelectElement).value
+  const sessionId = raw ? Number(raw) : null
+  if (!sessionId || !Number.isInteger(sessionId) || sessionId < 1) {
+    clearComparison()
+    return
+  }
+  await loadComparisonSession(sessionId)
+}
+
+onBeforeUnmount(() => {
+  clearProgrammaticSeekTimer()
+})
+
 function formatSessionTimestamp(iso: string): string {
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) {
@@ -101,6 +460,8 @@ function formatSessionTimestamp(iso: string): string {
 async function loadSessionsAndDetail(preferredSessionId?: number): Promise<void> {
   const seq = ++loadSeq
   const personaKey = sandboxStore.activePersonaKey
+  clearComparison()
+  resetReviewVideoState()
   isLoading.value = true
   errorMessage.value = null
 
@@ -231,6 +592,40 @@ onMounted(() => {
               · {{ formatSessionTimestamp(item.ended_at) }})
             </option>
           </select>
+        </div>
+
+        <div v-if="activeDetail" class="flex items-center gap-2">
+          <label for="comparison-selector" class="text-xs text-linear-subtle">对比历史</label>
+          <select
+            id="comparison-selector"
+            class="rounded-lg border border-tint/[0.08] bg-linear-canvas px-3 py-1.5 text-xs text-linear-ink transition-colors focus:border-linear-accent/70 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+            :value="comparisonSessionId ?? ''"
+            :disabled="comparisonCandidates.length === 0 || comparisonLoading"
+            @change="handleComparisonChange"
+          >
+            <option value="">
+              {{ comparisonCandidates.length === 0 ? '暂无可对比会话' : '不对比' }}
+            </option>
+            <option
+              v-for="item in comparisonCandidates"
+              :key="item.session_id"
+              :value="item.session_id"
+            >
+              #{{ item.session_id }} · {{ item.valid_reps }}次 · {{ item.overall_score.toFixed(1) }}分{{
+                item.inflection_rep_index ? ` · 拐点#${item.inflection_rep_index}` : ''
+              }}
+              · {{ formatSessionTimestamp(item.ended_at) }}
+            </option>
+          </select>
+          <span
+            v-if="comparisonLoading"
+            class="text-[11px] text-linear-subtle"
+          >
+            加载中…
+          </span>
+          <span v-else-if="comparisonError" role="alert" class="text-[11px] text-rose-300">
+            {{ comparisonError }}
+          </span>
         </div>
 
         <button
@@ -539,23 +934,80 @@ onMounted(() => {
           <h3 class="text-[13px] font-semibold tracking-[-0.01em] text-linear-ink">
             训练录像回放
           </h3>
-          <span class="font-mono text-[11px] text-linear-subtle">
-            {{
-              formatDurationMs(activeDetail.recording_duration_ms ?? activeDetail.total_duration_ms)
-            }}
-            <template v-if="activeDetail.recording_size_bytes">
-              · {{ (activeDetail.recording_size_bytes / 1048576).toFixed(1) }} MB
-            </template>
-          </span>
+          <div class="flex flex-wrap items-center gap-2">
+            <span
+              v-if="currentLocationLabel"
+              class="rounded-md border border-linear-accent/35 bg-linear-accent/[0.08] px-2 py-0.5 font-mono text-[11px] tabular-nums text-linear-accent-soft"
+            >
+              {{ currentLocationLabel }}
+            </span>
+            <span class="font-mono text-[11px] text-linear-subtle">
+              {{
+                formatDurationMs(activeDetail.recording_duration_ms ?? activeDetail.total_duration_ms)
+              }}
+              <template v-if="activeDetail.recording_size_bytes">
+                · {{ (activeDetail.recording_size_bytes / 1048576).toFixed(1) }} MB
+              </template>
+            </span>
+          </div>
         </div>
+
+        <!-- 紧凑回放工具条：倍速分段 + 单次切片循环 -->
+        <div class="mt-3 flex flex-wrap items-center gap-2">
+          <div
+            class="inline-flex overflow-hidden rounded-lg border border-tint/[0.08] bg-linear-canvas"
+            role="group"
+            aria-label="录像播放倍速"
+          >
+            <button
+              v-for="option in PLAYBACK_SPEED_OPTIONS"
+              :key="option.rate"
+              type="button"
+              class="border-r border-tint/[0.06] px-2.5 py-1 text-[11px] font-medium transition-colors last:border-r-0"
+              :class="
+                playbackRate === option.rate
+                  ? 'bg-linear-accent/[0.18] text-linear-accent-soft'
+                  : 'text-linear-muted hover:bg-tint/[0.04] hover:text-linear-ink'
+              "
+              :aria-pressed="playbackRate === option.rate"
+              @click="setPlaybackRate(option.rate)"
+            >
+              {{ option.label }}
+            </button>
+          </div>
+
+          <button
+            type="button"
+            class="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors"
+            :class="
+              sliceLoopEnabled
+                ? 'border-linear-accent/60 bg-linear-accent/[0.14] text-linear-accent-soft'
+                : 'border-tint/[0.08] bg-linear-canvas text-linear-muted hover:border-tint/[0.14] hover:text-linear-ink'
+            "
+            :aria-pressed="sliceLoopEnabled"
+            @click="toggleSliceLoop"
+          >
+            <span
+              class="h-1.5 w-1.5 rounded-full"
+              :class="sliceLoopEnabled ? 'bg-linear-accent' : 'bg-tint/30'"
+            />
+            单次切片循环{{ sliceLoopEnabled ? ' · 已开启' : '' }}
+          </button>
+        </div>
+
         <video
           v-if="recordingVideoUrl"
+          ref="reviewVideoEl"
           :key="recordingVideoUrl"
           :src="recordingVideoUrl"
           controls
           playsinline
           preload="metadata"
           class="mt-3 aspect-video w-full rounded-lg bg-black object-contain"
+          @loadedmetadata="handleVideoLoadedMetadata"
+          @timeupdate="handleVideoTimeUpdate"
+          @seeked="handleVideoSeeked"
+          @ended="handleVideoEnded"
         />
       </article>
 
@@ -566,7 +1018,9 @@ onMounted(() => {
         :style="{ '--stagger-index': 8 }"
         :detail="activeDetail"
         :selected-rep-index="selectedRepIndex"
-        @select-rep="selectedRepIndex = $event"
+        :playing-rep-index="playingRepIndex"
+        :comparison-detail="comparisonDetail"
+        @select-rep="handleSelectRep"
       />
 
       <!-- 3. 底部联动诊断卡片（骨骼抓拍图 + 实测角度与标准区间对比 + 改进提示） -->

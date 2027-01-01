@@ -112,6 +112,25 @@ class UnsupportedExerciseForVisionError(AppError):
         )
 
 
+def _sanitize_validation_errors(errors: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Converts non-JSON-serializable validator context values (e.g. ValueError) to strings."""
+    sanitized: list[dict[str, Any]] = []
+    for err in errors:
+        item = dict(err)
+        ctx = item.get("ctx")
+        if isinstance(ctx, dict):
+            item["ctx"] = {
+                str(key): (
+                    value
+                    if isinstance(value, (str, int, float, bool, type(None)))
+                    else str(value)
+                )
+                for key, value in ctx.items()
+            }
+        sanitized.append(item)
+    return sanitized
+
+
 def _generate_request_id() -> str:
     today = datetime.now(UTC).strftime("%Y%m%d")
     return f"req_{today}_{uuid4().hex[:6]}"
@@ -150,7 +169,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         request: Request,
         exc: RequestValidationError,
     ) -> JSONResponse:
-        errors = exc.errors()
+        errors = _sanitize_validation_errors(exc.errors())
         if request.url.path == "/api/v1/sessions" and request.method.upper() == "POST":
             for err in errors:
                 loc = err.get("loc", ())

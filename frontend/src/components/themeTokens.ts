@@ -197,6 +197,8 @@ export interface ChartPalette {
   tooltipValueAccent: string
   tooltipValueQuality: string
   tooltipValueReadiness: string
+  comparisonLine: string
+  comparisonLabelText: string
 }
 
 export const CHART_PALETTES: Record<ThemeMode, ChartPalette> = {
@@ -247,6 +249,8 @@ export const CHART_PALETTES: Record<ThemeMode, ChartPalette> = {
     tooltipValueAccent: '#4651BE',
     tooltipValueQuality: '#15803D',
     tooltipValueReadiness: '#B45309',
+    comparisonLine: '#6D28D9',
+    comparisonLabelText: '#FFFFFF',
   },
   dark: {
     tooltipBg: '#111215',
@@ -295,6 +299,8 @@ export const CHART_PALETTES: Record<ThemeMode, ChartPalette> = {
     tooltipValueAccent: '#828FFF',
     tooltipValueQuality: '#4ADE80',
     tooltipValueReadiness: '#FBBF24',
+    comparisonLine: '#A78BFA',
+    comparisonLabelText: '#0F1012',
   },
 }
 

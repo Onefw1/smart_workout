@@ -167,17 +167,21 @@ export function buildRepTimelineChartOption(
   detail: SessionReviewDetail,
   selectedRepIndex: number | null,
   theme: ThemeMode = DEFAULT_THEME,
+  comparisonDetail: SessionReviewDetail | null = null,
+  playingRepIndex: number | null = null,
 ): EChartsOption {
   const p = getChartPalette(theme)
   const reps: RepMetricDetail[] = detail.reps
-  const xLabels = reps.map((r) => `第 ${r.rep_index} 次`)
+  const maxRepCount = Math.max(reps.length, comparisonDetail?.reps.length ?? 0)
+  const xLabels = Array.from({ length: maxRepCount }, (_, idx) => `第 ${idx + 1} 次`)
   const maxDurationSec = Math.max(
     3,
     Math.ceil(Math.max(...reps.map((r) => r.duration_sec), 2.5) * 1.25),
   )
 
-  const scoreData = reps.map((rep) => {
+  const scoreMapped = reps.map((rep) => {
     const isSelected = rep.rep_index === selectedRepIndex
+    const isPlaying = rep.rep_index === playingRepIndex
     const isRed = rep.is_anomalous || rep.is_inflection_point
     const baseColor = isRed ? p.roseLine : p.qualityLine
     return {
@@ -189,17 +193,27 @@ export function buildRepTimelineChartOption(
         color: baseColor,
         borderColor: isSelected
           ? p.scorePointSelectedRing
-          : isRed
-            ? p.scorePointErrorRing
-            : p.scorePointOkRing,
-        borderWidth: isSelected ? 3 : 2,
-        shadowBlur: isSelected || isRed ? 12 : 0,
-        shadowColor: isRed ? 'rgba(244, 63, 94, 0.65)' : 'rgba(34, 197, 94, 0.45)',
+          : isPlaying
+            ? p.accentLine
+            : isRed
+              ? p.scorePointErrorRing
+              : p.scorePointOkRing,
+        borderWidth: isSelected || isPlaying ? 3 : 2,
+        shadowBlur: isSelected || isPlaying || isRed ? 12 : 0,
+        shadowColor: isRed
+          ? 'rgba(244, 63, 94, 0.65)'
+          : isPlaying
+            ? 'rgba(94, 106, 210, 0.55)'
+            : 'rgba(34, 197, 94, 0.45)',
       },
     }
   })
+  const scoreData: Array<(typeof scoreMapped)[number] | null> = [...scoreMapped]
+  while (scoreData.length < maxRepCount) {
+    scoreData.push(null)
+  }
 
-  const durationData = reps.map((rep) => {
+  const durationMapped = reps.map((rep) => {
     const isSelected = rep.rep_index === selectedRepIndex
     const isRed = rep.is_anomalous || rep.is_inflection_point
     return {
@@ -217,6 +231,10 @@ export function buildRepTimelineChartOption(
       },
     }
   })
+  const durationData: Array<(typeof durationMapped)[number] | null> = [...durationMapped]
+  while (durationData.length < maxRepCount) {
+    durationData.push(null)
+  }
 
   const markLineData: Array<Record<string, unknown>> = [
     {
@@ -263,11 +281,83 @@ export function buildRepTimelineChartOption(
     }
   }
 
+  if (
+    comparisonDetail &&
+    comparisonDetail.inflection_rep_index !== null
+  ) {
+    const comparisonIdx = comparisonDetail.reps.findIndex(
+      (r) => r.rep_index === comparisonDetail.inflection_rep_index,
+    )
+    if (comparisonIdx >= 0 && comparisonIdx < xLabels.length) {
+      markLineData.push({
+        xAxis: xLabels[comparisonIdx],
+        name: `对比拐点 第 ${comparisonDetail.inflection_rep_index} 次`,
+        lineStyle: {
+          color: p.comparisonLine,
+          type: 'dashed',
+          width: 1.5,
+          opacity: 0.75,
+        },
+        label: {
+          show: true,
+          position: 'insideEndBottom',
+          formatter: `对比拐点 第 ${comparisonDetail.inflection_rep_index} 次`,
+          color: p.comparisonLabelText,
+          backgroundColor: p.comparisonLine,
+          padding: [3, 7],
+          borderRadius: 5,
+          fontSize: 10,
+          fontWeight: 500,
+        },
+      })
+    }
+  }
+
+  const legendData = ['动作质量分', '单次耗时 (s)']
+  if (comparisonDetail) {
+    legendData.push('对比会话质量分')
+  }
+
+  const comparisonScoreData: Array<number | null> | null = comparisonDetail
+    ? Array.from({ length: maxRepCount }, (_, idx) => {
+        const rep = comparisonDetail.reps[idx]
+        return rep ? rep.quality_score : null
+      })
+    : null
+
+  const comparisonSeries =
+    comparisonDetail && comparisonScoreData
+      ? [
+          {
+            name: '对比会话质量分',
+            type: 'line' as const,
+            yAxisIndex: 0,
+            smooth: 0.25,
+            symbol: 'emptyCircle',
+            symbolSize: 7,
+            z: 1,
+            lineStyle: {
+              color: p.comparisonLine,
+              width: 1.8,
+              type: 'dashed' as const,
+              opacity: 0.65,
+            },
+            itemStyle: {
+              color: p.comparisonLine,
+              opacity: 0.75,
+              borderColor: p.tooltipBg,
+              borderWidth: 1,
+            },
+            data: comparisonScoreData,
+          },
+        ]
+      : []
+
   return {
     backgroundColor: 'transparent',
     animationDuration: 320,
     grid: {
-      top: 50,
+      top: 54,
       left: 52,
       right: 54,
       bottom: 36,
@@ -297,12 +387,21 @@ export function buildRepTimelineChartOption(
           rep.error_codes.length > 0
             ? `<div style="margin-top:4px;color:${p.tooltipErrorText};">错误：${rep.error_codes.map(formatErrorCodeLabel).join('、')}</div>`
             : ''
+        const dataIndex = first?.dataIndex
+        const comparisonRep =
+          comparisonDetail && typeof dataIndex === 'number'
+            ? comparisonDetail.reps[dataIndex]
+            : undefined
+        const comparisonLine = comparisonRep
+          ? `<div style="margin-top:4px;color:${p.comparisonLine};">对比会话 #${comparisonDetail?.session_id}：<b>${comparisonRep.quality_score.toFixed(1)}</b> 分</div>`
+          : ''
         return [
           `<div style="font-weight:600;margin-bottom:4px;">第 ${rep.rep_index} 次 ${statusTag}</div>`,
           `<div>动作质量分：<b style="color:${p.tooltipValueQuality};">${rep.quality_score.toFixed(1)}</b> / 100</div>`,
           `<div>发力耗时：<b style="color:${p.tooltipValueAccent};">${rep.duration_sec.toFixed(2)} s</b>（离心 ${rep.eccentric_ms} ms）</div>`,
           `<div>关键极值角：<b>${rep.min_primary_angle_deg.toFixed(1)}°</b></div>`,
           errList,
+          comparisonLine,
         ].join('')
       },
     },
@@ -313,7 +412,7 @@ export function buildRepTimelineChartOption(
         color: p.legendText,
         fontSize: 11,
       },
-      data: ['动作质量分', '单次耗时 (s)'],
+      data: legendData,
     },
     xAxis: {
       type: 'category',
@@ -383,6 +482,7 @@ export function buildRepTimelineChartOption(
           data: markLineData as never,
         },
       },
+      ...comparisonSeries,
     ],
   }
 }

@@ -458,6 +458,8 @@ export interface RepMetricInput {
   error_codes: FormErrorCode[]
   angle_deviations: AngleDeviation[]
   snapshot_data_url: string | null
+  start_offset_ms?: number | null
+  end_offset_ms?: number | null
 }
 
 export interface SessionCreateRequest {
@@ -498,6 +500,8 @@ export interface RepMetricDetail {
   snapshot_data_url: string | null
   snapshot_path: string | null
   snapshot_size_bytes: number | null
+  start_offset_ms?: number | null
+  end_offset_ms?: number | null
 }
 
 export interface SessionSummaryItem {

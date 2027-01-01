@@ -1,7 +1,7 @@
 # 02 — 验收标准 (`smart-fitness-coach`)
 
-- **文档版本**：v1.8（实时摄像头预览/开始/暂停/合成录像与持久化复盘回放 + 一键直接下载 A4 专业级评估报告 PDF 版 + 上下文感知 AI 运动教练对话抽屉 + 运动科学实验室级 HUD：关节发力轨迹尾迹与 AR 幽灵标准参考线）
-- **对应需求基线**：`docs/01-requirements.md`（`FR-01` ~ `FR-17`、`NFR-01` ~ `NFR-07`）
+- **文档版本**：v1.9（实时摄像头预览/开始/暂停/合成录像与持久化复盘回放 + 一键直接下载 A4 专业级评估报告 PDF 版 + 上下文感知 AI 运动教练对话抽屉 + 运动科学实验室级 HUD：关节发力轨迹尾迹与 AR 幽灵标准参考线 + 复盘页「录像 × 时间轴」帧级联动、`0.5x` 慢放切片循环与同动作跨会话进步对比）
+- **对应需求基线**：`docs/01-requirements.md`（`FR-01` ~ `FR-18`、`NFR-01` ~ `NFR-07`）
 - **验证方式标签约定**：
   - `[Unit]`：纯算法/状态机/引擎离线单元测试（前端 Vitest Node 环境、后端 Pytest 零 DB 零网络环境）
   - `[Integration]`：前后端 API 契约、数据库持久化、Mock LLM 故障注入与服务编排集成测试
@@ -30,11 +30,12 @@
 | `FR-15` | 一键导出 A4 专业级运动生物力学评估报告 PDF（直接下载、零打印弹窗、离屏亮色高分图） | `AC-15-1`, `AC-15-2`, `AC-15-3` | `[Unit]`, `[Manual/Sandbox]` |
 | `FR-16` | 上下文感知 AI 运动教练对话抽屉、自然语言课表安全重排与页内 Diff 采纳 | `AC-16-1`, `AC-16-2`, `AC-16-3`, `AC-16-4` | `[Unit]`, `[Integration]`, `[Manual/Sandbox]` |
 | `FR-17` | 实验室级 HUD：关节发力轨迹尾迹与 AR 幽灵标准参考线 | `AC-17-1`, `AC-17-2`, `AC-17-3` | `[Unit]`, `[Manual/Sandbox]` |
+| `FR-18` | 复盘页录像 × 时间轴双向帧级联动、慢放切片循环与同动作跨会话进步对比 | `AC-18-1`, `AC-18-2`, `AC-18-3` | `[Unit]`, `[Integration]`, `[Manual/Sandbox]` |
 | `NFR-01` ~ `NFR-07` | 性能、降级 SLA、架构解耦、迁移、部署与双主题 | `AC-03-2`, `AC-14-3`, `AC-NFR-01` ~ `AC-NFR-06` | `[Unit]`, `[Integration]`, `[Manual/Sandbox]` |
 
 ---
 
-## 2. 功能需求验收标准（`FR-01` ~ `FR-17`）
+## 2. 功能需求验收标准（`FR-01` ~ `FR-18`）
 
 ### `FR-01` 演示沙盒角色切换与数据重置
 
@@ -691,6 +692,50 @@
   - Runner 提供 `setOverlayOptions({ showTrail, showGhostGuide })`，两开关默认开启；`seekTo` / 重置本组 / 切换动作 / 切换输入源 / `startCameraRecording` 均清空轨迹缓存，重新播放不出现跨断点飞线；
   - 控制条提供「发力轨迹」「幽灵参考线」两个纯中文切换胶囊与 `InfoTip`（说明青蓝离心 / 绿向心 / 红代偿与幽灵参考线作用），亮/暗双主题下对比度满足 WCAG AA，无装饰性英文眉标；
   - 实时摄像头合成录像与离屏异常抓拍图复用同一 `renderOpts`，自动包含轨迹尾迹与幽灵参考线；480p–720p 下持续渲染帧率仍满足 `NFR-01`（`≥ 24 FPS`）；零新增 npm 依赖与后端/OpenAPI 改动。
+
+---
+
+### `FR-18` 复盘页「录像 × 时间轴」双向帧级联动、`0.5x` 慢动作切片循环回放与同动作跨会话双曲线进步对比
+
+#### `AC-18-1` 逐次动作有效时间偏移记录、持久化契约与旧数据兼容 `[Unit]` & `[Integration]`
+- **Given**：
+  - 前端 `RepMetricsAggregator` 以外部注入的有效帧时间戳驱动（暂停区间不产生时间戳推进），历史种子会话与旧客户端提交的 `reps` 均不携带偏移量字段；
+  - 后端已执行 `0006_add_rep_timing_offsets` 迁移（空白 SQLite 库 `alembic upgrade head` + 灌入双角色种子数据通过）。
+- **When**：
+  1. 构造包含暂停跳变、起点早于/晚于组起始点的多次 rep 聚合场景并调用 `completeRep` 与 `toRepMetricInputPayload`；
+  2. 通过 `POST /api/v1/sessions` 提交携带合法 `start_offset_ms` / `end_offset_ms` 的会话并随后 `GET /api/v1/sessions/{session_id}` 回读；
+  3. 提交 `end_offset_ms < start_offset_ms`（或负值）的会话；
+  4. 提交不携带偏移量字段的老客户端会话并回读历史种子会话。
+- **Then**：
+  - 聚合输出的 `startOffsetMs`、`endOffsetMs` 恒为非负整数且 `endOffsetMs >= startOffsetMs`（即使终点时间早于起点亦钳位保证大小关系），暂停期间不计入偏移；DTO 携带同名字段提交；
+  - 合法偏移会话创建返回 HTTP `201`，响应与详情回读的每一条 rep 均精确保留 `start_offset_ms`、`end_offset_ms`（可为 `null` 的单边缺省）；
+  - 非法区间返回 HTTP `422` 且错误码为 `VALIDATION_ERROR`，数据库不产生脏数据；
+  - 老客户端与历史种子会话返回 `start_offset_ms = null`、`end_offset_ms = null`，全流程零报错；`RepMetricInput` 与 `RepMetricDetail` 的 OpenAPI 契约（`api-schema.yaml` v1.6.0）与前端 `types.ts` 字段一致。
+
+#### `AC-18-2` 纯 TS 时间窗解析、切片边界、时间反查与双向联动回放 `[Unit]` & `[Manual/Sandbox]`
+- **Given**：`frontend/src/components/reviewVideoSync.ts` 在纯 Node 环境运行（零 DOM/Vue 依赖）；打开一条 `has_recording = true` 的复盘会话，同时准备一条无偏移量字段的历史会话。
+- **When**：
+  1. 分别以真实偏移、全量 `null` 偏移（旧数据）、混合偏移调用 `resolveRepTimeWindows(reps, totalDurationMs)`；
+  2. 以若干播放时刻调用 `findRepIndexAtTimeMs` 与 `computeSliceBoundsSec`（含超出视频总时长钳位场景）；
+  3. 在复盘页切换 `0.5x 慢放` / `0.75x` / `1.0x 原速` 并开启「单次切片循环」，点击时间轴异常红点、再手动拖动进度条播放。
+- **Then**：
+  - 真实偏移直接映射为 `isEstimated: false` 的时间窗；偏移为 `null` 的 rep 按 `duration_ms` 累加占比映射到 `totalDurationMs` 生成确定性 `isEstimated: true` 估算窗，不出现 `NaN`、负值或 `end < start`，旧会话不报错不白屏；
+  - `findRepIndexAtTimeMs` 在窗口内返回对应 `rep_index`，窗口外返回 `null`；`computeSliceBoundsSec` 默认前导 `500 ms`、尾随 `300 ms` 且起止均被钳位在 `[0, maxDurationSec]` 内；
+  - 倍速按钮切换后 `videoEl.playbackRate` 同步为 `0.5` / `0.75` / `1.0`；点击时间轴数据点后视频 `currentTime` 定位至该次动作起点前 `0.5s`，编程跳转锁阻止反向 `timeupdate` 误触发；工具条定位提示显示为 `当前定位：第 N 次动作（mm:ss.s – mm:ss.s）`（估算时间窗追加「估算时间窗」）；
+  - 开启单次切片循环后播放至选中切片结束边界自动跳回该次切片起点循环；未开启循环时播放/拖动进度条实时高亮当前 rep（`playingRepIndex`）并联动底部抓拍诊断面板；全部新增文案为纯中文、双主题对比度满足 WCAG AA。
+
+#### `AC-18-3` 同动作跨会话双曲线对比与对比态隔离 `[Unit]` & `[Manual/Sandbox]`
+- **Given**：当前角色下存在至少 2 条相同 `exercise_code` 的历史会话（如深蹲），以及若干其他动作会话；当前复盘会话的 `exercise_code` 为 `squat`。
+- **When**：
+  1. 以两组会话数据调用 `computeSessionComparisonSummary(current, baseline)`；
+  2. 在复盘页打开「对比历史」下拉框并选择一条同动作历史会话；
+  3. 分别验证存在拐点/无拐点、拐点推迟/提前、异常次数增减与平均耗时变化文案；
+  4. 切换沙盒角色、重置沙盒或切换当前会话。
+- **Then**：
+  - 对比下拉框仅列出 `exercise_code` 相同且 `session_id !== activeDetail.session_id` 的会话，默认选中「不对比」；
+  - 选中后 `RepTimelineChart` 顶部展示量化对比徽章条（综合分变化、力竭拐点变化、异常次数变化，如 `拐点推迟 +2 次`、`本次全程稳定`），ECharts 图中以半透明虚线叠加「对比会话质量分」曲线并标注对比会话力竭拐点虚线，横轴按两次会话最大 rep 数对齐；亮色与暗黑主题下曲线、徽章与标注均清晰可读；
+  - `computeSessionComparisonSummary` 返回的 `scoreDelta`、`inflectionDelta`、`anomalyDelta`、`avgDurationDeltaMs` 数值与对应中文标签准确一致（无拐点场景 `inflectionChangeLabel === '本次全程稳定'`）；
+  - 切换角色、重置沙盒或切换当前会话后对比态自动清空，无上一会话对比曲线或徽章残留。
 
 ---
 

@@ -114,6 +114,8 @@ export interface RepMetricInputPayload {
   error_codes: FormErrorCode[]
   angle_deviations: AngleDeviation[]
   snapshot_data_url: string | null
+  start_offset_ms: number | null
+  end_offset_ms: number | null
 }
 
 export type SkeletonSegment = readonly [PoseLandmarkIndex, PoseLandmarkIndex]
@@ -290,6 +292,9 @@ export interface RepCompletedEvent {
   startTimestampMs: number
   bottomTimestampMs: number
   endTimestampMs: number
+  /** Non-negative offset (ms) from the effective set origin; paused intervals excluded. */
+  startOffsetMs: number
+  endOffsetMs: number
   durationMs: number
   eccentricMs: number
   minPrimaryAngleDeg: number

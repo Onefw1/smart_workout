@@ -1,14 +1,23 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as echarts from 'echarts'
 import { buildRepTimelineChartOption } from '@/components/reviewFormatters'
+import { computeSessionComparisonSummary } from '@/components/reviewVideoSync'
 import type { SessionReviewDetail } from '@/services/types'
 import { useThemeStore } from '@/stores/themeStore'
 
-const props = defineProps<{
-  detail: SessionReviewDetail
-  selectedRepIndex: number | null
-}>()
+const props = withDefaults(
+  defineProps<{
+    detail: SessionReviewDetail
+    selectedRepIndex: number | null
+    playingRepIndex?: number | null
+    comparisonDetail?: SessionReviewDetail | null
+  }>(),
+  {
+    playingRepIndex: null,
+    comparisonDetail: null,
+  },
+)
 
 const themeStore = useThemeStore()
 
@@ -20,6 +29,55 @@ const chartContainer = ref<HTMLDivElement | null>(null)
 let chartInstance: echarts.ECharts | null = null
 let resizeObserver: ResizeObserver | null = null
 
+const comparisonSummary = computed(() =>
+  props.comparisonDetail
+    ? computeSessionComparisonSummary(props.detail, props.comparisonDetail)
+    : null,
+)
+
+const comparisonAnomalyCount = computed(
+  () => props.comparisonDetail?.reps.filter((rep) => rep.is_anomalous).length ?? 0,
+)
+
+const scoreBadgeClass = computed(() => {
+  const delta = comparisonSummary.value?.scoreDelta ?? 0
+  if (delta > 0) {
+    return 'border-athletic-emerald/35 bg-athletic-emerald/[0.09] text-emerald-200'
+  }
+  if (delta < 0) {
+    return 'border-athletic-crimson/40 bg-athletic-crimson/[0.1] text-rose-200'
+  }
+  return 'border-tint/[0.08] bg-tint/[0.03] text-linear-muted'
+})
+
+const inflectionBadgeClass = computed(() => {
+  const currentInflection = props.detail.inflection_rep_index
+  const summary = comparisonSummary.value
+  if (currentInflection === null) {
+    return 'border-athletic-emerald/35 bg-athletic-emerald/[0.08] text-emerald-200'
+  }
+  if (summary?.inflectionDelta !== null && summary?.inflectionDelta !== undefined) {
+    if (summary.inflectionDelta > 0) {
+      return 'border-athletic-emerald/35 bg-athletic-emerald/[0.08] text-emerald-200'
+    }
+    if (summary.inflectionDelta < 0) {
+      return 'border-athletic-crimson/40 bg-athletic-crimson/[0.1] text-rose-200'
+    }
+  }
+  return 'border-athletic-amber/40 bg-athletic-amber/[0.1] text-amber-200'
+})
+
+const anomalyBadgeClass = computed(() => {
+  const delta = comparisonSummary.value?.anomalyDelta ?? 0
+  if (delta < 0) {
+    return 'border-athletic-emerald/35 bg-athletic-emerald/[0.08] text-emerald-200'
+  }
+  if (delta > 0) {
+    return 'border-athletic-crimson/40 bg-athletic-crimson/[0.1] text-rose-200'
+  }
+  return 'border-tint/[0.08] bg-tint/[0.03] text-linear-muted'
+})
+
 function renderChart(): void {
   if (!chartInstance) {
     return
@@ -28,6 +86,8 @@ function renderChart(): void {
     props.detail,
     props.selectedRepIndex,
     themeStore.theme,
+    props.comparisonDetail,
+    props.playingRepIndex,
   )
   chartInstance.setOption(option, { notMerge: true })
 }
@@ -57,7 +117,13 @@ onMounted(() => {
 })
 
 watch(
-  [() => props.detail, () => props.selectedRepIndex, () => themeStore.themeRevision],
+  [
+    () => props.detail,
+    () => props.selectedRepIndex,
+    () => props.playingRepIndex,
+    () => props.comparisonDetail,
+    () => themeStore.themeRevision,
+  ],
   () => {
     renderChart()
   },
@@ -104,6 +170,35 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
+    <!-- Cross-session comparison badge bar -->
+    <div
+      v-if="comparisonSummary && comparisonDetail"
+      class="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-tint/[0.07] bg-linear-panel px-3 py-2"
+    >
+      <span class="text-[11px] text-linear-subtle">
+        对比会话 #{{ comparisonDetail.session_id }} · {{ comparisonDetail.valid_reps }} 次 ·
+        {{ comparisonDetail.overall_score.toFixed(1) }} 分 · 异常 {{ comparisonAnomalyCount }} 次
+      </span>
+      <span
+        class="inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium"
+        :class="scoreBadgeClass"
+      >
+        {{ comparisonSummary.scoreDeltaLabel }}
+      </span>
+      <span
+        class="inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium"
+        :class="inflectionBadgeClass"
+      >
+        {{ comparisonSummary.inflectionChangeLabel }}
+      </span>
+      <span
+        class="inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium"
+        :class="anomalyBadgeClass"
+      >
+        {{ comparisonSummary.anomalyChangeLabel }}
+      </span>
+    </div>
+
     <!-- ECharts Container -->
     <div
       ref="chartContainer"
@@ -122,11 +217,13 @@ onBeforeUnmount(() => {
         :class="
           selectedRepIndex === rep.rep_index
             ? 'border-linear-accent/65 bg-linear-accent/[0.14] font-medium text-linear-accent-soft'
-            : rep.is_inflection_point
-              ? 'border-athletic-crimson/45 bg-athletic-crimson/[0.12] text-rose-200 hover:bg-athletic-crimson/[0.2]'
-              : rep.is_anomalous
-                ? 'border-athletic-crimson/30 bg-athletic-crimson/[0.06] text-rose-200 hover:border-athletic-crimson/50'
-                : 'border-tint/[0.07] bg-linear-panel text-linear-muted hover:border-tint/[0.14] hover:text-linear-ink'
+            : playingRepIndex === rep.rep_index
+              ? 'border-linear-accent/55 bg-linear-accent/[0.08] text-linear-accent-soft ring-1 ring-linear-accent/30'
+              : rep.is_inflection_point
+                ? 'border-athletic-crimson/45 bg-athletic-crimson/[0.12] text-rose-200 hover:bg-athletic-crimson/[0.2]'
+                : rep.is_anomalous
+                  ? 'border-athletic-crimson/30 bg-athletic-crimson/[0.06] text-rose-200 hover:border-athletic-crimson/50'
+                  : 'border-tint/[0.07] bg-linear-panel text-linear-muted hover:border-tint/[0.14] hover:text-linear-ink'
         "
         @click="emit('select-rep', rep.rep_index)"
       >

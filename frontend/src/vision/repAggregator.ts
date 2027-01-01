@@ -221,6 +221,11 @@ export function toRepMetricInputPayload(
     error_codes: [...rep.errorCodes],
     angle_deviations: rep.angleDeviations.map((d) => ({ ...d })),
     snapshot_data_url: snapshotDataUrl,
+    start_offset_ms: Math.max(0, Math.round(rep.startOffsetMs ?? 0)),
+    end_offset_ms: Math.max(
+      Math.max(0, Math.round(rep.startOffsetMs ?? 0)),
+      Math.round(rep.endOffsetMs ?? rep.durationMs ?? 0),
+    ),
   }
 }
 
@@ -228,6 +233,8 @@ export interface RepMetricsAggregatorOptions {
   exerciseCode: VisionExerciseCode
   extremumMode?: ExtremumMode
   maxSnapshotsPerSession?: number
+  /** Effective set origin timestamp (ms) used to derive rep offsets; defaults to 0. */
+  sessionOriginMs?: number
 }
 
 /**
@@ -238,6 +245,7 @@ export class RepMetricsAggregator {
   private readonly exerciseCode: VisionExerciseCode
   private readonly extremumMode: ExtremumMode
   private readonly maxSnapshotsPerSession: number
+  private sessionOriginMs: number
 
   private active = false
   private startTimestampMs = 0
@@ -269,7 +277,23 @@ export class RepMetricsAggregator {
     this.exerciseCode = options.exerciseCode
     this.extremumMode = options.extremumMode ?? 'min'
     this.maxSnapshotsPerSession = options.maxSnapshotsPerSession ?? MAX_SNAPSHOTS_PER_SESSION
+    this.sessionOriginMs =
+      options.sessionOriginMs !== undefined && Number.isFinite(options.sessionOriginMs)
+        ? options.sessionOriginMs
+        : 0
     this.primaryExtremumDeg = this.extremumMode === 'min' ? 180 : 0
+  }
+
+  /**
+   * Sets the effective set origin (e.g. click moment of "开始记录") from which rep
+   * timing offsets are measured. Pure arithmetic only; never reads a system clock.
+   */
+  setSessionOriginMs(originMs: number): void {
+    this.sessionOriginMs = Number.isFinite(originMs) ? originMs : 0
+  }
+
+  get sessionOriginTimestampMs(): number {
+    return this.sessionOriginMs
   }
 
   get repCount(): number {
@@ -549,6 +573,14 @@ export class RepMetricsAggregator {
   ): { rep: RepCompletedEvent; snapshotSignal: SnapshotSignal } {
     const repIndex = this.completedReps.length + 1
     const durationMs = Math.max(1, Math.round(endTimestampMs - this.startTimestampMs))
+    const startOffsetMs = Math.max(
+      0,
+      Math.round(this.startTimestampMs - this.sessionOriginMs),
+    )
+    const endOffsetMs = Math.max(
+      startOffsetMs,
+      Math.round(endTimestampMs - this.sessionOriginMs),
+    )
     const eccentricMs =
       eccentricMsOverride !== undefined
         ? Math.max(0, Math.round(eccentricMsOverride))
@@ -596,6 +628,8 @@ export class RepMetricsAggregator {
       startTimestampMs: this.startTimestampMs,
       bottomTimestampMs: this.bottomTimestampMs,
       endTimestampMs,
+      startOffsetMs,
+      endOffsetMs,
       durationMs,
       eccentricMs,
       minPrimaryAngleDeg,

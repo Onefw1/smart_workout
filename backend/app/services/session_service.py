@@ -121,6 +121,10 @@ class SessionService:
             snapshot_data_url=rep.snapshot_data_url,
             snapshot_path=rep.snapshot_path,
             snapshot_size_bytes=rep.snapshot_size_bytes,
+            start_offset_ms=(
+                int(rep.start_offset_ms) if rep.start_offset_ms is not None else None
+            ),
+            end_offset_ms=int(rep.end_offset_ms) if rep.end_offset_ms is not None else None,
         )
 
     def _to_session_review_detail(
@@ -316,6 +320,8 @@ class SessionService:
                     snapshot_data_url=rep_in.snapshot_data_url,
                     snapshot_mime_type=snap_info.mime_type if snap_info else None,
                     snapshot_size_bytes=snap_info.size_bytes if snap_info else None,
+                    start_offset_ms=rep_in.start_offset_ms,
+                    end_offset_ms=rep_in.end_offset_ms,
                 )
             )
 
